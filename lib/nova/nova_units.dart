@@ -121,7 +121,7 @@ class NovaUnits {
 
   static String? dimensionOf(String u) {
     var i = units[u.toLowerCase()];
-    return i == null ? null : i.dim;
+    return i?.dim;
   }
 
   static double toBase(String u, double v) {

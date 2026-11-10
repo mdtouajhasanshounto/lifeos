@@ -544,7 +544,7 @@ class MoreScreen extends StatelessWidget {
                       ),
                       Switch(
                         value: online,
-                        activeColor: c.glow,
+                        activeThumbColor: c.glow,
                         onChanged: (v) => AiSettings.setOnlineEnabled(v),
                       ),
                     ],

@@ -284,7 +284,9 @@ class _Parser {
         next();
         if (v < 0 || v != v.roundToDouble()) throw Exception('Factorial needs non-negative integer');
         double f = 1;
-        for (int i = 2; i <= v.round(); i++) f *= i;
+        for (int i = 2; i <= v.round(); i++) {
+          f *= i;
+        }
         v = f;
         applied = true;
       } else {
@@ -386,7 +388,9 @@ List<Token> tokenize(String s) {
         if (k < norm.length && (norm[k] == '+' || norm[k] == '-')) k++;
         if (k < norm.length && _isDigit(norm[k])) {
           int m = k;
-          while (m < norm.length && _isDigit(norm[m])) m++;
+          while (m < norm.length && _isDigit(norm[m])) {
+            m++;
+          }
           j = m;
         }
       }
@@ -397,7 +401,9 @@ List<Token> tokenize(String s) {
     }
     if (_isLetter(ch) || ch == '_') {
       int j = i;
-      while (j < norm.length && (_isLetter(norm[j]) || norm[j] == '_' || _isDigit(norm[j]))) j++;
+      while (j < norm.length && (_isLetter(norm[j]) || norm[j] == '_' || _isDigit(norm[j]))) {
+        j++;
+      }
       String word = norm.substring(i, j);
       if (word == 'S2') { out.add(Token(Tok.sup2)); i = j; continue; }
       if (word == 'S3') { out.add(Token(Tok.sup3)); i = j; continue; }

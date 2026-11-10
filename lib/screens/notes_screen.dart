@@ -662,7 +662,7 @@ class _NotesScreenState extends State<NotesScreen> {
 class _MarkupController extends TextEditingController {
   final Color base;
 
-  _MarkupController({required this.base, String? text}) : super(text: text);
+  _MarkupController({required this.base, super.text});
 
   /// Renders markup live while typing (markers hidden → WYSIWYG-ish).
   @override
@@ -1195,7 +1195,7 @@ class _NoteEditorSheetState extends State<_NoteEditorSheet> {
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
           itemCount: _suggestions.length,
-          separatorBuilder: (_, __) => const SizedBox(width: 6),
+          separatorBuilder: (_, _) => const SizedBox(width: 6),
           itemBuilder: (_, i) {
             final (w, e) = _suggestions[i];
             return GestureDetector(
@@ -1823,12 +1823,15 @@ class _NoteEditorSheetState extends State<_NoteEditorSheet> {
 
     String? headingDate(String title) {
       final now = DateTime.now();
-      if (title.contains('আজ'))
+      if (title.contains('আজ')) {
         return 'আজ • ${DateFormat('d MMM').format(now)}';
-      if (title.contains('আগামীকাল'))
+      }
+      if (title.contains('আগামীকাল')) {
         return 'আগামীকাল • ${DateFormat('d MMM').format(now.add(const Duration(days: 1)))}';
-      if (title.contains('কাল'))
+      }
+      if (title.contains('কাল')) {
         return 'কাল • ${DateFormat('d MMM').format(now.add(const Duration(days: 1)))}';
+      }
       return null;
     }
 

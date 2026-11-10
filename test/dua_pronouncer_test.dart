@@ -129,7 +129,7 @@ void main() {
   });
 
   test('words() honours the limit so the card does not grow forever', () async {
-    final long = '${'بِ ' * 40}';
+    final long = 'بِ ' * 40;
     final list = await DuaPronouncer.words(long, limit: 5);
     expect(list.length, lessThanOrEqualTo(5));
   });

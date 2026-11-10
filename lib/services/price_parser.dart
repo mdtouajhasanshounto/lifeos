@@ -429,7 +429,7 @@ TreeBlueprint priceTree(String item, List<PriceEntry> entries, {double? wantQty,
         TreeNode(text: perDisplay(base.unit, base.total, base.qty), emoji: '🔢'),
         if (exact != null && (unitQty[wantUnit] ?? 1) > 1)
           TreeNode(
-              text: '১ ${wantUnit} = ${TextNormalizer.banglaDigits(unitQty[wantUnit]!.round().toString())}টা',
+              text: '১ $wantUnit = ${TextNormalizer.banglaDigits(unitQty[wantUnit]!.round().toString())}টা',
               emoji: '📦'),
         if (exact == null)
           TreeNode(
@@ -458,7 +458,7 @@ TreeBlueprint priceTree(String item, List<PriceEntry> entries, {double? wantQty,
     }
     if (e.qty > 1) {
       kids.add(TreeNode(
-        text: '${qityLabel}$unitLabel = ${PriceFmt.tk2(e.total)} (তাই ${perDisplay(e.unit, e.total, e.qty)})',
+        text: '$qityLabel$unitLabel = ${PriceFmt.tk2(e.total)} (তাই ${perDisplay(e.unit, e.total, e.qty)})',
         emoji: '🧮',
       ));
     }
@@ -466,7 +466,7 @@ TreeBlueprint priceTree(String item, List<PriceEntry> entries, {double? wantQty,
       kids.add(TreeNode(text: '১০টা আনলে ${PriceFmt.tk2(per * 10)}', emoji: '🛒'));
     }
     nodes.add(TreeNode(
-      text: '${qityLabel}$unitLabel = ${PriceFmt.tk2(e.total)}',
+      text: '$qityLabel$unitLabel = ${PriceFmt.tk2(e.total)}',
       emoji: marketEmoji(e.item),
       children: kids,
     ));

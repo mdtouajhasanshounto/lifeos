@@ -59,7 +59,7 @@ class _MatrixTabState extends State<MatrixTab> {
           result = 'det = ${novaFmt(NovaMath.det(m))}';
           resultGrid = [];
         });
-        novaSaveHistory(category: 'matrix', expr: 'det($n×$n)', result: '${novaFmt(NovaMath.det(m))}');
+        novaSaveHistory(category: 'matrix', expr: 'det($n×$n)', result: novaFmt(NovaMath.det(m)));
         break;
       case 'trans':
         _showGrid(NovaMath.transpose(m));
@@ -539,7 +539,7 @@ class _UnitsTabState extends State<UnitsTab> {
     final base = NovaUnits.toBase(from, v);
     final r = NovaUnits.fromBase(to, base);
     setState(() {
-      out = '${novaFmt(v)} ${from} = ${novaFmt(r)} ${to}';
+      out = '${novaFmt(v)} $from = ${novaFmt(r)} $to';
     });
     novaSaveHistory(category: 'unit', expr: '$v $from → $to', result: '${novaFmt(r)} $to');
   }

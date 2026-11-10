@@ -7,6 +7,8 @@ import 'package:lifeos/models/expense.dart';
 import 'package:lifeos/models/habit.dart';
 import 'package:lifeos/models/inbox_item.dart';
 import 'package:lifeos/app.dart';
+import 'package:lifeos/features/collection_studio/repositories/collection_boxes.dart';
+import 'package:lifeos/features/collection_studio/repositories/collection_migrations.dart';
 import 'package:lifeos/services/ai_fix_store.dart';
 import 'package:lifeos/services/deen_notifications.dart';
 import 'package:lifeos/services/shared_inbox.dart';
@@ -50,6 +52,9 @@ void main() async {
 await Hive.openBox('deen_review');
   await Hive.openBox('content_meta');
   await Hive.openBox('content_data');
+  // Collection Studio boxes (new, isolated from the boxes above).
+  await CollectionBoxes.openAll();
+  await CollectionSchema.migrate();
   await DeenNotifications.init();
   await DeenNotifications.rescheduleAll();
   await initializeDateFormatting('bn');

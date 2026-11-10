@@ -1523,7 +1523,7 @@ class _TasksScreenState extends State<TasksScreen> {
                   child: ListView.separated(
                     shrinkWrap: true,
                     itemCount: list.length,
-                    separatorBuilder: (_, __) =>
+                    separatorBuilder: (_, _) =>
                         const Divider(height: 1, color: Color(0x11333333)),
                     itemBuilder: (_, i) {
                       final h = list[i];

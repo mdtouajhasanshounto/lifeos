@@ -448,4 +448,122 @@ class AiEnhancer {
     }
     return raw;
   }
+
+  /// Generic strict-JSON completion for features that need structured output
+  /// (Collection Studio card designer / metadata drafts).
+  ///
+  /// Reuses the same settings, provider selection and API keys as [enhance] —
+  /// there is no second client and no second key store. Returns `null` when
+  /// online AI is off, unconfigured or the request fails, so callers can fall
+  /// back to their deterministic local behaviour.
+  static Future<String?> completeJson(
+    String system,
+    String prompt, {
+    String? geminiKey,
+    String? openAiKey,
+  }) async {
+    await AiFixStore.init();
+    if (!AiSettings.onlineEnabled) return null;
+    if (AiSettings.provider == AiSettings.openai) {
+      final key = (openAiKey != null && openAiKey.isNotEmpty)
+          ? openAiKey
+          : _openAiEnv;
+      if (key.isEmpty) return null;
+      return _JsonCompletion.openAi(key, system, prompt);
+    }
+    final key = (geminiKey != null && geminiKey.isNotEmpty)
+        ? geminiKey
+        : _geminiEnv;
+    if (key.isEmpty) return null;
+    return _JsonCompletion.gemini(key, system, prompt);
+  }
+}
+
+/// Minimal JSON-mode HTTP helper shared by `completeJson`.
+///
+/// Kept private to this library so the note enhancer and future structured
+/// features share exactly one HTTP implementation and one key source.
+class _JsonCompletion {
+  const _JsonCompletion._();
+
+  static const _geminiEndpoint =
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent';
+
+  static Future<String?> gemini(
+    String apiKey,
+    String system,
+    String prompt,
+  ) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 25);
+    try {
+      final uri =
+          Uri.parse('$_geminiEndpoint?key=${Uri.encodeQueryComponent(apiKey)}');
+      final req = await client.postUrl(uri);
+      req.headers.contentType = ContentType.json;
+      req.write(jsonEncode({
+        'contents': [
+          {'role': 'user', 'parts': [{'text': '$system\n---\n$prompt'}]}
+        ],
+        'generationConfig': {
+          'temperature': 0.35,
+          'responseMimeType': 'application/json',
+        },
+      }));
+      final res = await req.close();
+      if (res.statusCode != 200) return null;
+      final body = await res.transform(utf8.decoder).join();
+      final decoded = jsonDecode(body);
+      final text = decoded['candidates']?[0]?['content']?['parts']?[0]?['text'];
+      return text is String ? _strip(text) : null;
+    } catch (_) {
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  static Future<String?> openAi(
+    String apiKey,
+    String system,
+    String prompt,
+  ) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 25);
+    try {
+      final req = await client.postUrl(
+        Uri.parse('https://api.openai.com/v1/chat/completions'),
+      );
+      req.headers.contentType = ContentType.json;
+      req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $apiKey');
+      req.write(jsonEncode({
+        'model': 'gpt-4o-mini',
+        'messages': [
+          {'role': 'system', 'content': system},
+          {'role': 'user', 'content': prompt},
+        ],
+        'temperature': 0.35,
+        'response_format': {'type': 'json_object'},
+      }));
+      final res = await req.close();
+      if (res.statusCode != 200) return null;
+      final body = await res.transform(utf8.decoder).join();
+      final decoded = jsonDecode(body);
+      final text = decoded['choices']?[0]?['message']?['content'];
+      return text is String ? _strip(text) : null;
+    } catch (_) {
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  static String _strip(String raw) {
+    var out = raw.trim();
+    if (out.startsWith('```')) {
+      out = out
+          .replaceFirst(RegExp(r'^```[a-zA-Z]*\s*'), '')
+          .replaceFirst(RegExp(r'```\s*$'), '')
+          .trim();
+    }
+    return out;
+  }
 }

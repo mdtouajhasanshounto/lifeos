@@ -382,7 +382,7 @@ class _DebtEditorSheetState extends State<_DebtEditorSheet> {
     if (digits.isEmpty) return 0;
     var fixed = digits;
     for (var i = 0; i < 10; i++) {
-      fixed = fixed.replaceAll('${'০১২৩৪৫৬৭৮৯'[i]}', '$i');
+      fixed = fixed.replaceAll('০১২৩৪৫৬৭৮৯'[i], '$i');
     }
     return double.tryParse(fixed) ?? 0;
   }

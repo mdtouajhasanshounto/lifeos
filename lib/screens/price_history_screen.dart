@@ -155,7 +155,7 @@ class PriceHistoryScreen extends StatelessWidget {
                 ],
               ),
             );
-          }).toList(),
+          }),
         ],
       ),
     );

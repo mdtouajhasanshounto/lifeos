@@ -236,7 +236,7 @@ class _SimTabState extends State<SimTab> with SingleTickerProviderStateMixin {
   Widget build(BuildContext context) {
     final c = AppTheme.of(context);
     final T = p?.timeOfFlight ?? 1;
-    final t = (ctrl.value * T).clamp(0.0, T) as double;
+    final t = (ctrl.value * T).clamp(0.0, T);
     return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
       novaSection(
         context,

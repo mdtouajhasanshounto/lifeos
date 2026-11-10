@@ -1174,9 +1174,9 @@ class _InsightsTab extends StatelessWidget {
     final peak = _argmax(hours);
     if (peak != -1 && hours[peak] > 0) {
       final n = hours[peak];
-      out.add((0, 'নোটিফিকেশনের পিক ${_hourName(peak)} — এই সময়ে ${n}টি নোটিফিকেশন এসেছে'));
+      out.add((0, 'নোটিফিকেশনের পিক ${_hourName(peak)} — এই সময়ে $nটি নোটিফিকেশন এসেছে'));
       if (peak >= 23 || peak <= 5) {
-        out.add((2, 'রাতের বেলা ${n}টি নোটিফিকেশন — সম্ভবত অ্যালার্ম/জরুরি অ্যাপ দায়ী'));
+        out.add((2, 'রাতের বেলা $nটি নোটিফিকেশন — সম্ভবত অ্যালার্ম/জরুরি অ্যাপ দায়ী'));
       }
     }
     if (series.length >= 2 && !series.last.charging && series.first.percent - series.last.percent > 15) {
@@ -1184,9 +1184,9 @@ class _InsightsTab extends StatelessWidget {
     }
     final unlockCount = today.where((e) => e.type == 'unlock').length;
     if (unlockCount > 60) {
-      out.add((1, 'আজ ${unlockCount} বার ফোন খোলা হয়েছে — স্ক্রিন টাইম কমানোর কথা ভাবো'));
+      out.add((1, 'আজ $unlockCount বার ফোন খোলা হয়েছে — স্ক্রিন টাইম কমানোর কথা ভাবো'));
     } else if (unlockCount > 0) {
-      out.add((0, 'আজ ${unlockCount} বার আনলক করেছো'));
+      out.add((0, 'আজ $unlockCount বার আনলক করেছো'));
     }
     if (today.isEmpty) {
       out.add((1, 'আজ এখনো পর্যাপ্ত ডেটা জমেনি — টাইমলাইন আসবে Monitor চলতে থাকলে'));
@@ -1275,7 +1275,7 @@ class _InsightsTab extends StatelessWidget {
             children: [
               SizedBox(
                 width: 32,
-                child: Text('${h.toString().padLeft(2, '0')}',
+                child: Text(h.toString().padLeft(2, '0'),
                     style: TextStyle(fontSize: 9, color: c.textSecondary)),
               ),
               Expanded(
@@ -1392,7 +1392,7 @@ class AnywhereReport extends StatelessWidget {
           Text('While You Were Away',
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.5, color: c.glow)),
           const SizedBox(height: 6),
-          Text('তুমি ${fmtShortTime(start)} — ${fmtShortTime(end)} (${durMin} মিনিট) দূরে ছিলে',
+          Text('তুমি ${fmtShortTime(start)} — ${fmtShortTime(end)} ($durMin মিনিট) দূরে ছিলে',
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: c.textPrimary)),
           const SizedBox(height: 16),
           _line(c, '🔔', notifCount, 'নোটিফিকেশন'),

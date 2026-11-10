@@ -43,10 +43,18 @@ dependencies:
   flutter_svg: ^2.3.0
   mobile_scanner: ^7.4.1
   image_picker: ^1.2.3
+  path_provider: ^2.1.6
   flutter_tesseract_ocr: ^0.4.31
   permission_handler: 11.3.1
   android_intent_plus: ^5.1.0
   flutter_tts: ^4.2.5
+  image: ^4.12.0
+
+dependency_overrides:
+  # Upstream flutter_tesseract_ocr calls jcenter() in its android/build.gradle,
+  # which Gradle 9 removed. Local copy at third_party/ drops that call.
+  flutter_tesseract_ocr:
+    path: third_party/flutter_tesseract_ocr
 
 dev_dependencies:
   flutter_test:

@@ -36,7 +36,7 @@ class AiTreeStore {
   }) {
     _box().put(
       _key(id, task: task),
-      <String, dynamic>{...b.toMap(), if (source != null) 'source': source},
+      <String, dynamic>{...b.toMap(), 'source': ?source},
     );
   }
 
@@ -57,7 +57,7 @@ class AiTreeStore {
   static void saveClip(String id, TreeBlueprint b, {String? source}) {
     _box().put(
       'c_$id',
-      <String, dynamic>{...b.toMap(), if (source != null) 'source': source},
+      <String, dynamic>{...b.toMap(), 'source': ?source},
     );
   }
 

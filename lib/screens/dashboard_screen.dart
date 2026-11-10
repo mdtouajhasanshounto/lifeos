@@ -15,6 +15,7 @@ import 'package:lifeos/widgets/theme_engine_screen.dart';
 import 'package:lifeos/widgets/fluid_home.dart';
 import 'package:lifeos/widgets/morning_snapshot.dart';
 import 'package:lifeos/screens/clipboard_inbox_screen.dart';
+import 'package:lifeos/features/collection_studio/screens/collection_studio_screen.dart';
 import 'package:lifeos/screens/habits_screen.dart';
 import 'package:lifeos/screens/qr_scanner_screen.dart';
 import 'package:lifeos/screens/screenshot_inbox_screen.dart';
@@ -137,7 +138,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   colors: [c.primary, c.secondary],
                 ).createShader(bounds),
                 child: Text(
-                  'SHOUNTO',
+                  'SHANTO',
                   style: TextStyle(
                     fontSize: 30,
                     fontWeight: FontWeight.w800,
@@ -832,6 +833,14 @@ class _ToolsCardState extends State<_ToolsCard> {
         subtitle: 'কপি/Share → ধরন সনাক্ত, গোপন লুকানো, নোটে যোগ',
         badge: '5',
         builder: (_) => const ClipboardInboxScreen(),
+      ),
+      HubEntryData(
+        icon: Icons.collections_bookmark_rounded,
+        color: c.secondary,
+        title: '🎬 Collection Studio',
+        subtitle: 'সিনেমা, বই, গেম, সিরিজ — কার্ড ডিজাইন ও অগ্রগতি',
+        badge: '6',
+        builder: (_) => const CollectionStudioScreen(),
       ),
       HubEntryData(
         icon: Icons.loop_rounded,

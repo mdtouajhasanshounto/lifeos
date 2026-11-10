@@ -1,4 +1,3 @@
-import 'package:lifeos/services/pray_times.dart';
 
 enum RuleCategory { lifeCharacter, islamic }
 enum RuleSubCategory {

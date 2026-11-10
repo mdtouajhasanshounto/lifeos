@@ -256,5 +256,5 @@ String novaExplain(String category, String q) {
   if (category == 'quadratic') return 'ax²+bx+c=0 সমাধানে প্রথমে নিরূপক Δ=b²−4ac দেখুন — Δ>0: দুই বাস্তব মূল, Δ=0: সমান মূল, Δ<0: জটিল মূল।';
   if (category == 'graph') return 'ফাংশনটি x-অক্ষকে যেখানে ছেদ করে সেটিই মূল (root); শীর্ষবিন্দু দিতে dy/dx=0 হাল করুন।';
   if (s.contains('unit') || s.contains('একক')) return 'একই মাত্রার (যেমন দৈর্ঘ্য) এককগুলোই যোগ/বিয়োগ সম্ভব; অন্যথায় dimension mismatch।';
-  return 'NOVA'+(category.isEmpty?' ক্যালকুলেটর ': ' ($category) ')+'দিয়ে হিসাবটি হয়, ফলাফলের একক আর স্টেপগুলো ইতিহাসে আছে।';
+  return 'NOVA${category.isEmpty?' ক্যালকুলেটর ': ' ($category) '}দিয়ে হিসাবটি হয়, ফলাফলের একক আর স্টেপগুলো ইতিহাসে আছে।';
 }

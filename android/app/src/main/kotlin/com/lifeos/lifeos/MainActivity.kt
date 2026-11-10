@@ -24,6 +24,58 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "lifeos/collection")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "shareImage" -> {
+                        val path = call.argument<String>("path")
+                        val mime = call.argument<String>("mimeType") ?: "image/png"
+                        result.success(shareImage(path, mime))
+                    }
+                    "shareText" -> {
+                        val text = call.argument<String>("text")
+                        val subject = call.argument<String>("subject") ?: ""
+                        result.success(shareText(text, subject))
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    /** Shares a file that lives in the app's private storage via FileProvider. */
+    private fun shareImage(path: String?, mimeType: String): Boolean {
+        if (path.isNullOrBlank()) return false
+        return try {
+            val file = File(path)
+            if (!file.exists()) return false
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                this, "$packageName.fileprovider", file
+            )
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = mimeType
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(intent, "কার্ড শেয়ার"))
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private fun shareText(text: String?, subject: String): Boolean {
+        if (text.isNullOrBlank()) return false
+        return try {
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, text)
+                if (subject.isNotBlank()) putExtra(Intent.EXTRA_SUBJECT, subject)
+            }
+            startActivity(Intent.createChooser(intent, "শেয়ার"))
+            true
+        } catch (e: Exception) {
+            false
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

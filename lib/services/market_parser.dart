@@ -581,13 +581,16 @@ const List<MarketIconEntry> kMarketIconEntries = [
 String marketCategoryEmoji(String label) {
   final n = label.toLowerCase();
   if (n.contains('মাছ') || n.contains('fish')) return '🐟';
-  if (n.contains('মাংস') || n.contains('মুরগি') || n.contains('meat'))
+  if (n.contains('মাংস') || n.contains('মুরগি') || n.contains('meat')) {
     return '🍖';
-  if (n.contains('সবজি') || n.contains('সব্জি') || n.contains('vegetable'))
+  }
+  if (n.contains('সবজি') || n.contains('সব্জি') || n.contains('vegetable')) {
     return '🥬';
+  }
   if (n.contains('ফল') || n.contains('fruit')) return '🍎';
-  if (n.contains('মশলা') || n.contains('মসলা') || n.contains('spice'))
+  if (n.contains('মশলা') || n.contains('মসলা') || n.contains('spice')) {
     return '🌶️';
+  }
   if (n.contains('পানীয়') || n.contains('drink')) return '🧃';
   return '🛍️';
 }

@@ -52,7 +52,7 @@ class _CalculusTabState extends State<CalculusTab> {
         final n = 300;
         areaXs = List.generate(n + 1, (i) => lo + (hi - lo) * i / n);
         areaYs = areaXs.map((x) => buildFn2(expr, x)).toList();
-        novaSaveHistory(category: 'integral', expr: '∫[${fmtSmart(a)},${fmtSmart(b)}] ${expr} dx', result: novaFmt(intVal!));
+        novaSaveHistory(category: 'integral', expr: '∫[${fmtSmart(a)},${fmtSmart(b)}] $expr dx', result: novaFmt(intVal!));
       }
     });
   }

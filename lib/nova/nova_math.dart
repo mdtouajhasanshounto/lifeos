@@ -39,7 +39,7 @@ class NovaMath {
     List<double> coefs = _polyCoeffs(lhs);
     // move rhs: c0 -= rhs
     coefs[0] = coefs[0] - rhs;
-    steps.add('$E');
+    steps.add(E);
     double a = coefs.length > 2 ? coefs[2] : 0;
     double b = coefs.length > 1 ? coefs[1] : 0;
     double c = coefs[0];
@@ -65,7 +65,7 @@ class NovaMath {
       steps.add('D < 0 → জটিল মূল');
       steps.add('x₁ = ${fmtSmart(re)} + ${fmtSmart(im)}i');
       steps.add('x₂ = ${fmtSmart(re)} − ${fmtSmart(im)}i');
-      return NovaSolveResult(steps, [(re, '${fmtSmart(im)}'), (re, '−${fmtSmart(im)}')], E, 'quadratic');
+      return NovaSolveResult(steps, [(re, (fmtSmart(im))), (re, '−${fmtSmart(im)}')], E, 'quadratic');
     }
     double s = math.sqrt(d);
     double x1 = (-b + s) / (2 * a);
@@ -124,7 +124,9 @@ class NovaMath {
       }
       t = t.replaceAll('x', '');
       double val = t.isEmpty ? 1 : (double.tryParse(t) ?? 0);
-      while (coefs.length <= power) coefs.add(0);
+      while (coefs.length <= power) {
+        coefs.add(0);
+      }
       coefs[power] += sign * val;
     }
     return coefs;

@@ -1,0 +1,35 @@
+group 'io.paratoner.flutter_tesseract_ocr'
+version '1.0'
+
+// NOTE (LifeOS vendor patch):
+// Upstream 0.4.31 calls `jcenter()` and pins its own AGP classpath inside `buildscript`.
+// `jcenter()` was removed in Gradle 9 and the pinned AGP 7.1.2 cannot load next to
+// the project's AGP 9. Both are dropped here — the root project already puts AGP on
+// the buildscript classpath. Everything else is unchanged from upstream.
+
+rootProject.allprojects {
+    repositories {
+        flatDir {
+            dirs project(':flutter_tesseract_ocr').file('libs')
+        }
+    }
+}
+
+apply plugin: 'com.android.library'
+
+android {
+    namespace "io.paratoner.flutter_tesseract_ocr"
+    compileSdkVersion 34
+
+    defaultConfig {
+        minSdkVersion 21
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+    }
+    lintOptions {
+        disable 'InvalidPackage'
+    }
+}
+
+dependencies {
+    api(name: 'tesseract4android-release', ext: 'aar')
+}
