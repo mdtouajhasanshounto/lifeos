@@ -16,10 +16,9 @@ class CollectionBoxes {
 
   /// Opens every box. Safe to call multiple times (Hive returns the open box).
   static Future<void> openAll() async {
-    for (final name in all) {
-      if (!Hive.isBoxOpen(name)) {
-        await Hive.openBox<dynamic>(name);
-      }
-    }
+    await Future.wait([
+      for (final name in all)
+        if (!Hive.isBoxOpen(name)) Hive.openBox<dynamic>(name),
+    ]);
   }
 }

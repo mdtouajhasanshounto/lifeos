@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:lifeos/features/task_manager/screens/task_details_screen.dart';
+import 'package:lifeos/features/task_manager/screens/task_edit_center_screen.dart';
+import 'package:lifeos/features/task_manager/screens/task_edit_screen.dart';
 import 'package:lifeos/models/expense.dart';
 import 'package:lifeos/models/task.dart';
-import 'package:lifeos/services/command_parser.dart' show CommandParser;
 import 'package:lifeos/services/ai_enhancer.dart';
 import 'package:lifeos/services/ai_tree_store.dart';
 import 'package:lifeos/services/tree_text_parser.dart';
@@ -43,7 +45,12 @@ class _TaskRow extends _Row {
   final int depth;
   final bool isLast;
   final (int, int)? childStat; // (done, total)
-  _TaskRow(this.task, {required this.depth, required this.isLast, this.childStat});
+  _TaskRow(
+    this.task, {
+    required this.depth,
+    required this.isLast,
+    this.childStat,
+  });
 }
 
 class _ItemRow extends _Row {
@@ -72,8 +79,7 @@ class _Section {
   final String title;
   final List<_Group> groups;
   _Section(this.emoji, this.title, this.groups);
-  int get count =>
-      groups.fold(0, (a, g) => a + g.tasks.length);
+  int get count => groups.fold(0, (a, g) => a + g.tasks.length);
 }
 
 class TasksScreen extends StatefulWidget {
@@ -87,7 +93,6 @@ class _TasksScreenState extends State<TasksScreen> {
   String _selectedFilter = 'সব';
   bool _initExpand = false;
   final Set<String> _expanded = {};
-  final Set<String> _treeShown = {};
   final Set<String> _treeLoading = {};
 
   List<Task> _getFilteredTasks(Box<Task> box) {
@@ -108,7 +113,9 @@ class _TasksScreenState extends State<TasksScreen> {
     final all = box.values.toList();
     if (!_initExpand) {
       _initExpand = true;
-      _expanded.addAll(all.where((t) => t.itemList.isNotEmpty).map((t) => t.id));
+      _expanded.addAll(
+        all.where((t) => t.itemList.isNotEmpty).map((t) => t.id),
+      );
     }
 
     final byParent = <String, List<Task>>{};
@@ -156,9 +163,16 @@ class _TasksScreenState extends State<TasksScreen> {
             return bc.compareTo(ac);
           });
         if (archivedRoots.isNotEmpty) {
-          sections.add(_Section('🗄️', 'আর্কাইভ', [
-            _Group('🗄️', 'আর্কাইভ', AppTheme.of(context).textSecondary, archivedRoots),
-          ]));
+          sections.add(
+            _Section('🗄️', 'আর্কাইভ', [
+              _Group(
+                '🗄️',
+                'আর্কাইভ',
+                AppTheme.of(context).textSecondary,
+                archivedRoots,
+              ),
+            ]),
+          );
         }
       }
     }
@@ -166,18 +180,21 @@ class _TasksScreenState extends State<TasksScreen> {
     final out = <_Row>[];
     if (_selectedFilter == 'সব') {
       final now = DateTime.now();
-      final overdue = pending
-          .where((t) =>
-              t.deadline != null && t.deadline!.isBefore(now))
-          .toList()
-        ..sort((a, b) => a.deadline!.compareTo(b.deadline!));
-      final soon = pending
-          .where((t) =>
-              t.deadline != null &&
-              !t.deadline!.isBefore(now) &&
-              t.deadline!.isBefore(now.add(const Duration(hours: 2))))
-          .toList()
-        ..sort((a, b) => a.deadline!.compareTo(b.deadline!));
+      final overdue =
+          pending
+              .where((t) => t.deadline != null && t.deadline!.isBefore(now))
+              .toList()
+            ..sort((a, b) => a.deadline!.compareTo(b.deadline!));
+      final soon =
+          pending
+              .where(
+                (t) =>
+                    t.deadline != null &&
+                    !t.deadline!.isBefore(now) &&
+                    t.deadline!.isBefore(now.add(const Duration(hours: 2))),
+              )
+              .toList()
+            ..sort((a, b) => a.deadline!.compareTo(b.deadline!));
       if (overdue.isNotEmpty || soon.isNotEmpty) {
         out.add(_ReminderRow(overdue, soon));
       }
@@ -189,17 +206,34 @@ class _TasksScreenState extends State<TasksScreen> {
         if (g.tasks.isEmpty) continue;
         out.add(_GroupRow(g.emoji, g.label, g.dot, g.tasks.length));
         for (var ti = 0; ti < g.tasks.length; ti++) {
-          _emitTask(out, g.tasks[ti], 0, byParent,
-              isLast: ti == g.tasks.length - 1);
+          _emitTask(
+            out,
+            g.tasks[ti],
+            0,
+            byParent,
+            isLast: ti == g.tasks.length - 1,
+          );
         }
       }
     }
     return out;
   }
 
-  void _emitTask(List<_Row> out, Task t, int depth,
-      Map<String, List<Task>> byParent, {required bool isLast}) {
-    out.add(_TaskRow(t, depth: depth, isLast: isLast, childStat: _childStat(t, byParent)));
+  void _emitTask(
+    List<_Row> out,
+    Task t,
+    int depth,
+    Map<String, List<Task>> byParent, {
+    required bool isLast,
+  }) {
+    out.add(
+      _TaskRow(
+        t,
+        depth: depth,
+        isLast: isLast,
+        childStat: _childStat(t, byParent),
+      ),
+    );
     if (t.isCompleted) return;
     if (!_expanded.contains(t.id)) return;
 
@@ -211,10 +245,22 @@ class _TasksScreenState extends State<TasksScreen> {
       });
     final hasKids = kids.isNotEmpty;
     for (var i = 0; i < items.length; i++) {
-      out.add(_ItemRow(items[i], depth: depth, isLast: i == items.length - 1 && !hasKids));
+      out.add(
+        _ItemRow(
+          items[i],
+          depth: depth,
+          isLast: i == items.length - 1 && !hasKids,
+        ),
+      );
     }
     for (var i = 0; i < kids.length; i++) {
-      _emitTask(out, kids[i], depth + 1, byParent, isLast: i == kids.length - 1);
+      _emitTask(
+        out,
+        kids[i],
+        depth + 1,
+        byParent,
+        isLast: i == kids.length - 1,
+      );
     }
   }
 
@@ -281,16 +327,34 @@ class _TasksScreenState extends State<TasksScreen> {
       out.add(_Section('📅', _dayLabel(day), groups));
     }
     if (noDeadline.isNotEmpty) {
-      out.add(_Section('📆', 'ডেডলাইন নেই',
-          [_Group('⏰', 'ডেডলাইন নেই', c.textSecondary, noDeadline..sort(_taskCmp))]));
+      out.add(
+        _Section('📆', 'ডেডলাইন নেই', [
+          _Group(
+            '⏰',
+            'ডেডলাইন নেই',
+            c.textSecondary,
+            noDeadline..sort(_taskCmp),
+          ),
+        ]),
+      );
     }
     return out;
   }
 
   String _dayLabel(DateTime d) {
     const months = [
-      'জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন',
-      'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর',
+      'জানুয়ারি',
+      'ফেব্রুয়ারি',
+      'মার্চ',
+      'এপ্রিল',
+      'মে',
+      'জুন',
+      'জুলাই',
+      'আগস্ট',
+      'সেপ্টেম্বর',
+      'অক্টোবর',
+      'নভেম্বর',
+      'ডিসেম্বর',
     ];
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -316,7 +380,9 @@ class _TasksScreenState extends State<TasksScreen> {
     final groups = <_Group>[];
     if (urgent.isNotEmpty) {
       urgent.sort(_taskCmp);
-      groups.add(_Group('🔥', 'জরুরি', AppTheme.of(context).highPriority, urgent));
+      groups.add(
+        _Group('🔥', 'জরুরি', AppTheme.of(context).highPriority, urgent),
+      );
     }
     final catKeys = byCat.keys.toList();
     catKeys.sort((a, b) {
@@ -326,12 +392,14 @@ class _TasksScreenState extends State<TasksScreen> {
     for (final k in catKeys) {
       final list = byCat[k]!..sort(_taskCmp);
       final label = k == null ? 'অন্যান্য' : TaskBrain.categoryLabel(k);
-      groups.add(_Group(
-        k == null ? '📌' : TaskBrain.categoryEmoji(k),
-        label,
-        _catColor(k),
-        list,
-      ));
+      groups.add(
+        _Group(
+          k == null ? '📌' : TaskBrain.categoryEmoji(k),
+          label,
+          _catColor(k),
+          list,
+        ),
+      );
     }
     return _Section(emoji, title, groups);
   }
@@ -349,13 +417,13 @@ class _TasksScreenState extends State<TasksScreen> {
   }
 
   int _catIndex(String? cat) => switch (cat) {
-        'Shopping' => 0,
-        'Study' => 1,
-        'Health' => 2,
-        'Work' => 3,
-        'Home' => 4,
-        _ => 9,
-      };
+    'Shopping' => 0,
+    'Study' => 1,
+    'Health' => 2,
+    'Work' => 3,
+    'Home' => 4,
+    _ => 9,
+  };
 
   int _taskCmp(Task a, Task b) {
     if (a.isCompleted && b.isCompleted) {
@@ -390,11 +458,28 @@ class _TasksScreenState extends State<TasksScreen> {
                 children: [
                   Text(
                     'কাজ',
-                    style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: c.textPrimary),
+                    style: TextStyle(
+                      fontSize: 26,
+                      fontWeight: FontWeight.w800,
+                      color: c.textPrimary,
+                    ),
                   ),
                   const Spacer(),
                   IconButton(
-                    icon: Icon(Icons.manage_search_rounded, color: c.textSecondary, size: 22),
+                    icon: Icon(
+                      Icons.dashboard_customize_rounded,
+                      color: c.textSecondary,
+                      size: 22,
+                    ),
+                    onPressed: _openEditCenter,
+                    tooltip: 'Task Edit Center',
+                  ),
+                  IconButton(
+                    icon: Icon(
+                      Icons.manage_search_rounded,
+                      color: c.textSecondary,
+                      size: 22,
+                    ),
                     onPressed: _openSearch,
                     tooltip: 'স্মার্ট খোঁজ',
                   ),
@@ -424,11 +509,27 @@ class _TasksScreenState extends State<TasksScreen> {
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Icons.task_alt_rounded, size: 64, color: c.textSecondary.withValues(alpha: 0.3)),
+                          Icon(
+                            Icons.task_alt_rounded,
+                            size: 64,
+                            color: c.textSecondary.withValues(alpha: 0.3),
+                          ),
                           const SizedBox(height: 16),
-                          Text('কোনো কাজ নেই', style: TextStyle(fontSize: 16, color: c.textSecondary)),
+                          Text(
+                            'কোনো কাজ নেই',
+                            style: TextStyle(
+                              fontSize: 16,
+                              color: c.textSecondary,
+                            ),
+                          ),
                           const SizedBox(height: 8),
-                          Text('+ চাপে নতুন কাজ যোগ করো', style: TextStyle(fontSize: 13, color: c.textSecondary.withValues(alpha: 0.6))),
+                          Text(
+                            '+ চাপে নতুন কাজ যোগ করো',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: c.textSecondary.withValues(alpha: 0.6),
+                            ),
+                          ),
                         ],
                       ),
                     );
@@ -438,8 +539,7 @@ class _TasksScreenState extends State<TasksScreen> {
                     padding: const EdgeInsets.only(bottom: 96),
                     physics: const BouncingScrollPhysics(),
                     itemCount: rows.length,
-                    itemBuilder: (context, index) =>
-                        _renderRow(c, rows[index]),
+                    itemBuilder: (context, index) => _renderRow(c, rows[index]),
                   );
                 },
               ),
@@ -466,8 +566,9 @@ class _TasksScreenState extends State<TasksScreen> {
       chips.add(_bannerChip(c, '🚨 ${t.title}', 'ওভারডিউ', c.expense));
     }
     for (final t in r.soon) {
-      chips.add(_bannerChip(
-          c, '⏰ ${t.title}', '২ ঘণ্টার মধ্যে', c.highPriority));
+      chips.add(
+        _bannerChip(c, '⏰ ${t.title}', '২ ঘণ্টার মধ্যে', c.highPriority),
+      );
     }
     if (chips.isEmpty) return const SizedBox.shrink();
     return EntranceItem(
@@ -496,7 +597,10 @@ class _TasksScreenState extends State<TasksScreen> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                  fontSize: 12, fontWeight: FontWeight.w700, color: color),
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: color,
+              ),
             ),
           ),
           const SizedBox(width: 6),
@@ -506,9 +610,14 @@ class _TasksScreenState extends State<TasksScreen> {
               color: color,
               borderRadius: BorderRadius.circular(9),
             ),
-            child: Text(tag,
-                style: const TextStyle(
-                    fontSize: 10, color: Colors.white, fontWeight: FontWeight.w700)),
+            child: Text(
+              tag,
+              style: const TextStyle(
+                fontSize: 10,
+                color: Colors.white,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
           ),
         ],
       ),
@@ -523,7 +632,10 @@ class _TasksScreenState extends State<TasksScreen> {
         padding: const EdgeInsets.only(bottom: 6),
         decoration: BoxDecoration(
           border: Border(
-            bottom: BorderSide(color: c.textSecondary.withValues(alpha: 0.14), width: 1),
+            bottom: BorderSide(
+              color: c.textSecondary.withValues(alpha: 0.14),
+              width: 1,
+            ),
           ),
         ),
         child: Row(
@@ -532,7 +644,12 @@ class _TasksScreenState extends State<TasksScreen> {
             const SizedBox(width: 8),
             Text(
               s.title,
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, letterSpacing: 1.2, color: c.textPrimary),
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 1.2,
+                color: c.textPrimary,
+              ),
             ),
             const Spacer(),
             Container(
@@ -543,7 +660,11 @@ class _TasksScreenState extends State<TasksScreen> {
               ),
               child: Text(
                 '${s.count}টি',
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: c.primary),
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: c.primary,
+                ),
               ),
             ),
           ],
@@ -565,12 +686,19 @@ class _TasksScreenState extends State<TasksScreen> {
               const SizedBox(width: 6),
               Text(
                 g.label,
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c.textPrimary),
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: c.textPrimary,
+                ),
               ),
               const SizedBox(width: 8),
               Text(
                 '${g.count}টি',
-                style: TextStyle(fontSize: 11, color: c.textSecondary.withValues(alpha: 0.8)),
+                style: TextStyle(
+                  fontSize: 11,
+                  color: c.textSecondary.withValues(alpha: 0.8),
+                ),
               ),
             ],
           ),
@@ -597,8 +725,10 @@ class _TasksScreenState extends State<TasksScreen> {
     if (_treeLoading.contains(t.id)) return;
     setState(() => _treeLoading.add(t.id));
     try {
-      final r = await AiEnhancer.enhance(_taskToText(t), allowOnline: true)
-          .timeout(const Duration(seconds: 25));
+      final r = await AiEnhancer.enhance(
+        _taskToText(t),
+        allowOnline: true,
+      ).timeout(const Duration(seconds: 25));
       if (!mounted) return;
       AiTreeStore.save(t.id, r.tree, task: true, source: r.source);
       setState(() => _treeLoading.remove(t.id));
@@ -609,7 +739,10 @@ class _TasksScreenState extends State<TasksScreen> {
   }
 
   Widget _aiTaskBody(
-      AppColors c, Task t, ({TreeBlueprint blueprint, String? source}) saved) {
+    AppColors c,
+    Task t,
+    ({TreeBlueprint blueprint, String? source}) saved,
+  ) {
     final b = saved.blueprint;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -621,13 +754,16 @@ class _TasksScreenState extends State<TasksScreen> {
                 '${b.titleEmoji} ${b.title}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style:
-                    TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: c.textPrimary),
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: c.textPrimary,
+                ),
               ),
             ),
             GestureDetector(
-              onTap: () => _editTitle(t),
-              child: _metaChip(c, '✏️ মূল', c.glow),
+              onTap: () => _openDetails(t),
+              child: _metaChip(c, '🔍 বিস্তারিত', c.glow),
             ),
           ],
         ),
@@ -657,14 +793,12 @@ class _TasksScreenState extends State<TasksScreen> {
       borderRadius: BorderRadius.circular(16),
       accent: t.isCompleted
           ? c.lowPriority
-          : (t.deadline != null && t.deadline!.isBefore(DateTime.now()) && !t.isCompleted
-              ? c.expense
-              : null),
-      onTap: (hasItems || stat != null) && !t.isCompleted
-          ? () => setState(() {
-                if (!_expanded.remove(t.id)) _expanded.add(t.id);
-              })
-          : null,
+          : (t.deadline != null &&
+                    t.deadline!.isBefore(DateTime.now()) &&
+                    !t.isCompleted
+                ? c.expense
+                : null),
+      onTap: () => _openDetails(t),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -686,7 +820,11 @@ class _TasksScreenState extends State<TasksScreen> {
                   ),
                 ),
                 child: t.isCompleted
-                    ? const Icon(Icons.check_rounded, size: 15, color: Colors.white)
+                    ? const Icon(
+                        Icons.check_rounded,
+                        size: 15,
+                        color: Colors.white,
+                      )
                     : null,
               ),
             ),
@@ -696,70 +834,111 @@ class _TasksScreenState extends State<TasksScreen> {
             child: aiView
                 ? _aiTaskBody(c, t, savedTree)
                 : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        t.title,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: t.priority >= 2 ? FontWeight.w700 : FontWeight.w600,
-                          color: t.isCompleted ? c.textSecondary : c.textPrimary,
-                          decoration: t.isCompleted ? TextDecoration.lineThrough : null,
-                        ),
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              t.title,
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: t.priority >= 2
+                                    ? FontWeight.w700
+                                    : FontWeight.w600,
+                                color: t.isCompleted
+                                    ? c.textSecondary
+                                    : c.textPrimary,
+                                decoration: t.isCompleted
+                                    ? TextDecoration.lineThrough
+                                    : null,
+                              ),
+                            ),
+                          ),
+                          if (hasItems || stat != null) ...[
+                            const SizedBox(width: 4),
+                            GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => setState(() {
+                                if (!_expanded.remove(t.id)) {
+                                  _expanded.add(t.id);
+                                }
+                              }),
+                              child: Padding(
+                                padding: const EdgeInsets.all(2),
+                                child: AnimatedRotation(
+                                  turns: isExpanded ? 0.5 : 0,
+                                  duration: const Duration(milliseconds: 250),
+                                  child: Icon(
+                                    Icons.keyboard_arrow_down_rounded,
+                                    size: 18,
+                                    color: c.textSecondary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
-                    ),
-                    if (hasItems || stat != null) ...[
-                      const SizedBox(width: 4),
-                      AnimatedRotation(
-                        turns: isExpanded ? 0.5 : 0,
-                        duration: const Duration(milliseconds: 250),
-                        child: Icon(Icons.keyboard_arrow_down_rounded,
-                            size: 18, color: c.textSecondary),
+                      if (stat != null && stat.$2 > 0) ...[
+                        const SizedBox(height: 6),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(3),
+                          child: LinearProgressIndicator(
+                            value: stat.$1 / stat.$2,
+                            minHeight: 4,
+                            backgroundColor: c.cardColor,
+                            color: t.priority >= 2
+                                ? c.highPriority
+                                : c.mediumPriority,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${stat.$1}/${stat.$2} টা শেষ',
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: c.textSecondary,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 5),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: [
+                          if (hasItems)
+                            _metaChip(
+                              c,
+                              '🛒 ${t.itemList.length} আইটেম',
+                              c.primary,
+                            ),
+                          if (t.expectedCost != null)
+                            _metaChip(
+                              c,
+                              '৳${marketNum(t.expectedCost!)}',
+                              c.expense,
+                            ),
+                          if (t.deadline != null)
+                            _metaChip(
+                              c,
+                              _deadlineText(t.deadline!),
+                              c.secondary,
+                            ),
+                          if (!t.isCompleted && t.priority >= 2)
+                            _metaChip(c, '🔥 জরুরি', c.highPriority),
+                          if (t.recurrenceObj != null)
+                            _metaChip(
+                              c,
+                              '🔁 ${t.recurrenceObj!.label}',
+                              c.glow,
+                            ),
+                          if (t.location != null)
+                            _metaChip(c, '📍 ${t.location}', c.secondary),
+                        ],
                       ),
                     ],
-                  ],
-                ),
-                if (stat != null && stat.$2 > 0) ...[
-                  const SizedBox(height: 6),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(3),
-                    child: LinearProgressIndicator(
-                      value: stat.$1 / stat.$2,
-                      minHeight: 4,
-                      backgroundColor: c.cardColor,
-                      color: t.priority >= 2 ? c.highPriority : c.mediumPriority,
-                    ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${stat.$1}/${stat.$2} টা শেষ',
-                    style: TextStyle(fontSize: 10, color: c.textSecondary),
-                  ),
-                ],
-                const SizedBox(height: 5),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: [
-                    if (hasItems)
-                      _metaChip(c, '🛒 ${t.itemList.length} আইটেম', c.primary),
-                    if (t.expectedCost != null)
-                      _metaChip(c, '৳${marketNum(t.expectedCost!)}', c.expense),
-                    if (t.deadline != null)
-                      _metaChip(c, _deadlineText(t.deadline!), c.secondary),
-                    if (!t.isCompleted && t.priority >= 2)
-                      _metaChip(c, '🔥 জরুরি', c.highPriority),
-                    if (t.recurrenceObj != null)
-                      _metaChip(c, '🔁 ${t.recurrenceObj!.label}', c.glow),
-                    if (t.location != null)
-                      _metaChip(c, '📍 ${t.location}', c.secondary),
-                  ],
-                ),
-              ],
-            ),
           ),
           IconButton(
             icon: _treeLoading.contains(t.id)
@@ -773,7 +952,8 @@ class _TasksScreenState extends State<TasksScreen> {
                         ? Icons.auto_awesome_rounded
                         : Icons.auto_awesome_outlined,
                     color: savedTree != null ? c.glow : c.textSecondary,
-                    size: 20),
+                    size: 20,
+                  ),
             tooltip: 'AI গাছ (আবার বানাও)',
             onPressed: () => _toggleTree(t),
           ),
@@ -807,10 +987,7 @@ class _TasksScreenState extends State<TasksScreen> {
         order: 0,
         child: Padding(
           padding: const EdgeInsets.only(top: 2),
-          child: TreeBranch(
-            dotColor: dot,
-            child: cardWithTree,
-          ),
+          child: TreeBranch(dotColor: dot, child: cardWithTree),
         ),
       );
     } else {
@@ -823,7 +1000,10 @@ class _TasksScreenState extends State<TasksScreen> {
               padding: const EdgeInsets.only(top: 6, left: 6),
               child: Text(
                 r.isLast ? '└─' : '├─',
-                style: TextStyle(color: c.textSecondary.withValues(alpha: 0.45), fontSize: 14),
+                style: TextStyle(
+                  color: c.textSecondary.withValues(alpha: 0.45),
+                  fontSize: 14,
+                ),
               ),
             ),
             Expanded(child: cardWithTree),
@@ -836,9 +1016,19 @@ class _TasksScreenState extends State<TasksScreen> {
       key: ValueKey('task-${t.id}'),
       direction: DismissDirection.horizontal,
       background: _swipeBg(
-        c, c.lowPriority, Icons.check_rounded, 'শেষ, বাদ দাও', Alignment.centerLeft),
+        c,
+        c.lowPriority,
+        Icons.check_rounded,
+        'শেষ, বাদ দাও',
+        Alignment.centerLeft,
+      ),
       secondaryBackground: _swipeBg(
-        c, c.expense, Icons.delete_outline_rounded, 'মুছুন', Alignment.centerRight),
+        c,
+        c.expense,
+        Icons.delete_outline_rounded,
+        'মুছুন',
+        Alignment.centerRight,
+      ),
       confirmDismiss: (dir) async {
         if (dir == DismissDirection.startToEnd) {
           _toggleComplete(t);
@@ -854,7 +1044,12 @@ class _TasksScreenState extends State<TasksScreen> {
   }
 
   Widget _swipeBg(
-      AppColors c, Color color, IconData icon, String label, Alignment align) {
+    AppColors c,
+    Color color,
+    IconData icon,
+    String label,
+    Alignment align,
+  ) {
     return Container(
       margin: const EdgeInsets.only(right: 16, top: 2, bottom: 8),
       decoration: BoxDecoration(
@@ -869,9 +1064,23 @@ class _TasksScreenState extends State<TasksScreen> {
           if (align == Alignment.centerRight) ...[
             Icon(icon, color: color, size: 20),
             const SizedBox(width: 6),
-            Text(label, style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 12)),
+            Text(
+              label,
+              style: TextStyle(
+                color: color,
+                fontWeight: FontWeight.w700,
+                fontSize: 12,
+              ),
+            ),
           ] else ...[
-            Text(label, style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 12)),
+            Text(
+              label,
+              style: TextStyle(
+                color: color,
+                fontWeight: FontWeight.w700,
+                fontSize: 12,
+              ),
+            ),
             const SizedBox(width: 6),
             Icon(icon, color: color, size: 20),
           ],
@@ -887,7 +1096,13 @@ class _TasksScreenState extends State<TasksScreen> {
       padding: EdgeInsets.only(left: 54 + r.depth * 18, right: 20),
       child: Row(
         children: [
-          Text(conn, style: TextStyle(color: c.textSecondary.withValues(alpha: 0.4), fontSize: 12)),
+          Text(
+            conn,
+            style: TextStyle(
+              color: c.textSecondary.withValues(alpha: 0.4),
+              fontSize: 12,
+            ),
+          ),
           const SizedBox(width: 6),
           Text(it.emoji, style: const TextStyle(fontSize: 12)),
           const SizedBox(width: 6),
@@ -920,8 +1135,10 @@ class _TasksScreenState extends State<TasksScreen> {
       t.isCompleted = completing;
       t.completedAt = completing ? DateTime.now() : null;
     });
-    t.addHistory(completing ? 'শেষ' : 'ফেরানো',
-        completing ? 'কাজটি শেষ হলো ✓' : 'আবার খোলা হলো');
+    t.addHistory(
+      completing ? 'শেষ' : 'ফেরানো',
+      completing ? 'কাজটি শেষ হলো ✓' : 'আবার খোলা হলো',
+    );
     t.save();
 
     if (completing) {
@@ -929,9 +1146,7 @@ class _TasksScreenState extends State<TasksScreen> {
       if (rec != null) {
         _spawnNextInstance(t, rec);
       }
-      if (t.expectedCost != null &&
-          t.expectedCost! > 0 &&
-          !t.expenseSaved) {
+      if (t.expectedCost != null && t.expectedCost! > 0 && !t.expenseSaved) {
         _askSaveExpense(t);
       }
     }
@@ -979,20 +1194,24 @@ class _TasksScreenState extends State<TasksScreen> {
         note = '🧠 ${b.titleEmoji} ${b.title} — ✅ ${t.title}';
       } else {
         try {
-          final r = await AiEnhancer.enhance(_taskToText(t), allowOnline: true)
-              .timeout(const Duration(seconds: 15));
+          final r = await AiEnhancer.enhance(
+            _taskToText(t),
+            allowOnline: true,
+          ).timeout(const Duration(seconds: 15));
           AiTreeStore.save(t.id, r.tree, task: true, source: r.source);
           note = '🧠 ${r.tree.titleEmoji} ${r.tree.title} — ✅ ${t.title}';
         } catch (_) {}
       }
-      Hive.box<Expense>('expenses').add(Expense(
-        id: DateTime.now().millisecondsSinceEpoch.toString(),
-        title: t.title,
-        amount: cost,
-        category: _expenseCategory(t),
-        date: DateTime.now(),
-        note: note,
-      ));
+      Hive.box<Expense>('expenses').add(
+        Expense(
+          id: DateTime.now().millisecondsSinceEpoch.toString(),
+          title: t.title,
+          amount: cost,
+          category: _expenseCategory(t),
+          date: DateTime.now(),
+          note: note,
+        ),
+      );
       t.addHistory('লিংক', '৳${marketNum(cost)} Money-তে expense হিসেবে');
       t.save();
       _snack('💸 ৳${marketNum(cost)} expense হিসেবে সেভ হলো');
@@ -1013,21 +1232,23 @@ class _TasksScreenState extends State<TasksScreen> {
   void _spawnNextInstance(Task t, Recurrence rec) {
     final now = DateTime.now();
     final box = Hive.box<Task>('tasks');
-    box.add(Task(
-      id: now.millisecondsSinceEpoch.toString(),
-      title: t.title,
-      description: t.description,
-      priority: t.priority,
-      createdAt: now,
-      deadline: rec.nextOccurrence(from: now, time: t.deadline),
-      category: t.category,
-      parentId: t.parentId,
-      order: t.order,
-      items: t.items,
-      expectedCost: t.expectedCost,
-      location: t.location,
-      recurrence: rec.toMap(),
-    )..addHistory('তৈরি', '🔁 পুনরাবৃত্তি থেকে নতুন সংঘটন'));
+    box.add(
+      Task(
+        id: now.millisecondsSinceEpoch.toString(),
+        title: t.title,
+        description: t.description,
+        priority: t.priority,
+        createdAt: now,
+        deadline: rec.nextOccurrence(from: now, time: t.deadline),
+        category: t.category,
+        parentId: t.parentId,
+        order: t.order,
+        items: t.items,
+        expectedCost: t.expectedCost,
+        location: t.location,
+        recurrence: rec.toMap(),
+      )..addHistory('তৈরি', '🔁 পুনরাবৃত্তি থেকে নতুন সংঘটন'),
+    );
     _snack('🔁 পরের সংঘটন বসানো হলো (${rec.label})');
   }
 
@@ -1044,116 +1265,151 @@ class _TasksScreenState extends State<TasksScreen> {
       builder: (sheetCtx) => Material(
         color: Colors.transparent,
         child: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(4, 6, 4, 14),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 10,
-                      height: 10,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: _taskDot(c, t),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        t.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: c.textPrimary,
-                        ),
-                      ),
-                    ),
-                    if (t.parentId != null)
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(4, 6, 4, 14),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+                  child: Row(
+                    children: [
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        width: 10,
+                        height: 10,
                         decoration: BoxDecoration(
-                          color: c.primary.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          'সাব-কাজ',
-                          style: TextStyle(fontSize: 10.5, color: c.primary),
+                          shape: BoxShape.circle,
+                          color: _taskDot(c, t),
                         ),
                       ),
-                  ],
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          t.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: c.textPrimary,
+                          ),
+                        ),
+                      ),
+                      if (t.parentId != null)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: c.primary.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            'সাব-কাজ',
+                            style: TextStyle(fontSize: 10.5, color: c.primary),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-              const Divider(height: 1, color: Color(0x22333333)),
-              _nodeAction(sheetCtx, c, Icons.edit_rounded, 'সম্পাদনা',
-                  'নাম বদলাও', () {
-                Navigator.pop(sheetCtx);
-                _editTitle(t);
-              }),
-              _nodeAction(sheetCtx, c, Icons.add_task_rounded, 'সাব-কাজ',
-                  'ভেতরে আরেকটা কাজ বসাও', () {
-                Navigator.pop(sheetCtx);
-                _addChild(t);
-              }),
-              _nodeAction(sheetCtx, c, Icons.event_rounded, 'ডেডলাইন',
-                  t.deadline == null ? 'দিন ঠিক করো' : '${_shortDate(t.deadline!)} — বদলাও', () {
-                Navigator.pop(sheetCtx);
-                _setDeadline(t);
-              }),
-              _nodeAction(sheetCtx, c, Icons.place_rounded, 'লোকেশন',
-                  t.location == null
-                      ? 'ঠিকানা/জায়গা লিখো'
-                      : '📍 ${t.location}', () {
-                Navigator.pop(sheetCtx);
-                _editLocation(t);
-              }),
-              _nodeAction(sheetCtx, c, Icons.local_fire_department_rounded,
-                  'অগ্রাধিকার',
-                  CommandParser.priorityLabel(t.priority), () {
-                Navigator.pop(sheetCtx);
-                _pickPriority(t);
-              }),
-              _nodeAction(sheetCtx, c, Icons.copy_rounded, 'নকল',
-                  'সব তথ্য নকল করে নতুন কাজ', () {
-                Navigator.pop(sheetCtx);
-                _duplicate(t);
-              }),
-              _nodeAction(sheetCtx, c, Icons.history_rounded, 'ইতিহাস',
-                  'পরিবর্তনের Time Machine', () {
-                Navigator.pop(sheetCtx);
-                _showHistory(t);
-              }),
-              _nodeAction(
+                const Divider(height: 1, color: Color(0x22333333)),
+                _nodeAction(
+                  sheetCtx,
+                  c,
+                  Icons.visibility_rounded,
+                  'বিস্তারিত',
+                  'কাজের সম্পূর্ণ তথ্য (read-only)',
+                  () {
+                    Navigator.pop(sheetCtx);
+                    _openDetails(t);
+                  },
+                ),
+                _nodeAction(
+                  sheetCtx,
+                  c,
+                  Icons.tune_rounded,
+                  'Edit Center-এ সম্পাদনা',
+                  'নাম, বিভাগ, তারিখ, ট্যাগ, নোট…',
+                  () {
+                    Navigator.pop(sheetCtx);
+                    _openEditScreen(t);
+                  },
+                ),
+                _nodeAction(
+                  sheetCtx,
+                  c,
+                  Icons.add_task_rounded,
+                  'সাব-কাজ',
+                  'ভেতরে আরেকটা কাজ বসাও',
+                  () {
+                    Navigator.pop(sheetCtx);
+                    _addChild(t);
+                  },
+                ),
+                _nodeAction(
+                  sheetCtx,
+                  c,
+                  Icons.copy_rounded,
+                  'নকল',
+                  'সব তথ্য নকল করে নতুন কাজ',
+                  () {
+                    Navigator.pop(sheetCtx);
+                    _duplicate(t);
+                  },
+                ),
+                _nodeAction(
+                  sheetCtx,
+                  c,
+                  Icons.history_rounded,
+                  'ইতিহাস',
+                  'পরিবর্তনের Time Machine',
+                  () {
+                    Navigator.pop(sheetCtx);
+                    _showHistory(t);
+                  },
+                ),
+                _nodeAction(
                   sheetCtx,
                   c,
                   t.archived ? Icons.unarchive_rounded : Icons.archive_rounded,
                   t.archived ? 'আর্কাইভ থেকে ফেরাও' : 'আর্কাইভ',
-                  'তালিকা থেকে আড়াল করো', () {
-                Navigator.pop(sheetCtx);
-                _toggleArchive(t);
-              }),
-              _nodeAction(sheetCtx, c, Icons.delete_outline_rounded, 'মুছুন',
-                  'সাব-কাজসহ পুরোপুরি ডিলিট', () {
-                Navigator.pop(sheetCtx);
-                _deleteSubtree(t);
-              }, danger: true),
-            ],
+                  'তালিকা থেকে আড়াল করো',
+                  () {
+                    Navigator.pop(sheetCtx);
+                    _toggleArchive(t);
+                  },
+                ),
+                _nodeAction(
+                  sheetCtx,
+                  c,
+                  Icons.delete_outline_rounded,
+                  'মুছুন',
+                  'সাব-কাজসহ পুরোপুরি ডিলিট',
+                  () {
+                    Navigator.pop(sheetCtx);
+                    _deleteSubtree(t);
+                  },
+                  danger: true,
+                ),
+              ],
             ),
           ),
         ),
-        ),
+      ),
     );
   }
 
-  Widget _nodeAction(BuildContext sheetCtx, AppColors c, IconData icon,
-      String label, String sub, VoidCallback run,
-      {bool danger = false}) {
+  Widget _nodeAction(
+    BuildContext sheetCtx,
+    AppColors c,
+    IconData icon,
+    String label,
+    String sub,
+    VoidCallback run, {
+    bool danger = false,
+  }) {
     return ListTile(
       leading: Icon(icon, color: danger ? c.expense : c.glow, size: 22),
       title: Text(
@@ -1166,113 +1422,9 @@ class _TasksScreenState extends State<TasksScreen> {
       ),
       subtitle: sub.isEmpty
           ? null
-          : Text(sub,
-              style: TextStyle(fontSize: 11.5, color: c.textSecondary)),
+          : Text(sub, style: TextStyle(fontSize: 11.5, color: c.textSecondary)),
       onTap: run,
     );
-  }
-
-  Future<void> _editTitle(Task t) async {
-    final c = AppTheme.of(context);
-    final ctrl = TextEditingController(text: t.title);
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: c.surfaceColor,
-        title: Text('কাজ সম্পাদনা',
-            style: TextStyle(fontSize: 17, color: c.textPrimary)),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          maxLines: 2,
-          style: TextStyle(color: c.textPrimary),
-          decoration: InputDecoration(
-            hintText: 'নতুন নাম',
-            hintStyle: TextStyle(color: c.textSecondary),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text('বাতিল', style: TextStyle(color: c.textSecondary)),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text('সেভ',
-                style: TextStyle(
-                    color: c.primary, fontWeight: FontWeight.w700)),
-          ),
-        ],
-      ),
-    );
-    if (ok == true && ctrl.text.trim().isNotEmpty) {
-      final old = t.title;
-      setState(() {
-        t.title = ctrl.text.trim();
-      });
-      t.addHistory('সম্পাদনা', 'নাম বদল: "$old" → "${t.title}"');
-      t.save();
-      AiTreeStore.remove(t.id, task: true);
-      if (mounted) {
-        setState(() {
-          _treeShown.remove(t.id);
-          _treeLoading.remove(t.id);
-        });
-      }
-    }
-  }
-
-  Future<void> _editLocation(Task t) async {
-    final c = AppTheme.of(context);
-    final ctrl = TextEditingController(text: t.location ?? '');
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: c.surfaceColor,
-        title: Text('লোকেশন',
-            style: TextStyle(fontSize: 17, color: c.textPrimary)),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          style: TextStyle(color: c.textPrimary),
-          decoration: InputDecoration(
-            hintText: 'যেমন: সদর বাজার, লাইব্রেরি, গুলশান…',
-            hintStyle: TextStyle(color: c.textSecondary),
-          ),
-        ),
-        actions: [
-          if (t.location != null)
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, 'clear'),
-              child: Text('মুছুন', style: TextStyle(color: c.expense)),
-            ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text('বাতিল', style: TextStyle(color: c.textSecondary)),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text('সেভ',
-                style: TextStyle(
-                    color: c.primary, fontWeight: FontWeight.w700)),
-          ),
-        ],
-      ),
-    );
-    if (ok == true && ctrl.text.trim().isNotEmpty) {
-      setState(() {
-        t.location = ctrl.text.trim();
-      });
-      t.addHistory('লোকেশন', '📍 ${t.location}');
-      t.save();
-      _snack('📍 লোকেশন সেট হলো');
-    } else if (ok == 'clear') {
-      setState(() {
-        t.location = null;
-      });
-      t.addHistory('লোকেশন', 'লোকেশন বাদ গেল');
-      t.save();
-    }
   }
 
   Future<void> _addChild(Task parent) async {
@@ -1282,8 +1434,10 @@ class _TasksScreenState extends State<TasksScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: c.surfaceColor,
-        title: Text('সাব-কাজ',
-            style: TextStyle(fontSize: 17, color: c.textPrimary)),
+        title: Text(
+          'সাব-কাজ',
+          style: TextStyle(fontSize: 17, color: c.textPrimary),
+        ),
         content: TextField(
           controller: ctrl,
           autofocus: true,
@@ -1300,9 +1454,10 @@ class _TasksScreenState extends State<TasksScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text('যোগ',
-                style: TextStyle(
-                    color: c.primary, fontWeight: FontWeight.w700)),
+            child: Text(
+              'যোগ',
+              style: TextStyle(color: c.primary, fontWeight: FontWeight.w700),
+            ),
           ),
         ],
       ),
@@ -1323,71 +1478,6 @@ class _TasksScreenState extends State<TasksScreen> {
       category: parent.category,
     )..addHistory('তৈরি', 'সাব-কাজ হিসেবে যোগ হলো');
     box.add(child);
-  }
-
-  Future<void> _setDeadline(Task t) async {
-    final now = DateTime.now();
-    final initial = t.deadline ?? now;
-    final date = await showDatePicker(
-      context: context,
-      initialDate: initial,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2036),
-      helpText: 'ডেডলাইন বাছাই',
-    );
-    if (date == null) return;
-    setState(() {
-      t.deadline = DateTime(
-        date.year,
-        date.month,
-        date.day,
-        t.deadline?.hour ?? 18,
-        t.deadline?.minute ?? 0,
-      );
-    });
-    t.addHistory('ডেডলাইন', 'ডেডলাইন ঠিক হলো: ${_shortDate(t.deadline!)}');
-    t.save();
-  }
-
-  Future<void> _pickPriority(Task t) async {
-    final c = AppTheme.of(context);
-    final picked = await showDialog<int>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: c.surfaceColor,
-        title: Text('অগ্রাধিকার',
-            style: TextStyle(fontSize: 16, color: c.textPrimary)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final (v, label, emoji) in [
-              (0, 'কম', '🟢'),
-              (1, 'মাঝারি', '🟡'),
-              (2, 'বেশি', '🔴'),
-            ])
-              ListTile(
-                dense: true,
-                leading: Text(emoji),
-                title: Text(label,
-                    style: TextStyle(
-                        color: v == t.priority ? c.primary : c.textPrimary)),
-                trailing: v == t.priority
-                    ? Icon(Icons.check_rounded, color: c.primary, size: 18)
-                    : null,
-                onTap: () => Navigator.pop(ctx, v),
-              ),
-          ],
-        ),
-      ),
-    );
-    if (picked != null && picked != t.priority) {
-      setState(() {
-        t.priority = picked;
-      });
-      t.addHistory('অগ্রাধিকার',
-          'বদল হলো: ${CommandParser.priorityLabel(picked)}');
-      t.save();
-    }
   }
 
   void _duplicate(Task t) {
@@ -1414,16 +1504,17 @@ class _TasksScreenState extends State<TasksScreen> {
     setState(() {
       t.archived = !t.archived;
     });
-    t.addHistory(t.archived ? 'আর্কাইভ' : 'ফেরানো',
-        t.archived ? 'আর্কাইভে রাখা হলো 📦' : 'আর্কাইভ থেকে ফেরানো হলো ↩️');
+    t.addHistory(
+      t.archived ? 'আর্কাইভ' : 'ফেরানো',
+      t.archived ? 'আর্কাইভে রাখা হলো 📦' : 'আর্কাইভ থেকে ফেরানো হলো ↩️',
+    );
     t.save();
     _snack(t.archived ? '📦 আর্কাইভে রাখা হলো' : '↩️ ফেরানো হলো');
   }
 
   void _deleteSubtree(Task t) {
     final box = Hive.box<Task>('tasks');
-    for (final kid
-        in box.values.where((e) => e.parentId == t.id).toList()) {
+    for (final kid in box.values.where((e) => e.parentId == t.id).toList()) {
       _deleteSubtree(kid);
     }
     t.delete();
@@ -1435,10 +1526,14 @@ class _TasksScreenState extends State<TasksScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: c.surfaceColor,
-        title: Text('"${t.title}" মুছে ফেলবো?',
-            style: TextStyle(fontSize: 16, color: c.textPrimary)),
-        content: Text('সাব-কাজ থাকলে সেগুলোও মুছে যাবে।',
-            style: TextStyle(fontSize: 13, color: c.textSecondary)),
+        title: Text(
+          '"${t.title}" মুছে ফেলবো?',
+          style: TextStyle(fontSize: 16, color: c.textPrimary),
+        ),
+        content: Text(
+          'সাব-কাজ থাকলে সেগুলোও মুছে যাবে।',
+          style: TextStyle(fontSize: 13, color: c.textSecondary),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -1446,9 +1541,10 @@ class _TasksScreenState extends State<TasksScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text('মুছুন',
-                style: TextStyle(
-                    color: c.expense, fontWeight: FontWeight.w700)),
+            child: Text(
+              'মুছুন',
+              style: TextStyle(color: c.expense, fontWeight: FontWeight.w700),
+            ),
           ),
         ],
       ),
@@ -1462,14 +1558,18 @@ class _TasksScreenState extends State<TasksScreen> {
 
   void _snack(String msg) {
     final messenger = ScaffoldMessenger.of(context);
-    messenger.showSnackBar(SnackBar(
-      content: Text(msg,
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          msg,
           textAlign: TextAlign.center,
-          style: const TextStyle(color: Colors.white)),
-      behavior: SnackBarBehavior.floating,
-      backgroundColor: AppTheme.of(context).surfaceColor,
-      duration: const Duration(seconds: 2),
-    ));
+          style: const TextStyle(color: Colors.white),
+        ),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: AppTheme.of(context).surfaceColor,
+        duration: const Duration(seconds: 2),
+      ),
+    );
   }
 
   void _showHistory(Task t) {
@@ -1506,8 +1606,11 @@ class _TasksScreenState extends State<TasksScreen> {
                     ),
                     InkWell(
                       onTap: () => Navigator.pop(sheetCtx),
-                      child: Icon(Icons.close_rounded,
-                          size: 22, color: c.textSecondary),
+                      child: Icon(
+                        Icons.close_rounded,
+                        size: 22,
+                        color: c.textSecondary,
+                      ),
                     ),
                   ],
                 ),
@@ -1529,7 +1632,10 @@ class _TasksScreenState extends State<TasksScreen> {
                       final h = list[i];
                       return ListTile(
                         dense: true,
-                        leading: const Text('🕰️', style: TextStyle(fontSize: 15)),
+                        leading: const Text(
+                          '🕰️',
+                          style: TextStyle(fontSize: 15),
+                        ),
                         title: Text(
                           h.action,
                           style: TextStyle(
@@ -1541,14 +1647,16 @@ class _TasksScreenState extends State<TasksScreen> {
                         subtitle: Text(
                           h.detail,
                           style: TextStyle(
-                              fontSize: 12,
-                              color: c.textSecondary),
+                            fontSize: 12,
+                            color: c.textSecondary,
+                          ),
                         ),
                         trailing: Text(
                           _historyTime(h.at),
                           style: TextStyle(
-                              fontSize: 10.5,
-                              color: c.textSecondary.withValues(alpha: 0.7)),
+                            fontSize: 10.5,
+                            color: c.textSecondary.withValues(alpha: 0.7),
+                          ),
                         ),
                       );
                     },
@@ -1569,8 +1677,6 @@ class _TasksScreenState extends State<TasksScreen> {
     if (d.inHours < 24) return '${d.inHours} ঘণ্টা আগে';
     return '${at.day}/${at.month}/${at.year}';
   }
-
-  String _shortDate(DateTime d) => '${d.day}/${d.month}/${d.year}';
 
   String marketNum(double v) {
     return v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toString();
@@ -1608,9 +1714,30 @@ class _TasksScreenState extends State<TasksScreen> {
       ),
       child: Text(
         text,
-        style: TextStyle(fontSize: 10.5, color: color, fontWeight: FontWeight.w600),
+        style: TextStyle(
+          fontSize: 10.5,
+          color: color,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     );
+  }
+
+  void _openDetails(Task task) {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => TaskDetailsScreen(taskId: task.id)),
+    );
+  }
+
+  void _openEditCenter() {
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const TaskEditCenterScreen()));
+  }
+
+  void _openEditScreen(Task task) {
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => TaskEditScreen(taskId: task.id)));
   }
 
   void _openSearch() {

@@ -1,5 +1,23 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:lifeos/core/sync/auth/token_store.dart'
+    show FlutterSecureStorageBackend;
+import 'package:lifeos/core/sync/sync_repository.dart' show SyncRepository;
+import 'package:lifeos/core/sync/ui/nebula/nebula_page.dart';
+import 'package:lifeos/core/sync/ui/preview_sync_controller.dart';
+import 'package:lifeos/core/sync/ui/sync_settings_screen.dart';
+import 'package:lifeos/core/sync/ui/sync_setup_screen.dart';
+import 'package:lifeos/core/sync/ui/sync_ui_contract.dart';
+import 'package:lifeos/core/sync/wiring/production_sync.dart'
+    show ProductionSyncBundle;
+import 'package:lifeos/core/sync/wiring/sync_config_store.dart'
+    show SyncConfigStore;
+import 'package:lifeos/core/sync/wiring/sync_controller_provider.dart'
+    show SyncControllerProvider;
+import 'package:lifeos/core/sync/wiring/sync_setup_controller.dart'
+    show DefaultProductionBundleFactory, SyncSetupController;
 import 'package:lifeos/models/habit.dart';
 import 'package:lifeos/services/ai_enhancer.dart';
 import 'package:lifeos/services/ai_fix_store.dart';
@@ -27,15 +45,17 @@ class MoreScreen extends StatelessWidget {
 
   void _pickTheme(BuildContext context, int index) {
     themeIndex.value = index;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(
-        'Theme → ${AppColors.themeNames[index]}',
-        textAlign: TextAlign.center,
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Theme → ${AppColors.themeNames[index]}',
+          textAlign: TextAlign.center,
+        ),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: AppTheme.of(context).surfaceColor,
+        duration: const Duration(milliseconds: 800),
       ),
-      behavior: SnackBarBehavior.floating,
-      backgroundColor: AppTheme.of(context).surfaceColor,
-      duration: const Duration(milliseconds: 800),
-    ));
+    );
   }
 
   @override
@@ -73,6 +93,8 @@ class MoreScreen extends StatelessWidget {
             const SizedBox(height: 22),
             _buildAiSection(context, c),
             const SizedBox(height: 22),
+            _buildSyncSection(context, c),
+            const SizedBox(height: 22),
             _buildAbout(c),
           ],
         ),
@@ -98,12 +120,17 @@ class MoreScreen extends StatelessWidget {
                 onTap: () => _pickTheme(context, i),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 300),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
                   decoration: BoxDecoration(
                     color: t.cardColor,
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
-                      color: selected ? t.glow : c.textSecondary.withValues(alpha: 0.15),
+                      color: selected
+                          ? t.glow
+                          : c.textSecondary.withValues(alpha: 0.15),
                       width: selected ? 2 : 1,
                     ),
                   ),
@@ -134,7 +161,9 @@ class MoreScreen extends StatelessWidget {
                         AppColors.themeNames[i],
                         style: TextStyle(
                           fontSize: 13,
-                          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                          fontWeight: selected
+                              ? FontWeight.w700
+                              : FontWeight.w500,
                           color: t.textPrimary,
                         ),
                       ),
@@ -201,9 +230,9 @@ class MoreScreen extends StatelessWidget {
               color: c.glow,
               title: 'Device Intelligence',
               subtitle: 'টাইমলাইন, ব্যাটারি, নোটিফিকেশন, অ্যাপ বিশ্লেষণ',
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const PhonexScreen()),
-              ),
+              onTap: () => Navigator.of(
+                context,
+              ).push(MaterialPageRoute(builder: (_) => const PhonexScreen())),
             ),
             _treeLeaf(
               c,
@@ -211,9 +240,9 @@ class MoreScreen extends StatelessWidget {
               color: c.primary,
               title: 'App Lock + Privacy',
               subtitle: 'প্রতি অ্যাপ আলাদা PIN, intruder সতর্কতা',
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const AppLockScreen()),
-              ),
+              onTap: () => Navigator.of(
+                context,
+              ).push(MaterialPageRoute(builder: (_) => const AppLockScreen())),
             ),
           ],
         ),
@@ -268,10 +297,10 @@ class MoreScreen extends StatelessWidget {
               icon: Icons.calculate_outlined,
               color: c.primary,
               title: '🧮 NOVA Calculator',
-              subtitle: 'ক্যালকুলেটর, গ্রাফ, ক্যালকুলাস, ম্যাট্রিক্স, ফিজিক্স...',
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const NovaScreen()),
-              ),
+              subtitle:
+                  'ক্যালকুলেটর, গ্রাফ, ক্যালকুলাস, ম্যাট্রিক্স, ফিজিক্স...',
+              onTap: () => Navigator.of(context)
+                  .push(MaterialPageRoute(builder: (_) => const NovaScreen())),
             ),
             _treeLeaf(
               c,
@@ -279,9 +308,8 @@ class MoreScreen extends StatelessWidget {
               color: c.glow,
               title: '📈 Scientific Workspace',
               subtitle: 'রসায়ন, ইউনিট, পরিসংখ্যান, সিমুলেশন, ধ্রুবক',
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const NovaScreen()),
-              ),
+              onTap: () => Navigator.of(context)
+                  .push(MaterialPageRoute(builder: (_) => const NovaScreen())),
             ),
           ],
         ),
@@ -302,9 +330,8 @@ class MoreScreen extends StatelessWidget {
           title: 'ইবাদাত ও দুআ',
           subtitle: 'নামাজ ট্র্যাকার, সময়, ইতিহাস',
           count: 1,
-          onOpen: () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const DeenHomeScreen()),
-          ),
+          onOpen: () => Navigator.of(context)
+              .push(MaterialPageRoute(builder: (_) => const DeenHomeScreen())),
           children: [
             _treeLeaf(
               c,
@@ -312,9 +339,9 @@ class MoreScreen extends StatelessWidget {
               color: c.secondary,
               title: '🕌 নামাজ ট্র্যাকার',
               subtitle: 'আজকের ৫ ওয়াক্ত, ইতিহাস, সেটিংস',
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const DeenHomeScreen()),
-              ),
+              onTap: () => Navigator.of(
+                context,
+              ).push(MaterialPageRoute(builder: (_) => const DeenHomeScreen())),
             ),
           ],
         ),
@@ -379,7 +406,9 @@ class MoreScreen extends StatelessWidget {
               title: 'Screenshot Inbox',
               subtitle: 'বিল/ত্রুটি/বার্তা → খরচ, নোট, রিমাইন্ডার',
               onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const ScreenshotInboxScreen()),
+                MaterialPageRoute(
+                  builder: (_) => const ScreenshotInboxScreen(),
+                ),
               ),
             ),
             _treeLeaf(
@@ -434,8 +463,14 @@ class MoreScreen extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: _toolTile(c,
-                icon: icon, color: color, title: title, subtitle: subtitle, onTap: onTap),
+            child: _toolTile(
+              c,
+              icon: icon,
+              color: color,
+              title: title,
+              subtitle: subtitle,
+              onTap: onTap,
+            ),
           ),
         ],
       ),
@@ -473,7 +508,11 @@ class MoreScreen extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: c.textPrimary),
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: c.textPrimary,
+                    ),
                   ),
                   const SizedBox(height: 2),
                   Text(
@@ -536,8 +575,10 @@ class MoreScreen extends StatelessWidget {
                               online
                                   ? '${prov == AiSettings.openai ? '🤖 GPT' : '🌐 Gemini'} চেষ্টা — না পারলে offline'
                                   : 'offline বট সদা চালু (ইন্টারনেট লাগে না)',
-                              style:
-                                  TextStyle(fontSize: 12, color: c.textSecondary),
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: c.textSecondary,
+                              ),
                             ),
                           ],
                         ),
@@ -575,12 +616,14 @@ class MoreScreen extends StatelessWidget {
                         ),
                       ],
                       selected: {prov},
-                      onSelectionChanged: (s) => AiSettings.setProvider(s.first),
+                      onSelectionChanged: (s) =>
+                          AiSettings.setProvider(s.first),
                       showSelectedIcon: false,
                       style: ButtonStyle(
                         visualDensity: VisualDensity.compact,
-                        textStyle:
-                            WidgetStatePropertyAll(TextStyle(fontSize: 12)),
+                        textStyle: WidgetStatePropertyAll(
+                          TextStyle(fontSize: 12),
+                        ),
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -597,14 +640,19 @@ class MoreScreen extends StatelessWidget {
                     valueListenable: Hive.box('learned_fixes').listenable(),
                     builder: (context, lb, _) => Row(
                       children: [
-                        Icon(Icons.school_rounded,
-                            size: 18, color: c.secondary),
+                        Icon(
+                          Icons.school_rounded,
+                          size: 18,
+                          color: c.secondary,
+                        ),
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(
                             '${AiFixStore.learnedWords.length} শব্দ + ${AiFixStore.learnedEmoji.length} এমোজি শিখেছি',
                             style: TextStyle(
-                                fontSize: 12, color: c.textSecondary),
+                              fontSize: 12,
+                              color: c.textSecondary,
+                            ),
                           ),
                         ),
                         TextButton(
@@ -613,13 +661,18 @@ class MoreScreen extends StatelessWidget {
                             if (context.mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
-                                    content: Text('🧹 শেখা মুছে ফেলা হলো')),
+                                  content: Text('🧹 শেখা মুছে ফেলা হলো'),
+                                ),
                               );
                             }
                           },
-                          style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-                          child: Text('শেখা মুছুন',
-                              style: TextStyle(fontSize: 12, color: c.expense)),
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          child: Text(
+                            'শেখা মুছুন',
+                            style: TextStyle(fontSize: 12, color: c.expense),
+                          ),
                         ),
                       ],
                     ),
@@ -645,14 +698,20 @@ class MoreScreen extends StatelessWidget {
                                 : '🤖 offline বট কাজ করছে ✓',
                           ),
                           duration: const Duration(seconds: 2),
-                          backgroundColor: r.usedOnline ? c.secondary : c.primary,
+                          backgroundColor: r.usedOnline
+                              ? c.secondary
+                              : c.primary,
                         ),
                       );
                     },
                     icon: const Icon(Icons.flash_on_rounded, size: 15),
-                    label: const Text('AI পরীক্ষা',
-                        style: TextStyle(
-                            fontSize: 11.5, fontWeight: FontWeight.w700)),
+                    label: const Text(
+                      'AI পরীক্ষা',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -719,9 +778,9 @@ class MoreScreen extends StatelessWidget {
               color: c.primary,
               title: '🕰️ Life Timeline',
               subtitle: 'নোট, কাজ, খরচ, দর — সব এক চেইনে',
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const TimelineScreen()),
-              ),
+              onTap: () => Navigator.of(
+                context,
+              ).push(MaterialPageRoute(builder: (_) => const TimelineScreen())),
             ),
             _treeLeaf(
               c,
@@ -771,29 +830,34 @@ class MoreScreen extends StatelessWidget {
                       style: TextStyle(fontSize: 13, color: c.textSecondary),
                     )
                   else
-                    ...habits.map((h) => Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 5),
-                          child: Row(
-                            children: [
-                              Text(h.icon, style: const TextStyle(fontSize: 18)),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  h.name,
-                                  style: TextStyle(fontSize: 14, color: c.textPrimary),
-                                ),
-                              ),
-                              Text(
-                                '🔥 ${h.streak}',
+                    ...habits.map(
+                      (h) => Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 5),
+                        child: Row(
+                          children: [
+                            Text(h.icon, style: const TextStyle(fontSize: 18)),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                h.name,
                                 style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: c.mediumPriority,
+                                  fontSize: 14,
+                                  color: c.textPrimary,
                                 ),
                               ),
-                            ],
-                          ),
-                        )),
+                            ),
+                            Text(
+                              '🔥 ${h.streak}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: c.mediumPriority,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   const SizedBox(height: 10),
                   SizedBox(
                     width: double.infinity,
@@ -801,17 +865,28 @@ class MoreScreen extends StatelessWidget {
                     child: TextButton.icon(
                       onPressed: () {
                         Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const HabitsScreen()),
+                          MaterialPageRoute(
+                            builder: (_) => const HabitsScreen(),
+                          ),
                         );
                       },
                       style: TextButton.styleFrom(
                         backgroundColor: c.primary.withValues(alpha: 0.15),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
-                      icon: Icon(Icons.loop_rounded, size: 18, color: c.primary),
+                      icon: Icon(
+                        Icons.loop_rounded,
+                        size: 18,
+                        color: c.primary,
+                      ),
                       label: Text(
                         'অভ্যাস খুলো / যোগ করো',
-                        style: TextStyle(fontWeight: FontWeight.w600, color: c.primary),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: c.primary,
+                        ),
                       ),
                     ),
                   ),
@@ -823,6 +898,86 @@ class MoreScreen extends StatelessWidget {
       ],
     );
   }
+
+  Widget _buildSyncSection(BuildContext context, AppColors c) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _sectionTitle(c, 'BACKUP & SYNC'),
+        const SizedBox(height: 12),
+        GlassCard(
+          padding: const EdgeInsets.all(4),
+          borderRadius: BorderRadius.circular(18),
+          child: _toolTile(
+            c,
+            icon: Icons.backup_rounded,
+            color: c.glow,
+            title: 'Backup & Sync',
+            subtitle: 'NEBULA · encrypted GitHub backup (opt-in)',
+            onTap: () => unawaited(_openSync(context)),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Default path is still the local-only preview. Production is selected
+  /// only after the explicit onboarding flow has written the flag, config,
+  /// keystore credential and wrapped keyring.
+  Future<void> _openSync(BuildContext context) async {
+    final resolution = await _makeProvider().resolve();
+    if (!context.mounted) return;
+
+    if (!resolution.isPreview && resolution.bundle != null) {
+      _pushSyncScreen(
+        context,
+        resolution.controller,
+        bundle: resolution.bundle,
+      );
+      return;
+    }
+
+    Navigator.of(context).push(
+      NebulaPage.route<void>(
+        SyncSetupScreen(
+          onSubmit: (input) async {
+            final bundle = await _makeSetupController().setup(input);
+            if (!context.mounted) return;
+            Navigator.of(context).pop();
+            _pushSyncScreen(context, bundle.controller, bundle: bundle);
+          },
+          onPreview: () => _pushSyncScreen(context, PreviewSyncController()),
+          onBack: () => Navigator.of(context).pop(),
+        ),
+      ),
+    );
+  }
+
+  void _pushSyncScreen(
+    BuildContext context,
+    SyncUiController controller, {
+    ProductionSyncBundle? bundle,
+  }) {
+    Navigator.of(context).push(
+      NebulaPage.route<void>(
+        _SyncRouteScreen(controller: controller, bundle: bundle),
+      ),
+    );
+  }
+
+  SyncControllerProvider _makeProvider() => SyncControllerProvider(
+    configStore: SyncConfigStore(),
+    storage: const FlutterSecureStorageBackend(),
+    repository: SyncRepository.instance,
+    factory: const DefaultProductionBundleFactory(),
+  );
+
+  SyncSetupController _makeSetupController() => SyncSetupController(
+    configStore: SyncConfigStore(),
+    storage: const FlutterSecureStorageBackend(),
+    repository: SyncRepository.instance,
+    factory: const DefaultProductionBundleFactory(),
+  );
 
   Widget _buildAbout(AppColors c) {
     return Column(
@@ -854,7 +1009,10 @@ class MoreScreen extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 'v1.0.0',
-                style: TextStyle(fontSize: 11, color: c.textSecondary.withValues(alpha: 0.7)),
+                style: TextStyle(
+                  fontSize: 11,
+                  color: c.textSecondary.withValues(alpha: 0.7),
+                ),
               ),
             ],
           ),
@@ -866,10 +1024,14 @@ class MoreScreen extends StatelessWidget {
   Widget _sectionTitle(AppColors c, String title) {
     return Row(
       children: [
-        Container(width: 20, height: 3, decoration: BoxDecoration(
-          color: c.glow,
-          borderRadius: BorderRadius.circular(2),
-        )),
+        Container(
+          width: 20,
+          height: 3,
+          decoration: BoxDecoration(
+            color: c.glow,
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
         const SizedBox(width: 8),
         Text(
           title,
@@ -938,14 +1100,25 @@ class _TreeCardState extends State<_TreeCard> {
                             gradient: LinearGradient(
                               begin: Alignment.topLeft,
                               end: Alignment.bottomRight,
-                              colors: [widget.color.withValues(alpha: 0.9), widget.color.withValues(alpha: 0.4)],
+                              colors: [
+                                widget.color.withValues(alpha: 0.9),
+                                widget.color.withValues(alpha: 0.4),
+                              ],
                             ),
                             borderRadius: BorderRadius.circular(14),
                             boxShadow: [
-                              BoxShadow(color: widget.color.withValues(alpha: 0.35), blurRadius: 10, offset: const Offset(0, 3)),
+                              BoxShadow(
+                                color: widget.color.withValues(alpha: 0.35),
+                                blurRadius: 10,
+                                offset: const Offset(0, 3),
+                              ),
                             ],
                           ),
-                          child: Icon(widget.icon, color: Colors.white, size: 24),
+                          child: Icon(
+                            widget.icon,
+                            color: Colors.white,
+                            size: 24,
+                          ),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -955,21 +1128,48 @@ class _TreeCardState extends State<_TreeCard> {
                               Row(
                                 children: [
                                   Flexible(
-                                    child: Text(widget.title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: c.textPrimary)),
+                                    child: Text(
+                                      widget.title,
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w800,
+                                        color: c.textPrimary,
+                                      ),
+                                    ),
                                   ),
                                   const SizedBox(width: 6),
                                   Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 2,
+                                    ),
                                     decoration: BoxDecoration(
-                                      color: widget.color.withValues(alpha: 0.16),
+                                      color: widget.color.withValues(
+                                        alpha: 0.16,
+                                      ),
                                       borderRadius: BorderRadius.circular(10),
                                     ),
-                                    child: Text('${widget.count}', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: widget.color)),
+                                    child: Text(
+                                      '${widget.count}',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w800,
+                                        color: widget.color,
+                                      ),
+                                    ),
                                   ),
                                 ],
                               ),
                               const SizedBox(height: 2),
-                              Text(widget.subtitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: c.textSecondary)),
+                              Text(
+                                widget.subtitle,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: c.textSecondary,
+                                ),
+                              ),
                             ],
                           ),
                         ),
@@ -985,7 +1185,11 @@ class _TreeCardState extends State<_TreeCard> {
                   turns: _open ? 0.5 : 0,
                   duration: const Duration(milliseconds: 300),
                   curve: Curves.easeOut,
-                  child: Icon(Icons.arrow_drop_down_rounded, color: widget.color, size: 28),
+                  child: Icon(
+                    Icons.arrow_drop_down_rounded,
+                    color: widget.color,
+                    size: 28,
+                  ),
                 ),
               ),
             ],
@@ -1005,12 +1209,51 @@ class _TreeCardState extends State<_TreeCard> {
               padding: const EdgeInsets.only(left: 26, bottom: 10),
               child: Row(
                 children: [
-                  Text('▼ গোপন', style: TextStyle(fontSize: 11, color: c.textSecondary.withValues(alpha: 0.6))),
+                  Text(
+                    '▼ গোপন',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: c.textSecondary.withValues(alpha: 0.6),
+                    ),
+                  ),
                 ],
               ),
             ),
         ],
       ),
+    );
+  }
+}
+
+/// Owns exactly one NEBULA sync route so no controller or HTTP client is
+/// leaked when the page is popped. A production bundle owns its controller.
+class _SyncRouteScreen extends StatefulWidget {
+  const _SyncRouteScreen({required this.controller, this.bundle});
+
+  final SyncUiController controller;
+  final ProductionSyncBundle? bundle;
+
+  @override
+  State<_SyncRouteScreen> createState() => _SyncRouteScreenState();
+}
+
+class _SyncRouteScreenState extends State<_SyncRouteScreen> {
+  @override
+  void dispose() {
+    final bundle = widget.bundle;
+    if (bundle != null) {
+      bundle.dispose();
+    } else {
+      widget.controller.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SyncSettingsScreen(
+      controller: widget.controller,
+      onBack: () => Navigator.of(context).pop(),
     );
   }
 }
