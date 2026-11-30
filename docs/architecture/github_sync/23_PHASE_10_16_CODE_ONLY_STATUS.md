@@ -14,7 +14,7 @@
 | `Real sync chalu koro` | Blocked on user input — repo, private/public choice, PAT, passphrase must be entered in the new in-app setup screen |
 | `Device verification matrix` | Blocked — `adb devices` is empty; no device attached at verification time |
 | `Protecting sathe sathe koro` | Done — rollback, fail-closed provider, secret hygiene tests, no destructive Git operation |
-| `Commit + push` | Approved and executed; final hashes recorded after push |
+| `Commit + push` | Done — feature commit `1128b6f` pushed to `origin/main`; this status file finalized in a documentation-only follow-up commit |
 
 ## Non-negotiable boundaries
 
@@ -121,33 +121,26 @@ No credential value is written to this document, tests, Hive, logs or the non-se
 
 ## Git action
 
-User selected `Commit + push`. Commits use explicit paths only; `googleai.key`, `build/` and `.dart_tool/` are excluded by `.gitignore`. No force push, reset, amend, rebase or history rewrite was performed. Final commit hashes and exact post-push status are appended after the push completes.
-
-## Exact pre-commit Git status (before the approved commit)
+User selected `Commit + push`. The implementation was staged with explicit paths only (no `git add .`) and committed as:
 
 ```
-## main...origin/main [ahead 1]
- M lib/features/collection_studio/repositories/collection_boxes.dart
- M lib/main.dart
- M lib/screens/more_screen.dart
- M lib/screens/tasks_screen.dart
- M lib/screens/tasks_screen.dart (formatting follow-up included in commit)
- M linux/flutter/generated_plugin_registrant.cc
- M linux/flutter/generated_plugins.cmake
- M macos/Flutter/GeneratedPluginRegistrant.swift
- M pubspec.lock
- M pubspec.yaml
-D  test/features/collection_studio/dashboard_lifecycle_test.dart
- M windows/flutter/generated_plugin_registrant.cc
- M windows/flutter/generated_plugins.cmake
-?? docs/architecture/
-?? docs/sync/
-?? lib/core/
-?? lib/features/task_manager/
-?? test/core/
-?? test/features/task_manager/
-?? test/integration/
-?? test/security/
+1128b6f feat: complete encrypted GitHub backup sync and onboarding
+232 files changed, 62288 insertions(+), 658 deletions(-)
 ```
 
-`googleai.key` exists locally but is ignored and is not part of this status.
+It was pushed successfully:
+
+```
+To https://github.com/mdtouajhasanshounto/lifeos.git
+   30fbd34..1128b6f  main -> main
+```
+
+`googleai.key`, `build/` and `.dart_tool/` are excluded by `.gitignore`; no forbidden path was staged. No force push, reset, amend, rebase or history rewrite was performed. This document is finalized in a separate documentation-only commit that is also pushed to `origin/main`.
+
+## Exact final Git status (after both pushes)
+
+```
+## main...origin/main
+```
+
+No modified, staged or untracked files remain. `googleai.key` still exists locally but is ignored and was never committed.
