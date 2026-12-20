@@ -6,7 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 class EventStore private constructor(ctx: Context) :
-    SQLiteOpenHelper(ctx.applicationContext, "device_events.db", null, 1) {
+    SQLiteOpenHelper(ctx.applicationContext, "device_events.db", null, 2) {
 
     companion object {
         @Volatile private var inst: EventStore? = null
@@ -43,9 +43,18 @@ class EventStore private constructor(ctx: Context) :
                 "ts INTEGER NOT NULL, " +
                 "ok INTEGER NOT NULL)"
         )
+        createPhonexTables(db)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        createPhonexTables(db)
+    }
+
+    private fun createPhonexTables(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS app_limits(pkg TEXT PRIMARY KEY, minutes INTEGER NOT NULL, action TEXT NOT NULL DEFAULT 'warn')")
+        db.execSQL("CREATE TABLE IF NOT EXISTS focus_rules(id INTEGER PRIMARY KEY AUTOINCREMENT, pkg TEXT NOT NULL, start_min INTEGER NOT NULL, end_min INTEGER NOT NULL, days_mask INTEGER NOT NULL DEFAULT 127, enabled INTEGER NOT NULL DEFAULT 1, label TEXT)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS phonex_settings(key TEXT PRIMARY KEY, value TEXT)")
+    }
 
     fun insert(ts: Long, type: String, pkg: String? = null, extra: String? = null) {
         try {
@@ -178,5 +187,76 @@ class EventStore private constructor(ctx: Context) :
 
     fun clearAttempts(pkg: String) {
         try { writableDatabase.delete("attempts", "pkg = ?", arrayOf(pkg)) } catch (_: Exception) {}
+    }
+
+    // ─── PhoneX limits / focus / settings ────────────────────────────────
+    fun setAppLimit(pkg: String, minutes: Int, action: String) {
+        try {
+            if (minutes <= 0) { writableDatabase.delete("app_limits", "pkg = ?", arrayOf(pkg)); return }
+            val cv = ContentValues().apply { put("pkg", pkg); put("minutes", minutes); put("action", action) }
+            writableDatabase.insertWithOnConflict("app_limits", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        } catch (_: Exception) {}
+    }
+    fun appLimit(pkg: String): Map<String, Any?>? {
+        try {
+            val c = readableDatabase.rawQuery("SELECT minutes, action FROM app_limits WHERE pkg = ?", arrayOf(pkg))
+            if (c.moveToFirst()) { val m = mapOf("pkg" to pkg, "minutes" to c.getInt(0), "action" to c.getString(1)); c.close(); return m }
+            c.close()
+        } catch (_: Exception) {}
+        return null
+    }
+    fun appLimits(): List<Map<String, Any?>> {
+        val out = mutableListOf<Map<String, Any?>>()
+        try {
+            val c = readableDatabase.rawQuery("SELECT pkg, minutes, action FROM app_limits", null)
+            while (c.moveToNext()) out.add(mapOf("pkg" to c.getString(0), "minutes" to c.getInt(1), "action" to c.getString(2)))
+            c.close()
+        } catch (_: Exception) {}
+        return out
+    }
+    fun addFocusRule(pkg: String, startMin: Int, endMin: Int, daysMask: Int, label: String?): Long {
+        return try {
+            val cv = ContentValues().apply { put("pkg", pkg); put("start_min", startMin); put("end_min", endMin); put("days_mask", daysMask); put("enabled", 1); put("label", label) }
+            writableDatabase.insert("focus_rules", null, cv)
+        } catch (_: Exception) { -1L }
+    }
+    fun focusRules(): List<Map<String, Any?>> {
+        val out = mutableListOf<Map<String, Any?>>()
+        try {
+            val c = readableDatabase.rawQuery("SELECT id, pkg, start_min, end_min, days_mask, enabled, label FROM focus_rules ORDER BY start_min", null)
+            while (c.moveToNext()) out.add(mapOf("id" to c.getLong(0), "pkg" to c.getString(1), "startMin" to c.getInt(2), "endMin" to c.getInt(3), "daysMask" to c.getInt(4), "enabled" to (c.getInt(5) == 1), "label" to c.getString(6)))
+            c.close()
+        } catch (_: Exception) {}
+        return out
+    }
+    fun setFocusRuleEnabled(id: Long, enabled: Boolean) {
+        try { val cv = ContentValues().apply { put("enabled", if (enabled) 1 else 0) }; writableDatabase.update("focus_rules", cv, "id = ?", arrayOf(id.toString())) } catch (_: Exception) {}
+    }
+    fun removeFocusRule(id: Long) {
+        try { writableDatabase.delete("focus_rules", "id = ?", arrayOf(id.toString())) } catch (_: Exception) {}
+    }
+    fun phonexSetting(key: String): String? {
+        try {
+            val c = readableDatabase.rawQuery("SELECT value FROM phonex_settings WHERE key = ?", arrayOf(key))
+            if (c.moveToFirst()) { val v = c.getString(0); c.close(); return v }
+            c.close()
+        } catch (_: Exception) {}
+        return null
+    }
+    fun setPhonexSetting(key: String, value: String?) {
+        try {
+            if (value == null) { writableDatabase.delete("phonex_settings", "key = ?", arrayOf(key)); return }
+            val cv = ContentValues().apply { put("key", key); put("value", value) }
+            writableDatabase.insertWithOnConflict("phonex_settings", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        } catch (_: Exception) {}
+    }
+    fun phonexSettings(): Map<String, Any?> {
+        val out = mutableMapOf<String, Any?>()
+        try {
+            val c = readableDatabase.rawQuery("SELECT key, value FROM phonex_settings", null)
+            while (c.moveToNext()) out[c.getString(0)] = c.getString(1)
+            c.close()
+        } catch (_: Exception) {}
+        return out
     }
 }

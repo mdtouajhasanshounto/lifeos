@@ -15,6 +15,7 @@
 ///   `<baseDir>/.lifeos_sync/snapshots/<snapshotId>/`.
 library;
 
+import '../hive_box_access.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -158,7 +159,7 @@ class ReconcileSnapshot {
       String sourcePath;
       int recordCount;
       try {
-        final box = Hive.box<dynamic>(boxName);
+        final box = hiveUserBox(boxName);
         final path = box.path;
         if (path == null || path.isEmpty) {
           throw const SnapshotVerificationException('box has no file path');
@@ -225,7 +226,7 @@ class ReconcileSnapshot {
         // Always reopen: a closed user box would break the running app.
         try {
           if (!Hive.isBoxOpen(boxName)) {
-            await Hive.openBox<dynamic>(boxName);
+            await openHiveUserBox(boxName);
           }
         } catch (_) {
           skipped[boxName] = 'reopen_failed';
@@ -349,7 +350,7 @@ class ReconcileSnapshot {
       final wasOpen = Hive.isBoxOpen(entry.box);
       if (wasOpen) {
         try {
-          await Hive.box<dynamic>(entry.box).close();
+          await hiveUserBox(entry.box).close();
         } catch (error) {
           throw SnapshotVerificationException(
             '${entry.box}: cannot close for restore ($error)',
@@ -368,7 +369,7 @@ class ReconcileSnapshot {
       } finally {
         try {
           if (!Hive.isBoxOpen(entry.box)) {
-            await Hive.openBox<dynamic>(entry.box);
+            await openHiveUserBox(entry.box);
           }
         } catch (_) {
           // Leave the file in place; reopening is retried by the caller.

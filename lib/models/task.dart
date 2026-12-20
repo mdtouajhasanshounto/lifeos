@@ -71,7 +71,7 @@ class Task extends HiveObject {
   @HiveField(10)
   String? parentId;
 
-  @HiveField(11)
+  @HiveField(11, defaultValue: 0)
   int order;
 
   @HiveField(12)
@@ -86,7 +86,7 @@ class Task extends HiveObject {
   @HiveField(15)
   String? location;
 
-  @HiveField(16)
+  @HiveField(16, defaultValue: false)
   bool archived;
 
   @HiveField(17)
@@ -95,8 +95,29 @@ class Task extends HiveObject {
   @HiveField(18)
   List<Map<String, dynamic>>? history; // TaskHistoryEntry.toMap()
 
-  @HiveField(19)
+  @HiveField(19, defaultValue: false)
   bool expenseSaved; // Money-তে সেভ/না-সেভ সিদ্ধান্ত নেওয়া হয়েছে
+
+  @HiveField(20)
+  String? listId;
+
+  @HiveField(21)
+  String? status;
+
+  @HiveField(22)
+  List<String>? tags;
+
+  @HiveField(23)
+  DateTime? updatedAt;
+
+  @HiveField(24)
+  String? seriesId;
+
+  @HiveField(25)
+  List<String>? dependencyIds;
+
+  @HiveField(26)
+  String? templateId;
 
   Task({
     required this.id,
@@ -119,7 +140,14 @@ class Task extends HiveObject {
     this.recurrence,
     this.history,
     this.expenseSaved = false,
-  });
+    this.listId,
+    this.status,
+    this.tags,
+    DateTime? updatedAt,
+    this.seriesId,
+    this.dependencyIds,
+    this.templateId,
+  }) : updatedAt = updatedAt ?? createdAt;
 
   bool get hasChildrenPlaceholder => items != null && items!.isNotEmpty;
 

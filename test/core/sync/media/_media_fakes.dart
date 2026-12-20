@@ -87,7 +87,7 @@ class FaultyHashFilePort extends IoMediaFilePort {
   }
 }
 
-class FakeRemotePort implements MediaRemotePort {
+class FakeRemotePort implements MediaRemotePort, MediaRemoteExistencePort {
   FakeRemotePort({
     List<MediaRemoteIndexBlob> index = const <MediaRemoteIndexBlob>[],
     Map<String, Uint8List> blobs = const <String, Uint8List>{},
@@ -112,9 +112,35 @@ class FakeRemotePort implements MediaRemotePort {
     return blobs[remotePath];
   }
 
+  /// Fault injection: publish throws after this many successful publishes.
+  int? failAfterPublishes;
+  int publishCalls = 0;
+
+  @override
+  Future<bool> exists(String remotePath) async =>
+      blobs.containsKey(remotePath);
+
   @override
   Future<void> publish(Iterable<MediaRemoteChange> changes) async {
+    publishCalls++;
+    if (failAfterPublishes != null && publishCalls > failAfterPublishes!) {
+      throw StateError('simulated network failure');
+    }
     published.addAll(changes);
+    for (final change in changes) {
+      blobs[change.path] = change.bytes;
+      if (change.path.startsWith('lifeos/media/index/')) {
+        indexBlobs.removeWhere(
+          (blob) => blob.canonicalPath == change.path,
+        );
+        indexBlobs.add(
+          MediaRemoteIndexBlob(
+            canonicalPath: change.path,
+            bytes: change.bytes,
+          ),
+        );
+      }
+    }
   }
 }
 

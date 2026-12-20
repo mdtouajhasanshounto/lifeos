@@ -11,17 +11,22 @@ import '../security/kdf_profiles.dart' show KdfProfile;
 import '../security/key_store.dart' show KeyStore, Keyring;
 import '../sync_engine.dart' show UploadKeyGate, UploadKeyMaterial;
 import '../sync_status.dart' show SyncErrorCodes, SyncException;
+import 'remembered_unlock_store.dart' show RememberedUnlockStore;
 import 'secure_keyring_store.dart' show SecureKeyringStore;
 
 class PassphraseUploadKeyGate implements UploadKeyGate {
   PassphraseUploadKeyGate({
     required this.keyStore,
     required this.keyringStore,
+    this.rememberedStore,
     this.profile = KdfProfile.defaultProfile,
   });
 
   final KeyStore keyStore;
   final SecureKeyringStore keyringStore;
+
+  /// Opt-in remembered master key (OS keystore). Null = feature unavailable.
+  final RememberedUnlockStore? rememberedStore;
 
   /// Pinning is explicit: setup/unlock never silently lowers KDF parameters.
   final KdfProfile profile;
@@ -75,6 +80,77 @@ class PassphraseUploadKeyGate implements UploadKeyGate {
       keyring: keyring,
       passphrase: passphrase,
     );
+    _install(keyring, masterKey);
+  }
+
+  /// True when the user opted in to remembered unlock on this phone.
+  Future<bool> get isRemembered async =>
+      rememberedStore != null && await rememberedStore!.isRemembered;
+
+  /// Opt-in: keep the currently unlocked master key in the OS keystore so
+  /// auto/background sync can run without the passphrase. The passphrase
+  /// itself is never stored. Throws when locked.
+  Future<void> rememberCurrentUnlock() async {
+    final store = rememberedStore;
+    final material = _material;
+    if (store == null) {
+      throw const SyncException(
+        SyncErrorCodes.invalidState,
+        'Remembered unlock is not available.',
+      );
+    }
+    if (material == null) {
+      throw const SyncException(
+        SyncErrorCodes.encryptionKeyInvalid,
+        'Unlock with the passphrase before remembering it.',
+      );
+    }
+    await store.write(material.masterKey);
+  }
+
+  /// Opt-out: forget the remembered master key. In-memory unlock (if any)
+  /// is untouched; the next auto sync will need the passphrase again.
+  Future<void> forgetRememberedUnlock() async {
+    await rememberedStore?.clear();
+  }
+
+  /// Unlocks from the remembered master key, verified against the keyring
+  /// keyCheck. Returns false (stays locked) when not opted in, absent, or
+  /// the stored key does not belong to this keyring — never throws for a
+  /// merely-missing opt-in, so auto sync can treat it as "needs passphrase".
+  Future<bool> unlockRemembered() async {
+    if (_material != null) return true;
+    final store = rememberedStore;
+    if (store == null) return false;
+    final masterKey = await store.read();
+    if (masterKey == null) return false;
+    final keyring = await keyringStore.read();
+    if (keyring == null) return false;
+    final ok = await keyStore.verifyMasterKey(
+      keyring: keyring,
+      masterKey: masterKey,
+    );
+    if (!ok) {
+      tryZeroize(masterKey);
+      return false;
+    }
+    _install(keyring, masterKey);
+    return true;
+  }
+
+  /// Restore on a new phone: adopt the keyring from the remote manifest
+  /// after unwrapping it with [passphrase]. A wrong passphrase throws and
+  /// nothing is persisted. On success the keyring is stored locally and the
+  /// gate is unlocked, ready for download.
+  Future<void> importKeyring({
+    required Keyring keyring,
+    required String passphrase,
+  }) async {
+    final masterKey = await keyStore.unwrapWithPassphrase(
+      keyring: keyring,
+      passphrase: passphrase,
+    );
+    await keyringStore.write(keyring);
     _install(keyring, masterKey);
   }
 

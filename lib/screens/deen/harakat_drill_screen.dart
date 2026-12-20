@@ -103,7 +103,7 @@ class _HarakatDrillScreenState extends State<HarakatDrillScreen> {
                           const SizedBox(height: 14),
                           GlassCard(
                             padding: const EdgeInsets.all(12),
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(12),
                             child: Text(
                               'প্রশ্নের চিহ্নগুলো ড্রিল নিজেই রান্ডম অক্ষরে বসায় — হরকতই আসল প্রশ্ন, অক্ষরটা নয়।',
                               style: TextStyle(
@@ -134,7 +134,7 @@ class _HarakatDrillScreenState extends State<HarakatDrillScreen> {
     final pct = total > 0 ? known / total : 0.0;
     return GlassCard(
       padding: const EdgeInsets.all(16),
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -187,9 +187,9 @@ class _HarakatDrillScreenState extends State<HarakatDrillScreen> {
     final hard = DeenStore.isHard(key);
     return Material(
       color: c.cardColor,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(12),
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         onTap: () => _showMark(c, h),
         child: Padding(
           padding: const EdgeInsets.all(8),
@@ -261,7 +261,7 @@ class _HarakatDrillScreenState extends State<HarakatDrillScreen> {
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: c.glow.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(18),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
                       h.mark,
@@ -370,9 +370,9 @@ class _HarakatDrillScreenState extends State<HarakatDrillScreen> {
   Widget _drillCard(AppColors c) {
     return Material(
       color: c.cardColor,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(12),
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         onTap: () => _startDrill(c),
         child: Padding(
           padding: const EdgeInsets.all(14),
@@ -383,7 +383,7 @@ class _HarakatDrillScreenState extends State<HarakatDrillScreen> {
                 height: 46,
                 decoration: BoxDecoration(
                   color: c.primary.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: const Center(
                   child: Text('🧪', style: TextStyle(fontSize: 22)),
@@ -580,7 +580,7 @@ class _HarakatDrillSheetState extends State<_HarakatDrillSheet> {
           padding: const EdgeInsets.symmetric(vertical: 14),
           decoration: BoxDecoration(
             color: c.glow.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(12),
           ),
           child: Text(
             q.prompt,

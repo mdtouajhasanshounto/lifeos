@@ -2,17 +2,27 @@ import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:lifeos/services/amal_routine.dart';
 import 'package:lifeos/screens/deen/adhkar_screen.dart';
-import 'package:lifeos/screens/deen/arabic_home_screen.dart';
+import 'package:lifeos/screens/deen/alarm_center_screen.dart';
+import 'package:lifeos/screens/deen/asma_screen.dart';
+import 'package:lifeos/screens/deen/calendar_screen.dart';
+import 'package:lifeos/screens/deen/jumua_screen.dart';
+import 'package:lifeos/screens/deen/arabic_path_screen.dart';
 import 'package:lifeos/screens/deen/dua_screen.dart';
 import 'package:lifeos/screens/deen/hadith_screen.dart';
 import 'package:lifeos/screens/deen/learn_screen.dart';
 import 'package:lifeos/screens/deen/memorize_screen.dart';
+import 'package:lifeos/screens/deen/namaz_shikkha_screen.dart';
+import 'package:lifeos/screens/deen/qibla_screen.dart';
+import 'package:lifeos/screens/deen/ramadan_screen.dart';
 import 'package:lifeos/screens/deen/routine_editor_screen.dart';
 import 'package:lifeos/screens/rules/rules_home_screen.dart';
-import 'package:lifeos/screens/deen/post_prayer_screen.dart';
 import 'package:lifeos/screens/deen/salah_screen.dart';
+import 'package:lifeos/screens/deen/shibir_report_screen.dart';
+import 'package:lifeos/screens/deen/syllabus_screen.dart';
+import 'package:lifeos/services/shibir_report.dart';
 import 'package:lifeos/screens/deen/surah_list_screen.dart';
 import 'package:lifeos/screens/deen/tasbih_screen.dart';
+import 'package:lifeos/screens/deen/zakat_screen.dart';
 import 'package:lifeos/services/deen_store.dart';
 import 'package:lifeos/services/pray_times.dart';
 import 'package:lifeos/theme/app_theme.dart';
@@ -56,19 +66,23 @@ class DeenHomeScreen extends StatelessWidget {
                   const _NextPrayerCard(),
                   const SizedBox(height: 18),
                   const _RoutineCard(),
-              const SizedBox(height: 10),
-              ListTile(
-                leading: const Text('🧠', style: TextStyle(fontSize: 20)),
-                title: const Text('Rules & Discipline'),
-                subtitle: const Text('নিজের অঙ্গীকার, Review ও Recovery'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const RulesHomeScreen()),
-                ),
-              ),
+                  const SizedBox(height: 10),
+                  ListTile(
+                    leading: const Text('🧠', style: TextStyle(fontSize: 20)),
+                    title: const Text('Rules & Discipline'),
+                    subtitle: const Text('নিজের অঙ্গীকার, Review ও Recovery'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const RulesHomeScreen(),
+                      ),
+                    ),
+                  ),
                   const SizedBox(height: 18),
                   const _TodaySummary(),
+                  const SizedBox(height: 10),
+                  const UpcomingSpecialDayCard(),
                   const SizedBox(height: 18),
                   const _PostPrayerResumeCard(),
                   const SizedBox(height: 18),
@@ -92,6 +106,117 @@ class DeenHomeScreen extends StatelessWidget {
                     onTap: () =>
                         Navigator.of(context)
                             .push(FadeRoute(const SalahScreen())),
+                  ),
+                  if (ShibirStore.enabled)
+                    _moduleCard(
+                      c,
+                      emoji: '📋',
+                      title: 'শিবির রিপোর্ট',
+                      subtitle: 'দৈনিক ফরম, মাসিক পরিকল্পনা, দায়িত্বশীলের সই',
+                      ready: true,
+                      color: c.income,
+                      onTap: () =>
+                          Navigator.of(context)
+                              .push(FadeRoute(const ShibirReportScreen())),
+                    ),
+                  if (ShibirStore.enabled)
+                    _moduleCard(
+                      c,
+                      emoji: '📚',
+                      title: 'ডিজিটাল সিলেবাস',
+                      subtitle: 'স্তর, বই পড়া, মুখস্থ সূরা',
+                      ready: true,
+                      color: c.secondary,
+                      onTap: () => Navigator.of(context)
+                          .push(FadeRoute(const SyllabusScreen())),
+                    ),
+                  _moduleCard(
+                    c,
+                    emoji: '⏰',
+                    title: 'স্মার্ট অ্যালার্ম',
+                    subtitle: 'ওয়াক্তের আগে, তাহাজ্জুদ, mission, ঘুমের হিসাব',
+                    ready: true,
+                    color: c.highPriority,
+                    onTap: () =>
+                        Navigator.of(context)
+                            .push(FadeRoute(const AlarmCenterScreen())),
+                  ),
+                  _moduleCard(
+                    c,
+                    emoji: '🧭',
+                    title: 'কিবলা কম্পাস',
+                    subtitle: 'কাবার দিক, দূরত্ব, ঠিক দিকে সবুজ সংকেত',
+                    ready: true,
+                    color: c.lowPriority,
+                    onTap: () =>
+                        Navigator.of(context)
+                            .push(FadeRoute(const QiblaScreen())),
+                  ),
+                  _moduleCard(
+                    c,
+                    emoji: '🕌',
+                    title: 'নামাজ শিক্ষা',
+                    subtitle: 'অজু থেকে সালাম — ধাপে ধাপে দুআসহ',
+                    ready: true,
+                    color: c.primary,
+                    onTap: () =>
+                        Navigator.of(context)
+                            .push(FadeRoute(const NamazShikkhaScreen())),
+                  ),
+                  _moduleCard(
+                    c,
+                    emoji: '💰',
+                    title: 'যাকাত হিসাব',
+                    subtitle: 'নিসাব, ২.৫% যাকাত, দেওয়ার হিসাব',
+                    ready: true,
+                    color: c.mediumPriority,
+                    onTap: () =>
+                        Navigator.of(context)
+                            .push(FadeRoute(const ZakatScreen())),
+                  ),
+                  _moduleCard(
+                    c,
+                    emoji: '📅',
+                    title: 'ক্যালেন্ডার ও বিশেষ দিন',
+                    subtitle: 'হিজরি · বাংলা · ইংরেজি, ঈদ-রমজান-জাতীয় দিবস',
+                    ready: true,
+                    color: c.secondary,
+                    onTap: () =>
+                        Navigator.of(context)
+                            .push(FadeRoute(const CalendarScreen())),
+                  ),
+                  _moduleCard(
+                    c,
+                    emoji: '✨',
+                    title: 'আল্লাহর ৯৯ নাম',
+                    subtitle: 'আজকের নাম, অর্থ, শেখার অগ্রগতি',
+                    ready: true,
+                    color: c.lowPriority,
+                    onTap: () =>
+                        Navigator.of(context)
+                            .push(FadeRoute(const AsmaScreen())),
+                  ),
+                  _moduleCard(
+                    c,
+                    emoji: '🕌',
+                    title: 'জুমুআর আমল',
+                    subtitle: 'checklist, কাহফ, দরুদ, দুআ কবুলের সময়',
+                    ready: true,
+                    color: c.secondary,
+                    onTap: () =>
+                        Navigator.of(context)
+                            .push(FadeRoute(const JumuaScreen())),
+                  ),
+                  _moduleCard(
+                    c,
+                    emoji: '🌙',
+                    title: 'রমজান',
+                    subtitle: 'সেহরি-ইফতার countdown, দিনের আমল, চাঁদ দেখা',
+                    ready: true,
+                    color: c.secondary,
+                    onTap: () =>
+                        Navigator.of(context)
+                            .push(FadeRoute(const RamadanScreen())),
                   ),
                   _moduleCard(
                     c,
@@ -174,12 +299,13 @@ class DeenHomeScreen extends StatelessWidget {
                     c,
                     emoji: '🟢',
                     title: 'আরবি পড়া — কুরআন',
-                    subtitle: 'অক্ষর → হরকত → শব্দ → ফাতিহার শব্দ পড়া',
+                    subtitle:
+                        'ধাপে ধাপে lesson · অক্ষর → হরকত → শব্দ → সূরা পড়া',
                     ready: true,
                     color: c.lowPriority,
                     onTap: () =>
                         Navigator.of(context)
-                            .push(FadeRoute(const ArabicHomeScreen())),
+                            .push(FadeRoute(const ArabicPathScreen())),
                   ),
                   const SizedBox(height: 14),
                   _moduleCard(
@@ -197,7 +323,7 @@ class DeenHomeScreen extends StatelessWidget {
                   const SizedBox(height: 14),
                   GlassCard(
                     padding: const EdgeInsets.all(12),
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(12),
                     child: Text(
                       'নামাজের সময় আনুমানিক গাণিতিক হিসাব — জামাতের নির্ভুল সময় আপনার মসজিদের রুটিন অনুযায়ী মিলিয়ে নিন।',
                       style: TextStyle(
@@ -229,9 +355,9 @@ class DeenHomeScreen extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
         color: c.cardColor,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(12),
           onTap: ready ? onTap : null,
           child: Padding(
             padding: const EdgeInsets.all(14),
@@ -242,7 +368,7 @@ class DeenHomeScreen extends StatelessWidget {
                   height: 46,
                   decoration: BoxDecoration(
                     color: color.withValues(alpha: ready ? 0.16 : 0.08),
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(12),
                   ),
                   child: Center(
                     child: Text(emoji, style: const TextStyle(fontSize: 22)),
@@ -326,7 +452,7 @@ class _RoutineCard extends StatelessWidget {
         final remaining = AmalRoutineStore.todayRemaining();
         return GlassCard(
           padding: const EdgeInsets.all(16),
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -379,14 +505,17 @@ class _RoutineCard extends StatelessWidget {
                     ),
                   ),
                   TextButton(
-                    onPressed: () => Navigator.of(context)
-                        .push(FadeRoute(const RoutineEditorScreen())),
+                    onPressed: () =>
+                        Navigator.of(context)
+                            .push(FadeRoute(const RoutineEditorScreen())),
                     style: TextButton.styleFrom(
                       foregroundColor: c.glow,
                       visualDensity: VisualDensity.compact,
                     ),
-                    child: const Text('সম্পাদনা',
-                        style: TextStyle(fontWeight: FontWeight.w700)),
+                    child: const Text(
+                      'সম্পাদনা',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
                   ),
                 ],
               ),
@@ -399,7 +528,9 @@ class _RoutineCard extends StatelessWidget {
                     for (final it in remaining.take(4))
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 9, vertical: 4),
+                          horizontal: 9,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: c.cardColor,
                           borderRadius: BorderRadius.circular(9),
@@ -419,7 +550,9 @@ class _RoutineCard extends StatelessWidget {
                       Text(
                         '+${_bnNum((remaining.length - 4).toString())}',
                         style: TextStyle(
-                            fontSize: 10.5, color: c.textSecondary),
+                          fontSize: 10.5,
+                          color: c.textSecondary,
+                        ),
                       ),
                   ],
                 ),
@@ -456,7 +589,7 @@ class _NextPrayerCard extends StatelessWidget {
         final next = today.nextFrom(now);
         return GlassCard(
           padding: const EdgeInsets.all(16),
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -557,7 +690,7 @@ class _PostPrayerResumeCard extends StatelessWidget {
         if (pending == null && done.isEmpty) return const SizedBox.shrink();
         return GlassCard(
           padding: const EdgeInsets.all(14),
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -593,12 +726,17 @@ class _PostPrayerResumeCard extends StatelessWidget {
                     style: FilledButton.styleFrom(
                       backgroundColor: c.glow,
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(13),
+                        borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    onPressed: () =>
-                        Navigator.of(context)
-                            .push(FadeRoute(PostPrayerScreen(prayer: pending))),
+                    onPressed: () => Navigator.of(context).push(
+                      FadeRoute(
+                        TasbihScreen(
+                          seriesWaqt: pending,
+                          seriesWaqtName: _prayerNames[pending],
+                        ),
+                      ),
+                    ),
                     child: const Text(
                       'চালিয়ে যান',
                       style: TextStyle(fontWeight: FontWeight.w700),
@@ -642,7 +780,7 @@ class _TodaySummary extends StatelessWidget {
             .length;
         return GlassCard(
           padding: const EdgeInsets.all(16),
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(12),
           child: Row(
             children: [
               Container(
@@ -650,7 +788,7 @@ class _TodaySummary extends StatelessWidget {
                 height: 46,
                 decoration: BoxDecoration(
                   color: c.lowPriority.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: const Center(
                   child: Text('🕌', style: TextStyle(fontSize: 22)),

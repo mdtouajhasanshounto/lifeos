@@ -222,7 +222,7 @@ class _RoutineEditorScreenState extends State<RoutineEditorScreen> {
                         foregroundColor: Colors.black,
                         padding: const EdgeInsets.symmetric(vertical: 13),
                         shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16)),
+                            borderRadius: BorderRadius.circular(12)),
                       ),
                       onPressed: _save,
                       icon: const Icon(Icons.check_rounded, size: 18),
@@ -238,9 +238,9 @@ class _RoutineEditorScreenState extends State<RoutineEditorScreen> {
                   const SizedBox(width: 10),
                   Material(
                     color: c.cardColor,
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(12),
                     child: InkWell(
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(12),
                       onTap: _addItem,
                       child: Padding(
                         padding: const EdgeInsets.all(13),
@@ -261,7 +261,7 @@ class _RoutineEditorScreenState extends State<RoutineEditorScreen> {
   Widget _itemCard(AppColors c, int i, AmalItem it) {
     return GlassCard(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(12),
       child: Row(
         children: [
           // checkbox = রুটিনে থাকবে কি না
@@ -369,7 +369,7 @@ class _RoutineEditorScreenState extends State<RoutineEditorScreen> {
       builder: (_) => AlertDialog(
         backgroundColor: c.surfaceColor,
         shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         content: Text(
           'অসংরক্ষিত পরিবর্তন আছে — বন্ধ করব?',
           style: TextStyle(fontSize: 14, color: c.textPrimary),
@@ -432,7 +432,7 @@ class _ItemDialogState extends State<_ItemDialog> {
     final isNew = widget.item == null;
     return AlertDialog(
       backgroundColor: c.surfaceColor,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       title: Text(isNew ? 'নতুন আমল' : 'আমল সম্পাদনা',
           style: const TextStyle(fontSize: 16)),
       content: Column(

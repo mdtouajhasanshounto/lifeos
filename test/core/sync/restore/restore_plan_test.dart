@@ -63,7 +63,8 @@ void main() {
         'task_filters',
       ]),
     );
-    expect(plan.modules.length, 6);
+    // tasks + তার ১২টি child module (আগের 6 প্রত্যাশা পুরনো ছিল)।
+    expect(plan.modules.length, 13);
   });
 
   test('replace mirrors remote state and local-only deletions', () {

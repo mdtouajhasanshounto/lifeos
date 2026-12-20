@@ -127,7 +127,7 @@ class _QuranReadingLevelsScreenState extends State<QuranReadingLevelsScreen> {
     final pct = total > 0 ? read / total : 0.0;
     return GlassCard(
       padding: const EdgeInsets.all(16),
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -190,9 +190,9 @@ class _QuranReadingLevelsScreenState extends State<QuranReadingLevelsScreen> {
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
         color: c.cardColor,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(12),
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(builder: (_) => _SurahLevelsPage(surah: s)),
           ),
@@ -205,7 +205,7 @@ class _QuranReadingLevelsScreenState extends State<QuranReadingLevelsScreen> {
                   height: 46,
                   decoration: BoxDecoration(
                     color: c.glow.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(12),
                   ),
                   child: Center(
                     child: Text(
@@ -398,7 +398,7 @@ class _WordRevealCardState extends State<_WordRevealCard> {
       padding: const EdgeInsets.only(bottom: 12),
       child: Material(
         color: c.cardColor,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Column(

@@ -135,7 +135,7 @@ class _ArabicWordsScreenState extends State<ArabicWordsScreen> {
         final hard = DeenStore.isHard('hard:${w.id}');
         return GlassCard(
           padding: const EdgeInsets.all(14),
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

@@ -444,7 +444,7 @@ class _HistoryTabState extends State<HistoryTab> {
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(color: c.glow.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(14), border: Border.all(color: c.glow.withValues(alpha: 0.3))),
+        decoration: BoxDecoration(color: c.glow.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(12), border: Border.all(color: c.glow.withValues(alpha: 0.3))),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(icon, size: 13, color: c.primary),
           const SizedBox(width: 4),

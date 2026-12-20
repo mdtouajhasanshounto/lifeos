@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:intl/intl.dart';
@@ -11,6 +12,12 @@ import 'package:lifeos/widgets/app_background.dart';
 import 'package:lifeos/widgets/glass_card.dart';
 import 'package:lifeos/widgets/money_tree.dart';
 import 'package:lifeos/screens/debts_screen.dart';
+import 'package:lifeos/screens/timeline_screen.dart';
+import 'package:lifeos/screens/bazar_screen.dart';
+import 'package:lifeos/services/bazar.dart';
+import 'package:lifeos/services/debt_store.dart';
+import 'package:lifeos/services/money_quick_parse.dart';
+import 'package:lifeos/widgets/slim_glass_card.dart';
 
 class MoneyScreen extends StatefulWidget {
   const MoneyScreen({super.key});
@@ -28,7 +35,24 @@ class _MoneyScreenState extends State<MoneyScreen> {
 
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
   String? _filterCat;
-  bool _treeMode = false;
+  int _tab = 0;
+  final _quickCtrl = TextEditingController();
+
+  static const _tabs = [
+    ('সারাংশ', Icons.dashboard_rounded),
+    ('দেনা-পাওনা', Icons.balance_rounded),
+    ('Tree view', Icons.account_tree_rounded),
+    ('বাজার', Icons.shopping_cart_rounded),
+    ('বাজেট', Icons.track_changes_rounded),
+    ('Timeline', Icons.timeline_rounded),
+    ('হিসাব', Icons.analytics_rounded),
+  ];
+
+  @override
+  void dispose() {
+    _quickCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -41,12 +65,24 @@ class _MoneyScreenState extends State<MoneyScreen> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
               child: Row(
                 children: [
-                  Text('অর্থ', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: c.textPrimary)),
+                  Text(
+                    'অর্থ',
+                    style: TextStyle(
+                      fontSize: 26,
+                      fontWeight: FontWeight.w800,
+                      color: c.textPrimary,
+                    ),
+                  ),
                   const Spacer(),
                   IconButton(
                     visualDensity: VisualDensity.compact,
-                    onPressed: _month.month == 1 ? null : () => setState(() => _month = MoneyIntel.addMonth(_month, -1)),
-                    icon: Icon(Icons.chevron_left_rounded, color: c.textSecondary),
+                    onPressed: () => setState(
+                      () => _month = MoneyIntel.addMonth(_month, -1),
+                    ),
+                    icon: Icon(
+                      Icons.chevron_left_rounded,
+                      color: c.textSecondary,
+                    ),
                   ),
                   Flexible(
                     child: Text(
@@ -54,38 +90,23 @@ class _MoneyScreenState extends State<MoneyScreen> {
                       textAlign: TextAlign.center,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c.textPrimary),
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: c.textPrimary,
+                      ),
                     ),
                   ),
                   IconButton(
                     visualDensity: VisualDensity.compact,
                     onPressed: MoneyIntel.sameMonth(_month, DateTime.now())
                         ? null
-                        : () => setState(() => _month = MoneyIntel.addMonth(_month, 1)),
-                    icon: Icon(Icons.chevron_right_rounded, color: c.textSecondary),
-                  ),
-                  const SizedBox(width: 2),
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const DebtsScreen()),
-                    ),
-                    tooltip: 'দেনা-পাওনা',
+                        : () => setState(
+                            () => _month = MoneyIntel.addMonth(_month, 1),
+                          ),
                     icon: Icon(
-                      Icons.balance_rounded,
+                      Icons.chevron_right_rounded,
                       color: c.textSecondary,
-                      size: 22,
-                    ),
-                  ),
-                  const SizedBox(width: 2),
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () => setState(() => _treeMode = !_treeMode),
-                    tooltip: 'Money Tree',
-                    icon: Icon(
-                      _treeMode ? Icons.account_tree_rounded : Icons.account_tree_outlined,
-                      color: _treeMode ? c.glow : c.textSecondary,
-                      size: 22,
                     ),
                   ),
                   const SizedBox(width: 2),
@@ -98,19 +119,79 @@ class _MoneyScreenState extends State<MoneyScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 10),
-            Expanded(
-              child: ValueListenableBuilder(
-                valueListenable: Hive.box<Expense>('expenses').listenable(),
-                builder: (context, Box<Expense> box, _) {
-                  return _buildBody(context, c, box);
-                },
-              ),
-            ),
+            const SizedBox(height: 8),
+            _tabChips(c),
+            const SizedBox(height: 6),
+            Expanded(child: _tabBody(context, c)),
           ],
         ),
       ),
     );
+  }
+
+  Widget _tabChips(AppColors c) {
+    return SizedBox(
+      height: 36,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        itemCount: _tabs.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 6),
+        itemBuilder: (context, i) {
+          final sel = _tab == i;
+          return ChoiceChip(
+            avatar: Icon(
+              _tabs[i].$2,
+              size: 15,
+              color: sel ? Colors.white : c.textSecondary,
+            ),
+            label: Text(_tabs[i].$1),
+            selected: sel,
+            showCheckmark: false,
+            visualDensity: VisualDensity.compact,
+            selectedColor: c.primary,
+            backgroundColor: c.cardColor.withValues(alpha: 0.55),
+            side: BorderSide(
+              color: Colors.white.withValues(alpha: c.isLight ? 0.5 : 0.12),
+            ),
+            labelStyle: TextStyle(
+              fontSize: 12,
+              fontWeight: sel ? FontWeight.w800 : FontWeight.w600,
+              color: sel ? Colors.white : c.textSecondary,
+            ),
+            onSelected: (_) => setState(() => _tab = i),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _tabBody(BuildContext context, AppColors c) {
+    // প্রতিটা অংশ একই পর্দায় — কোনো feature বাদ নয়।
+    switch (_tab) {
+      case 1:
+        return const DebtsScreen(embedded: true);
+      case 2:
+        return ValueListenableBuilder(
+          valueListenable: Hive.box<Expense>('expenses').listenable(),
+          builder: (context, Box<Expense> box, _) => ListView(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+            physics: const BouncingScrollPhysics(),
+            children: [MoneyTreeView(box: box, month: _month, c: c)],
+          ),
+        );
+      case 3:
+        // বাজার এক জায়গায়: তালিকা, পণ্য/দামের ইতিহাস, স্টক।
+        return const BazarHomeScreen(embedded: true);
+      case 5:
+        return const TimelineScreen(embedded: true);
+      default:
+        return ValueListenableBuilder(
+          valueListenable: Hive.box<Expense>('expenses').listenable(),
+          builder: (context, Box<Expense> box, _) =>
+              _buildBody(context, c, box),
+        );
+    }
   }
 
   Widget _buildBody(BuildContext context, AppColors c, Box<Expense> box) {
@@ -123,37 +204,58 @@ class _MoneyScreenState extends State<MoneyScreen> {
     final delta = MoneyIntel.monthDelta(spend, MoneyIntel.spendOf(prev));
     final anomalies = MoneyIntel.anomalyToday(box);
 
-    if (_treeMode) {
+    // বাজেট tab: শুধু বাজেট কার্ড, বড় করে।
+    if (_tab == 4) {
       return ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
         physics: const BouncingScrollPhysics(),
         children: [
-          MoneyTreeView(box: box, month: _month, c: c),
+          RepaintBoundary(child: _budgetCard(c, box)),
+          const SizedBox(height: 12),
+          RepaintBoundary(child: _categoryCard(c, box, monthExps, now)),
         ],
       );
     }
 
+    // হিসাব tab: graph, calendar, category, recurring, অস্বাভাবিক খরচ।
+    if (_tab == 6) {
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+        physics: const BouncingScrollPhysics(),
+        children: [
+          RepaintBoundary(child: _quickStats(c, box, now)),
+          if (anomalies.unusual) ...[
+            const SizedBox(height: 12),
+            RepaintBoundary(child: _anomalyCard(c, box, anomalies)),
+          ],
+          const SizedBox(height: 12),
+          RepaintBoundary(child: _barCard(c, box)),
+          const SizedBox(height: 12),
+          RepaintBoundary(child: _calendarCard(c, box)),
+          const SizedBox(height: 12),
+          RepaintBoundary(child: _categoryCard(c, box, monthExps, now)),
+          if (MoneyIntel.recurring(box).isNotEmpty) ...[
+            const SizedBox(height: 12),
+            RepaintBoundary(child: _recurringCard(c, box)),
+          ],
+        ],
+      );
+    }
+
+    // সারাংশ tab।
     final sections = <Widget>[
       RepaintBoundary(child: _summaryCard(c, box, isCur, income, spend, delta)),
-      const SizedBox(height: 12),
-      RepaintBoundary(child: _quickStats(c, box, now)),
+      const SizedBox(height: 10),
+      RepaintBoundary(child: _quickAdd(c)),
       if (anomalies.unusual) ...[
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         RepaintBoundary(child: _anomalyCard(c, box, anomalies)),
       ],
-      const SizedBox(height: 12),
-      RepaintBoundary(child: _barCard(c, box)),
-      const SizedBox(height: 12),
-      RepaintBoundary(child: _calendarCard(c, box)),
-      const SizedBox(height: 12),
-      RepaintBoundary(child: _categoryCard(c, box, monthExps, now)),
-      const SizedBox(height: 12),
-      RepaintBoundary(child: _budgetCard(c, box)),
-      if (MoneyIntel.recurring(box).isNotEmpty) ...[
-        const SizedBox(height: 12),
-        RepaintBoundary(child: _recurringCard(c, box)),
-      ],
-      const SizedBox(height: 20),
+      const SizedBox(height: 10),
+      RepaintBoundary(child: _categoryMini(c, monthExps)),
+      const SizedBox(height: 10),
+      RepaintBoundary(child: _miniRow(c)),
+      const SizedBox(height: 16),
       _transactionsHeader(c, box, monthExps),
       const SizedBox(height: 8),
     ];
@@ -166,8 +268,12 @@ class _MoneyScreenState extends State<MoneyScreen> {
       );
     }
 
-    final filtered = (_filterCat == null ? monthExps : monthExps.where((e) => e.category == _filterCat)).toList()
-      ..sort((a, b) => b.date.compareTo(a.date));
+    final filtered =
+        (_filterCat == null
+                ? monthExps
+                : monthExps.where((e) => e.category == _filterCat))
+            .toList()
+          ..sort((a, b) => b.date.compareTo(a.date));
     if (filtered.isEmpty) {
       return ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
@@ -200,72 +306,280 @@ class _MoneyScreenState extends State<MoneyScreen> {
       itemBuilder: (context, i) {
         if (i < sections.length) return sections[i];
         final obj = flat[i - sections.length];
-        if (obj is DateTime) return RepaintBoundary(child: _dayNode(c, obj, byDay[obj]!));
+        if (obj is DateTime)
+          return RepaintBoundary(child: _dayNode(c, obj, byDay[obj]!));
         return RepaintBoundary(child: _buildExpenseCard(c, obj as Expense));
       },
     );
   }
 
-  Widget _summaryCard(AppColors c, Box<Expense> box, bool isCur, double income, double spend, double? delta) {
+  Widget _summaryCard(
+    AppColors c,
+    Box<Expense> box,
+    bool isCur,
+    double income,
+    double spend,
+    double? delta,
+  ) {
     final settings = Hive.box('money_settings');
-    final budgetTotal = MoneyIntel.budgets(settings).values.fold<double>(0, (a, b) => a + b);
+    final budgetTotal = MoneyIntel.budgets(settings).values
+        .fold<double>(0, (x, y) => x + y);
     final remaining = income - spend;
-    final percent = income > 0 ? (remaining / income * 100).clamp(0, 100) : 0.0;
+    final today = MoneyIntel.daySpend(box, DateTime.now());
+    // বাজেট থাকলে বাজেটের অগ্রগতি, না থাকলে আয়ের তুলনায় খরচ।
+    final base = budgetTotal > 0 ? budgetTotal : income;
+    final ratio = base > 0 ? (spend / base).clamp(0.0, 1.0) : 0.0;
+
+    Widget badge(String label, Color color) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          color: color,
+        ),
+      ),
+    );
 
     return GlassCard(
-      padding: const EdgeInsets.all(20),
-      borderRadius: BorderRadius.circular(20),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      borderRadius: BorderRadius.circular(12),
       accent: c.glow,
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Text(isCur ? 'এই মাস' : 'বছরের হিসাব', style: TextStyle(fontSize: 13, color: c.textSecondary)),
+              Icon(Icons.payments_rounded, size: 16, color: c.glow),
+              const SizedBox(width: 6),
+              Text(
+                isCur
+                    ? 'এই মাসে মোট খরচ'
+                    : '${MoneyIntel.bnMonthYear(_month)}-এর মোট খরচ',
+                style: TextStyle(fontSize: 12, color: c.textSecondary),
+              ),
               const Spacer(),
-              if (delta != null && income > 0)
-                Row(
-                  children: [
-                    Icon(delta >= 0 ? Icons.arrow_drop_up_rounded : Icons.arrow_drop_down_rounded, size: 20, color: delta >= 0 ? c.expense : c.income),
-                    Text(
-                      '${delta.abs().round()}% ${delta >= 0 ? 'বেশি' : 'কম'}',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: delta >= 0 ? c.expense : c.income),
-                    ),
-                  ],
+              if (delta != null)
+                Text(
+                  '${delta.abs().round()}% ${delta >= 0 ? 'বেশি' : 'কম'}',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: delta >= 0 ? c.expense : c.income,
+                  ),
                 ),
             ],
           ),
-          const SizedBox(height: 6),
-          Text(
-            isCur ? MoneyIntel.fmt(remaining.clamp(0, double.infinity)) : MoneyIntel.fmt(remaining < 0 ? 0 : remaining),
-            style: TextStyle(fontSize: 34, fontWeight: FontWeight.w900, color: remaining >= 0 ? c.income : c.expense),
-          ),
           const SizedBox(height: 4),
-          Text(remaining >= 0 ? 'বাকি আছে' : 'খরচ বেশি হয়েছে', style: TextStyle(fontSize: 12, color: c.textSecondary)),
-          const SizedBox(height: 16),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
+          Text(
+            MoneyIntel.fmt(spend),
+            style: TextStyle(
+              fontSize: 30,
+              fontWeight: FontWeight.w900,
+              color: c.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
             children: [
-              _item(c, 'আয়', MoneyIntel.fmt(income), c.income),
-              _item(c, 'খরচ', MoneyIntel.fmt(spend), c.expense),
-              if (budgetTotal > 0) _item(c, 'বাজেট', MoneyIntel.fmt(budgetTotal), c.secondary),
+              badge('আয় ${MoneyIntel.fmt(income)}', c.income),
+              badge(
+                'বাকি ${MoneyIntel.fmt(remaining)}',
+                remaining >= 0 ? c.glow : c.expense,
+              ),
+              badge('আজ ${MoneyIntel.fmt(today)}', c.secondary),
+              if (budgetTotal > 0)
+                badge('বাজেট ${MoneyIntel.fmt(budgetTotal)}', c.primary),
             ],
           ),
-          if (income > 0) ...[
-            const SizedBox(height: 16),
+          if (base > 0) ...[
+            const SizedBox(height: 12),
             ClipRRect(
               borderRadius: BorderRadius.circular(4),
               child: LinearProgressIndicator(
-                value: percent / 100,
+                value: ratio,
                 backgroundColor: c.textSecondary.withValues(alpha: 0.15),
-                color: percent > 50 ? c.income : c.expense,
-                minHeight: 8,
+                color: ratio >= 1
+                    ? c.expense
+                    : ratio >= 0.8
+                    ? c.mediumPriority
+                    : c.income,
+                minHeight: 7,
               ),
             ),
-            const SizedBox(height: 8),
-            Text('${percent.round()}% বাকি', style: TextStyle(fontSize: 12, color: c.textSecondary)),
+            const SizedBox(height: 6),
+            Text(
+              budgetTotal > 0
+                  ? 'বাজেটের ${(ratio * 100).round()}% খরচ হয়েছে'
+                  : 'আয়ের ${(ratio * 100).round()}% খরচ হয়েছে',
+              style: TextStyle(fontSize: 11, color: c.textSecondary),
+            ),
           ],
         ],
       ),
+    );
+  }
+
+  /// ঝটপট যোগ: "বাস ভাড়া ২০০" লিখলেই category বুঝে যোগ।
+  Widget _quickAdd(AppColors c) {
+    void submit() {
+      final parsed = MoneyQuickParse.parse(_quickCtrl.text);
+      if (parsed == null) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text('বুঝতে পারলাম না — যেমন লিখো: বাস ভাড়া ২০০'),
+            ),
+          );
+        return;
+      }
+      Hive.box<Expense>('expenses').add(
+        Expense(
+          id: DateTime.now().millisecondsSinceEpoch.toString(),
+          title: parsed.title,
+          amount: parsed.amount,
+          category: parsed.category,
+          date: DateTime.now(),
+        ),
+      );
+      _quickCtrl.clear();
+      FocusScope.of(context).unfocus();
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              'যোগ হয়েছে: ${parsed.title} ${MoneyIntel.fmt(parsed.amount)} (${catOf(parsed.category).label})',
+            ),
+          ),
+        );
+    }
+
+    return Row(
+      children: [
+        Expanded(
+          child: TextField(
+            controller: _quickCtrl,
+            onSubmitted: (_) => submit(),
+            style: TextStyle(color: c.textPrimary, fontSize: 13),
+            decoration: InputDecoration(
+              hintText: 'খরচ যোগ করুন — "বাস ভাড়া ২০০"',
+              hintStyle: TextStyle(color: c.textSecondary, fontSize: 12),
+              prefixIcon: Icon(Icons.bolt_rounded, size: 18, color: c.glow),
+              filled: true,
+              fillColor: c.cardColor.withValues(alpha: 0.55),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 10,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(
+                  color: Colors.white.withValues(alpha: c.isLight ? 0.5 : 0.12),
+                ),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(
+                  color: Colors.white.withValues(alpha: c.isLight ? 0.5 : 0.12),
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        IconButton.filled(
+          onPressed: submit,
+          style: IconButton.styleFrom(backgroundColor: c.primary),
+          icon: const Icon(Icons.add_rounded, color: Colors.white),
+        ),
+      ],
+    );
+  }
+
+  /// Category ছোট কার্ড — চাপলে লেনদেন filter।
+  Widget _categoryMini(AppColors c, List<Expense> monthExps) {
+    final cats = MoneyIntel.categoryTotals(monthExps).take(6).toList();
+    if (cats.isEmpty) {
+      return SlimGlassCard(
+        icon: Icons.pie_chart_rounded,
+        title: 'কোন খাতে কত গেল',
+        subtitle: 'এই মাসে এখনো খরচ নেই',
+        accent: c.primary,
+        decor: CardDecor.leaf,
+      );
+    }
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 3,
+        mainAxisSpacing: 8,
+        crossAxisSpacing: 8,
+        mainAxisExtent: 56,
+      ),
+      itemCount: cats.length,
+      itemBuilder: (context, i) {
+        final ct = cats[i];
+        final cat = catOf(ct.category);
+        final sel = _filterCat == ct.category;
+        return SlimGlassCard(
+          icon: cat.icon,
+          title: cat.label,
+          subtitle: MoneyIntel.fmt(ct.total),
+          accent: sel ? c.glow : c.primary,
+          decor: CardDecor.values[i % CardDecor.values.length],
+          order: i,
+          onTap: () => setState(() => _filterCat = sel ? null : ct.category),
+        );
+      },
+    );
+  }
+
+  /// দেনা-পাওনা ও বাজার ছোট কার্ড — চাপলে সেই tab।
+  Widget _miniRow(AppColors c) {
+    final debts = DebtStore.all().where((d) => !d.settled).toList();
+    final lent = debts.where((d) => d.isLent).fold(0.0, (s, d) => s + d.amount);
+    final borrowed = debts
+        .where((d) => !d.isLent)
+        .fold(0.0, (s, d) => s + d.amount);
+    final shop = BazarStore.lists()
+        .fold(0, (sum, l) => sum + l.items.where((i) => !i.bought).length);
+    return Row(
+      children: [
+        Expanded(
+          child: SlimGlassCard(
+            icon: Icons.balance_rounded,
+            title: 'দেনা-পাওনা',
+            subtitle: debts.isEmpty
+                ? 'কোনো হিসাব নেই'
+                : 'পাওনা ${MoneyIntel.fmt(lent)} · দেনা ${MoneyIntel.fmt(borrowed)}',
+            accent: c.income,
+            decor: CardDecor.flower,
+            onTap: () => setState(() => _tab = 1),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: SlimGlassCard(
+            icon: Icons.shopping_cart_rounded,
+            title: 'বাজার তালিকা',
+            subtitle: shop == 0 ? 'তালিকা খালি' : '$shopটি বাকি',
+            accent: c.secondary,
+            decor: CardDecor.butterfly,
+            order: 1,
+            onTap: () => setState(() => _tab = 3),
+          ),
+        ),
+      ],
     );
   }
 
@@ -278,7 +592,7 @@ class _MoneyScreenState extends State<MoneyScreen> {
 
     return GlassCard(
       padding: const EdgeInsets.all(16),
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(12),
       child: Row(
         children: [
           _stat(c, 'আজ', today),
@@ -294,7 +608,14 @@ class _MoneyScreenState extends State<MoneyScreen> {
     return Expanded(
       child: Column(
         children: [
-          Text(MoneyIntel.fmt(v), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: c.textPrimary)),
+          Text(
+            MoneyIntel.fmt(v),
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+              color: c.textPrimary,
+            ),
+          ),
           const SizedBox(height: 4),
           Text(label, style: TextStyle(fontSize: 11, color: c.textSecondary)),
         ],
@@ -302,18 +623,25 @@ class _MoneyScreenState extends State<MoneyScreen> {
     );
   }
 
-  Widget _anomalyCard(AppColors c, Box<Expense> box, ({double today, double avg, bool unusual, double high}) a) {
+  Widget _anomalyCard(
+    AppColors c,
+    Box<Expense> box,
+    ({double today, double avg, bool unusual, double high}) a,
+  ) {
     final settings = Hive.box('money_settings');
     final note = settings.get('anomaly_note') as String? ?? '';
     return GlassCard(
       padding: const EdgeInsets.all(16),
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(12),
       accent: c.expense,
       child: Row(
         children: [
           Container(
             padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(color: c.expense.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(12)),
+            decoration: BoxDecoration(
+              color: c.expense.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(12),
+            ),
             child: Icon(Icons.warning_amber_rounded, color: c.expense),
           ),
           const SizedBox(width: 12),
@@ -321,7 +649,14 @@ class _MoneyScreenState extends State<MoneyScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('অস্বাভাবিক খরচ ⚠️', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: c.expense)),
+                Text(
+                  'অস্বাভাবিক খরচ ⚠️',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: c.expense,
+                  ),
+                ),
                 const SizedBox(height: 2),
                 Text(
                   'আজ ${MoneyIntel.fmt(a.today)} — গড়ে ${MoneyIntel.fmt(a.avg)}\n(+${MoneyIntel.fmt(a.today - a.avg)})',
@@ -329,7 +664,10 @@ class _MoneyScreenState extends State<MoneyScreen> {
                 ),
                 if (note.isNotEmpty) ...[
                   const SizedBox(height: 4),
-                  Text('📝 $note', style: TextStyle(fontSize: 12, color: c.textPrimary)),
+                  Text(
+                    '📝 $note',
+                    style: TextStyle(fontSize: 12, color: c.textPrimary),
+                  ),
                 ],
               ],
             ),
@@ -349,15 +687,24 @@ class _MoneyScreenState extends State<MoneyScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: c.surfaceColor,
-        title: Text('কেন বেশি খরচ?', style: TextStyle(fontSize: 16, color: c.textPrimary)),
+        title: Text(
+          'কেন বেশি খরচ?',
+          style: TextStyle(fontSize: 16, color: c.textPrimary),
+        ),
         content: TextField(
           controller: ctrl,
           autofocus: true,
           style: TextStyle(color: c.textPrimary),
-          decoration: InputDecoration(hintText: 'যেমন: নতুন হেডফোন', hintStyle: TextStyle(color: c.textSecondary)),
+          decoration: InputDecoration(
+            hintText: 'যেমন: নতুন হেডফোন',
+            hintStyle: TextStyle(color: c.textSecondary),
+          ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('বাতিল')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('বাতিল'),
+          ),
           FilledButton(
             onPressed: () {
               Hive.box('money_settings').put('anomaly_note', ctrl.text.trim());
@@ -375,15 +722,25 @@ class _MoneyScreenState extends State<MoneyScreen> {
     final series = MoneyIntel.lastNDays(box, 30);
     return GlassCard(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Text('📈 গত ৩০ দিন', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: c.textPrimary)),
+              Text(
+                '📈 গত ৩০ দিন',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                  color: c.textPrimary,
+                ),
+              ),
               const Spacer(),
-              Text('মোট ${MoneyIntel.fmt(series.fold(0.0, (s, e) => s + e.total))}', style: TextStyle(fontSize: 11, color: c.textSecondary)),
+              Text(
+                'মোট ${MoneyIntel.fmt(series.fold(0.0, (s, e) => s + e.total))}',
+                style: TextStyle(fontSize: 11, color: c.textSecondary),
+              ),
             ],
           ),
           const SizedBox(height: 10),
@@ -418,45 +775,87 @@ class _MoneyScreenState extends State<MoneyScreen> {
 
     return GlassCard(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Text('📅 মাসের মানচিত্র', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: c.textPrimary)),
+              Text(
+                '📅 মাসের মানচিত্র',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                  color: c.textPrimary,
+                ),
+              ),
               const Spacer(),
-              Text('কম → বেশি', style: TextStyle(fontSize: 10, color: c.textSecondary)),
+              Text(
+                'কম → বেশি',
+                style: TextStyle(fontSize: 10, color: c.textSecondary),
+              ),
             ],
           ),
           const SizedBox(height: 10),
           Row(
-            children: ['র', 'সো', 'ম', 'বু', 'বৃ', 'শু', 'শ'].map((d) => Expanded(
-                  child: Center(child: Text(d, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: c.textSecondary))),
-                )).toList(),
+            children: ['র', 'সো', 'ম', 'বু', 'বৃ', 'শু', 'শ']
+                .map(
+                  (d) => Expanded(
+                    child: Center(
+                      child: Text(
+                        d,
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: c.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+                .toList(),
           ),
           const SizedBox(height: 6),
           GridView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 7, mainAxisSpacing: 4, crossAxisSpacing: 4),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 7,
+              mainAxisSpacing: 4,
+              crossAxisSpacing: 4,
+            ),
             itemCount: offset + days,
             itemBuilder: (context, i) {
               final d = i - offset + 1;
               if (d < 1 || d > days) return const SizedBox.shrink();
               final dayTotal = spends[d - 1];
-              final t = maxSpend > 0 ? (dayTotal / maxSpend).clamp(0.0, 1.0) : 0.0;
-              final bg = dayTotal == 0 ? c.cardColor : Color.lerp(c.primary.withValues(alpha: 0.25), c.expense, t.toDouble())!;
+              final t = maxSpend > 0
+                  ? (dayTotal / maxSpend).clamp(0.0, 1.0)
+                  : 0.0;
+              final bg = dayTotal == 0
+                  ? c.cardColor
+                  : Color.lerp(
+                      c.primary.withValues(alpha: 0.25),
+                      c.expense,
+                      t.toDouble(),
+                    )!;
               final isToday = MoneyIntel.sameMonth(_month, now) && d == now.day;
               return GestureDetector(
-                onTap: () => _showDaySheet(c, box, DateTime(_month.year, _month.month, d)),
+                onTap: () => _showDaySheet(
+                  c,
+                  box,
+                  DateTime(_month.year, _month.month, d),
+                ),
                 child: Container(
                   alignment: Alignment.topLeft,
                   padding: const EdgeInsets.all(4),
                   decoration: BoxDecoration(
                     color: bg,
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: isToday ? c.glow : Colors.transparent, width: 1.4),
+                    border: Border.all(
+                      color: isToday ? c.glow : Colors.transparent,
+                      width: 1.4,
+                    ),
                   ),
                   child: Text(
                     '$d',
@@ -476,8 +875,16 @@ class _MoneyScreenState extends State<MoneyScreen> {
   }
 
   void _showDaySheet(AppColors c, Box<Expense> box, DateTime day) {
-    final items = box.values.where((e) => e.date.year == day.year && e.date.month == day.month && e.date.day == day.day).toList()
-      ..sort((a, b) => b.date.compareTo(a.date));
+    final items =
+        box.values
+            .where(
+              (e) =>
+                  e.date.year == day.year &&
+                  e.date.month == day.month &&
+                  e.date.day == day.day,
+            )
+            .toList()
+          ..sort((a, b) => b.date.compareTo(a.date));
     final spend = MoneyIntel.spendOf(items);
     final cats = MoneyIntel.categoryTotals(items);
 
@@ -486,7 +893,9 @@ class _MoneyScreenState extends State<MoneyScreen> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Container(
-        constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.7),
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(ctx).size.height * 0.7,
+        ),
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
         decoration: BoxDecoration(
           color: c.surfaceColor,
@@ -496,13 +905,34 @@ class _MoneyScreenState extends State<MoneyScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(width: 40, height: 4, decoration: BoxDecoration(color: c.textSecondary.withValues(alpha: 0.3), borderRadius: BorderRadius.circular(2))),
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: c.textSecondary.withValues(alpha: 0.3),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
             const SizedBox(height: 14),
             Row(
               children: [
-                Text(_dayMonth.format(day), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: c.textPrimary)),
+                Text(
+                  _dayMonth.format(day),
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: c.textPrimary,
+                  ),
+                ),
                 const Spacer(),
-                Text(MoneyIntel.fmt(spend), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: c.expense)),
+                Text(
+                  MoneyIntel.fmt(spend),
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: c.expense,
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 6),
@@ -512,14 +942,24 @@ class _MoneyScreenState extends State<MoneyScreen> {
                 children: [
                   for (final cct in cats)
                     Chip(
-                      label: Text('${catOf(cct.category).label} ${MoneyIntel.fmt(cct.total)}', style: TextStyle(fontSize: 11, color: c.textSecondary)),
+                      label: Text(
+                        '${catOf(cct.category).label} ${MoneyIntel.fmt(cct.total)}',
+                        style: TextStyle(fontSize: 11, color: c.textSecondary),
+                      ),
                       visualDensity: VisualDensity.compact,
                     ),
                 ],
               ),
             const SizedBox(height: 10),
             if (items.isEmpty)
-              Expanded(child: Center(child: Text('কোনো লেনদেন নেই', style: TextStyle(fontSize: 13, color: c.textSecondary))))
+              Expanded(
+                child: Center(
+                  child: Text(
+                    'কোনো লেনদেন নেই',
+                    style: TextStyle(fontSize: 13, color: c.textSecondary),
+                  ),
+                ),
+              )
             else
               Flexible(
                 child: ListView.separated(
@@ -545,56 +985,127 @@ class _MoneyScreenState extends State<MoneyScreen> {
           color: (e.isIncome ? c.income : c.primary).withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(8),
         ),
-        child: Icon(e.isIncome ? Icons.south_west_rounded : catOf(e.category).icon, size: 16, color: e.isIncome ? c.income : c.primary),
+        child: Icon(
+          e.isIncome ? Icons.south_west_rounded : catOf(e.category).icon,
+          size: 16,
+          color: e.isIncome ? c.income : c.primary,
+        ),
       ),
-      title: Text(e.title, style: TextStyle(fontSize: 13, color: c.textPrimary)),
-      subtitle: Text(_timeOnly.format(e.date), style: TextStyle(fontSize: 10, color: c.textSecondary)),
-      trailing: Text('${e.isIncome ? '+' : '-'}${MoneyIntel.fmt(e.amount).replaceFirst('৳', '৳')}',
-          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: e.isIncome ? c.income : c.expense)),
+      title: Text(
+        e.title,
+        style: TextStyle(fontSize: 13, color: c.textPrimary),
+      ),
+      subtitle: Text(
+        _timeOnly.format(e.date),
+        style: TextStyle(fontSize: 10, color: c.textSecondary),
+      ),
+      trailing: Text(
+        '${e.isIncome ? '+' : '-'}${MoneyIntel.fmt(e.amount).replaceFirst('৳', '৳')}',
+        style: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+          color: e.isIncome ? c.income : c.expense,
+        ),
+      ),
       onTap: () => _openExpenseSheet(context, c, existing: e),
     );
   }
 
-  Widget _categoryCard(AppColors c, Box<Expense> box, List<Expense> monthExps, DateTime now) {
+  Widget _categoryCard(
+    AppColors c,
+    Box<Expense> box,
+    List<Expense> monthExps,
+    DateTime now,
+  ) {
     final cats = MoneyIntel.categoryTotals(monthExps);
     if (cats.isEmpty) return const SizedBox.shrink();
     final total = cats.fold<double>(0, (s, e) => s + e.total);
 
     return GlassCard(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('🔥 কোথায় যাচ্ছে?', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: c.textPrimary)),
+          Text(
+            '🔥 কোথায় যাচ্ছে?',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+              color: c.textPrimary,
+            ),
+          ),
           const SizedBox(height: 10),
           for (final ct in cats)
             GestureDetector(
-              onTap: () => setState(() => _filterCat = _filterCat == ct.category ? null : ct.category),
+              onTap: () => setState(
+                () =>
+                    _filterCat = _filterCat == ct.category ? null : ct.category,
+              ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
                 child: Column(
                   children: [
                     Row(
                       children: [
-                        Icon(catOf(ct.category).icon, size: 15, color: c.primary),
+                        Icon(
+                          catOf(ct.category).icon,
+                          size: 15,
+                          color: c.primary,
+                        ),
                         const SizedBox(width: 8),
-                        Expanded(child: Text(catOf(ct.category).label, style: TextStyle(fontSize: 12, color: c.textPrimary))),
-                        Text('${ct.count}টি', style: TextStyle(fontSize: 10, color: c.textSecondary)),
+                        Expanded(
+                          child: Text(
+                            catOf(ct.category).label,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: c.textPrimary,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '${ct.count}টি',
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: c.textSecondary,
+                          ),
+                        ),
                         const SizedBox(width: 8),
-                        Text(MoneyIntel.fmt(ct.total), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c.textPrimary)),
+                        Text(
+                          MoneyIntel.fmt(ct.total),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: c.textPrimary,
+                          ),
+                        ),
                         const SizedBox(width: 8),
-                        Text('${total > 0 ? (ct.total / total * 100).round() : 0}%', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: c.primary)),
+                        Text(
+                          '${total > 0 ? (ct.total / total * 100).round() : 0}%',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: c.primary,
+                          ),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 4),
                     ClipRRect(
                       borderRadius: BorderRadius.circular(3),
                       child: LinearProgressIndicator(
-                        value: total > 0 ? (ct.total / total).clamp(0.0, 1.0) : 0,
+                        value: total > 0
+                            ? (ct.total / total).clamp(0.0, 1.0)
+                            : 0,
                         minHeight: 5,
-                        backgroundColor: c.textSecondary.withValues(alpha: 0.15),
-                        color: Color.lerp(c.primary, c.expense, total > 0 ? (ct.total / total).clamp(0.0, 1.0) : 0),
+                        backgroundColor: c.textSecondary.withValues(
+                          alpha: 0.15,
+                        ),
+                        color: Color.lerp(
+                          c.primary,
+                          c.expense,
+                          total > 0 ? (ct.total / total).clamp(0.0, 1.0) : 0,
+                        ),
                       ),
                     ),
                   ],
@@ -612,61 +1123,89 @@ class _MoneyScreenState extends State<MoneyScreen> {
     final cats = MoneyIntel.categoryTotals(MoneyIntel.inMonth(box, _month));
     final usedByCat = {for (final ct in cats) ct.category: ct.total};
     final rows = <Widget>[];
-    for (final e in budgets.entries.toList()..sort((a, b) => b.value.compareTo(a.value))) {
+    for (final e
+        in budgets.entries.toList()
+          ..sort((a, b) => b.value.compareTo(a.value))) {
       final used = usedByCat[e.key] ?? 0;
       final ratio = e.value > 0 ? used / e.value : 0;
       final over = ratio > 1;
       final warn = !over && ratio >= 0.8;
-      final color = over ? c.expense : warn ? c.mediumPriority : c.income;
-      rows.add(Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                Icon(catOf(e.key).icon, size: 15, color: color),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    '${catOf(e.key).label} — ${used == 0 ? 'ব্যবহার হয়নি' : 'ব্যবহৃত ${MoneyIntel.fmt(used)} / ${MoneyIntel.fmt(e.value)}'}',
-                    style: TextStyle(fontSize: 12, color: c.textPrimary),
+      final color = over
+          ? c.expense
+          : warn
+          ? c.mediumPriority
+          : c.income;
+      rows.add(
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  Icon(catOf(e.key).icon, size: 15, color: color),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '${catOf(e.key).label} — ${used == 0 ? 'ব্যবহার হয়নি' : 'ব্যবহৃত ${MoneyIntel.fmt(used)} / ${MoneyIntel.fmt(e.value)}'}',
+                      style: TextStyle(fontSize: 12, color: c.textPrimary),
+                    ),
                   ),
-                ),
-                Text('${(ratio * 100).clamp(0, 100).round()}%', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: color)),
-              ],
-            ),
-            const SizedBox(height: 4),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(3),
-              child: LinearProgressIndicator(
-                value: ratio.clamp(0.0, 1.0).toDouble(),
-                minHeight: 6,
-                backgroundColor: c.textSecondary.withValues(alpha: 0.15),
-                color: color,
+                  Text(
+                    '${(ratio * 100).clamp(0, 100).round()}%',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: color,
+                    ),
+                  ),
+                ],
               ),
-            ),
-          ],
+              const SizedBox(height: 4),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(3),
+                child: LinearProgressIndicator(
+                  value: ratio.clamp(0.0, 1.0).toDouble(),
+                  minHeight: 6,
+                  backgroundColor: c.textSecondary.withValues(alpha: 0.15),
+                  color: color,
+                ),
+              ),
+            ],
+          ),
         ),
-      ));
+      );
     }
 
     return GlassCard(
       padding: const EdgeInsets.all(16),
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Text('🎯 বাজেট', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: c.textPrimary)),
+              Text(
+                '🎯 বাজেট',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                  color: c.textPrimary,
+                ),
+              ),
               const Spacer(),
-              TextButton(onPressed: () => _editBudgets(c, budgets), child: const Text('সেট করুন')),
+              TextButton(
+                onPressed: () => _editBudgets(c, budgets),
+                child: const Text('সেট করুন'),
+              ),
             ],
           ),
           if (rows.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Text('ক্যাটাগরি বাজেট সেট করলে লিমিট ট্র্যাক হবে', style: TextStyle(fontSize: 12, color: c.textSecondary)),
+              child: Text(
+                'ক্যাটাগরি বাজেট সেট করলে লিমিট ট্র্যাক হবে',
+                style: TextStyle(fontSize: 12, color: c.textSecondary),
+              ),
             )
           else
             ...rows,
@@ -677,7 +1216,12 @@ class _MoneyScreenState extends State<MoneyScreen> {
 
   void _editBudgets(AppColors c, Map<String, double> current) {
     final ctrls = <String, TextEditingController>{
-      for (final cat in kMoneyCategories) cat.key: TextEditingController(text: (current[cat.key] ?? 0) == 0 ? '' : (current[cat.key]!.round()).toString()),
+      for (final cat in kMoneyCategories)
+        cat.key: TextEditingController(
+          text: (current[cat.key] ?? 0) == 0
+              ? ''
+              : (current[cat.key]!.round()).toString(),
+        ),
     };
     showModalBottomSheet(
       context: context,
@@ -706,9 +1250,23 @@ class _MoneyScreenState extends State<MoneyScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(width: 40, height: 4, decoration: BoxDecoration(color: c.textSecondary.withValues(alpha: 0.3), borderRadius: BorderRadius.circular(2))),
+                Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: c.textSecondary.withValues(alpha: 0.3),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
                 const SizedBox(height: 14),
-                Text('ক্যাটাগরি বাজেট', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: c.textPrimary)),
+                Text(
+                  'ক্যাটাগরি বাজেট',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: c.textPrimary,
+                  ),
+                ),
                 const SizedBox(height: 10),
                 Flexible(
                   child: ListView(
@@ -722,23 +1280,44 @@ class _MoneyScreenState extends State<MoneyScreen> {
                               Icon(cat.icon, size: 16, color: c.primary),
                               const SizedBox(width: 10),
                               Expanded(
-                                child: Text(cat.label, style: TextStyle(fontSize: 13, color: c.textPrimary)),
+                                child: Text(
+                                  cat.label,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: c.textPrimary,
+                                  ),
+                                ),
                               ),
                               SizedBox(
                                 width: 110,
                                 child: TextField(
                                   controller: ctrls[cat.key],
                                   keyboardType: TextInputType.number,
-                                  style: TextStyle(color: c.textPrimary, fontSize: 13),
+                                  style: TextStyle(
+                                    color: c.textPrimary,
+                                    fontSize: 13,
+                                  ),
                                   decoration: InputDecoration(
                                     hintText: '০',
-                                    hintStyle: TextStyle(color: c.textSecondary, fontSize: 13),
+                                    hintStyle: TextStyle(
+                                      color: c.textSecondary,
+                                      fontSize: 13,
+                                    ),
                                     prefixText: '৳ ',
-                                    prefixStyle: TextStyle(color: c.textSecondary, fontSize: 13),
+                                    prefixStyle: TextStyle(
+                                      color: c.textSecondary,
+                                      fontSize: 13,
+                                    ),
                                     filled: true,
                                     fillColor: c.cardColor,
-                                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 8,
+                                    ),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                      borderSide: BorderSide.none,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -754,8 +1333,19 @@ class _MoneyScreenState extends State<MoneyScreen> {
                   height: 46,
                   child: ElevatedButton(
                     onPressed: save,
-                    style: ElevatedButton.styleFrom(backgroundColor: c.primary, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-                    child: Text('সংরক্ষণ', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: c.primary,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: Text(
+                      'সংরক্ষণ',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -771,11 +1361,18 @@ class _MoneyScreenState extends State<MoneyScreen> {
     if (rows.isEmpty) return const SizedBox.shrink();
     return GlassCard(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('🔁 প্রতি মাসে', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: c.textPrimary)),
+          Text(
+            '🔁 প্রতি মাসে',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+              color: c.textPrimary,
+            ),
+          ),
           const SizedBox(height: 6),
           for (final r in rows)
             Padding(
@@ -785,11 +1382,30 @@ class _MoneyScreenState extends State<MoneyScreen> {
                   Icon(Icons.refresh_rounded, size: 14, color: c.secondary),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Text(r.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: c.textPrimary)),
+                    child: Text(
+                      r.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: c.textPrimary),
+                    ),
                   ),
-                  Text(MoneyIntel.fmt(r.amount), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c.textPrimary)),
+                  Text(
+                    MoneyIntel.fmt(r.amount),
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: c.textPrimary,
+                    ),
+                  ),
                   const SizedBox(width: 8),
-                  Text('পরের: ${_dM.format(r.next)}', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: c.secondary)),
+                  Text(
+                    'পরের: ${_dM.format(r.next)}',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: c.secondary,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -798,16 +1414,30 @@ class _MoneyScreenState extends State<MoneyScreen> {
     );
   }
 
-  Widget _transactionsHeader(AppColors c, Box<Expense> box, List<Expense> monthExps) {
+  Widget _transactionsHeader(
+    AppColors c,
+    Box<Expense> box,
+    List<Expense> monthExps,
+  ) {
     final cats = MoneyIntel.categoryTotals(monthExps);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
-            Text('লেনদেন', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: c.textPrimary)),
+            Text(
+              'লেনদেন',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                color: c.textPrimary,
+              ),
+            ),
             const Spacer(),
-            Text('${monthExps.length}টি', style: TextStyle(fontSize: 11, color: c.textSecondary)),
+            Text(
+              '${monthExps.length}টি',
+              style: TextStyle(fontSize: 11, color: c.textSecondary),
+            ),
           ],
         ),
         if (cats.isNotEmpty) ...[
@@ -821,7 +1451,10 @@ class _MoneyScreenState extends State<MoneyScreen> {
                   selected: _filterCat == null,
                   visualDensity: VisualDensity.compact,
                   selectedColor: c.primary,
-                  labelStyle: TextStyle(color: _filterCat == null ? Colors.white : c.textSecondary, fontSize: 12),
+                  labelStyle: TextStyle(
+                    color: _filterCat == null ? Colors.white : c.textSecondary,
+                    fontSize: 12,
+                  ),
                   onSelected: (_) => setState(() => _filterCat = null),
                 ),
                 const SizedBox(width: 6),
@@ -829,12 +1462,24 @@ class _MoneyScreenState extends State<MoneyScreen> {
                   Padding(
                     padding: const EdgeInsets.only(right: 6),
                     child: FilterChip(
-                      label: Text('${catOf(ct.category).label} (${ct.count})', style: TextStyle(fontSize: 12)),
+                      label: Text(
+                        '${catOf(ct.category).label} (${ct.count})',
+                        style: TextStyle(fontSize: 12),
+                      ),
                       selected: _filterCat == ct.category,
                       visualDensity: VisualDensity.compact,
                       selectedColor: c.primary,
-                      labelStyle: TextStyle(color: _filterCat == ct.category ? Colors.white : c.textSecondary, fontSize: 12),
-                      onSelected: (_) => setState(() => _filterCat = _filterCat == ct.category ? null : ct.category),
+                      labelStyle: TextStyle(
+                        color: _filterCat == ct.category
+                            ? Colors.white
+                            : c.textSecondary,
+                        fontSize: 12,
+                      ),
+                      onSelected: (_) => setState(
+                        () => _filterCat = _filterCat == ct.category
+                            ? null
+                            : ct.category,
+                      ),
                     ),
                   ),
               ],
@@ -853,7 +1498,7 @@ class _MoneyScreenState extends State<MoneyScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: c.primary.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
         children: [
@@ -863,18 +1508,42 @@ class _MoneyScreenState extends State<MoneyScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(MoneyIntel.bnDay(day), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: c.textPrimary)),
-                Text('${exps.length}টি লেনদেন', style: TextStyle(fontSize: 11, color: c.textSecondary)),
+                Text(
+                  MoneyIntel.bnDay(day),
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: c.textPrimary,
+                  ),
+                ),
+                Text(
+                  '${exps.length}টি লেনদেন',
+                  style: TextStyle(fontSize: 11, color: c.textSecondary),
+                ),
               ],
             ),
           ),
           if (income > 0)
             Padding(
               padding: const EdgeInsets.only(right: 10),
-              child: Text('+${MoneyIntel.fmt(income)}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c.income)),
+              child: Text(
+                '+${MoneyIntel.fmt(income)}',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: c.income,
+                ),
+              ),
             ),
           if (spend > 0)
-            Text('-${MoneyIntel.fmt(spend)}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c.expense)),
+            Text(
+              '-${MoneyIntel.fmt(spend)}',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: c.expense,
+              ),
+            ),
         ],
       ),
     );
@@ -886,11 +1555,21 @@ class _MoneyScreenState extends State<MoneyScreen> {
       child: Center(
         child: Column(
           children: [
-            Icon(Icons.account_balance_wallet_rounded, size: 56, color: c.textSecondary.withValues(alpha: 0.3)),
+            Icon(
+              Icons.account_balance_wallet_rounded,
+              size: 56,
+              color: c.textSecondary.withValues(alpha: 0.3),
+            ),
             const SizedBox(height: 12),
-            Text('এই মাসে কোনো হিসাব নেই', style: TextStyle(fontSize: 14, color: c.textSecondary)),
+            Text(
+              'এই মাসে কোনো হিসাব নেই',
+              style: TextStyle(fontSize: 14, color: c.textSecondary),
+            ),
             const SizedBox(height: 4),
-            Text('+ চাপ দিয়ে খরচ যোগ করো', style: TextStyle(fontSize: 12, color: c.textSecondary)),
+            Text(
+              '+ চাপ দিয়ে খরচ যোগ করো',
+              style: TextStyle(fontSize: 12, color: c.textSecondary),
+            ),
           ],
         ),
       ),
@@ -898,56 +1577,128 @@ class _MoneyScreenState extends State<MoneyScreen> {
   }
 
   Widget _buildExpenseCard(AppColors c, Expense expense) {
-    final amount = '${expense.isIncome ? '+' : '-'}${MoneyIntel.fmt(expense.amount).replaceFirst('৳', '৳')}';
+    final amount =
+        '${expense.isIncome ? '+' : '-'}${MoneyIntel.fmt(expense.amount)}';
     final color = expense.isIncome ? c.income : c.expense;
-    return GestureDetector(
-      onTap: () => _openExpenseSheet(context, c, existing: expense),
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(14),
+    return Dismissible(
+      key: ValueKey('exp-${expense.id}'),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.only(right: 16),
+        alignment: Alignment.centerRight,
         decoration: BoxDecoration(
-          color: c.cardColor.withValues(alpha: 0.85),
-          borderRadius: BorderRadius.circular(14),
+          color: c.expense.withValues(alpha: 0.18),
+          borderRadius: BorderRadius.circular(12),
         ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: (expense.isIncome ? c.income : c.primary).withValues(alpha: 0.13),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(
-                expense.isIncome ? Icons.south_west_rounded : catOf(expense.category).icon,
-                size: 20,
-                color: expense.isIncome ? c.income : c.primary,
+        child: Icon(Icons.delete_outline_rounded, color: c.expense),
+      ),
+      onDismissed: (_) {
+        final copy = Expense(
+          id: expense.id,
+          title: expense.title,
+          amount: expense.amount,
+          category: expense.category,
+          date: expense.date,
+          isIncome: expense.isIncome,
+          note: expense.note,
+        );
+        expense.delete();
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text('মুছে গেছে: ${copy.title}'),
+              action: SnackBarAction(
+                label: 'ফেরত আনো',
+                onPressed: () => Hive.box<Expense>('expenses').add(copy),
               ),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(expense.title, style: TextStyle(fontSize: 14, color: c.textPrimary)),
-                  Text(
-                    '${catOf(expense.category).label} • ${_txTime.format(expense.date)}',
-                    style: TextStyle(fontSize: 11, color: c.textSecondary),
+          );
+      },
+      child: GestureDetector(
+        onTap: () => _openExpenseSheet(context, c, existing: expense),
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [
+                Colors.white.withValues(alpha: c.isLight ? 0.55 : 0.085),
+                Colors.white.withValues(alpha: c.isLight ? 0.35 : 0.03),
+              ],
+            ),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: c.isLight ? 0.6 : 0.14),
+            ),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: (expense.isIncome ? c.income : c.primary).withValues(
+                    alpha: 0.15,
                   ),
-                ],
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  expense.isIncome
+                      ? Icons.south_west_rounded
+                      : catOf(expense.category).icon,
+                  size: 18,
+                  color: expense.isIncome ? c.income : c.primary,
+                ),
               ),
-            ),
-            Text(amount, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: color)),
-            const SizedBox(width: 6),
-            Icon(Icons.edit_rounded, size: 14, color: c.textSecondary.withValues(alpha: 0.45)),
-          ],
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      expense.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: c.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      '${catOf(expense.category).label} • ${_txTime.format(expense.date)}',
+                      style: TextStyle(fontSize: 11, color: c.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+              Text(
+                amount,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                  color: color,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  void _openExpenseSheet(BuildContext context, AppColors c, {Expense? existing}) {
+  void _openExpenseSheet(
+    BuildContext context,
+    AppColors c, {
+    Expense? existing,
+  }) {
     final titleCtrl = TextEditingController(text: existing?.title ?? '');
-    final amountCtrl = TextEditingController(text: existing == null ? '' : existing.amount.round().toString());
+    final amountCtrl = TextEditingController(
+      text: existing == null ? '' : existing.amount.round().toString(),
+    );
     final amountCtrlParsed = amountCtrl;
     final noteCtrl = TextEditingController(text: existing?.note ?? '');
     var category = existing?.category ?? 'other';
@@ -969,8 +1720,10 @@ class _MoneyScreenState extends State<MoneyScreen> {
       setBusy(true);
       setSheetState(() {});
       try {
-        final r = await AiEnhancer.enhance(ctrl.text, allowOnline: true)
-            .timeout(const Duration(seconds: 25));
+        final r = await AiEnhancer.enhance(
+          ctrl.text,
+          allowOnline: true,
+        ).timeout(const Duration(seconds: 25));
         final cleaned = r.normalized.text.trim();
         setBusy(false);
         setSheetState(() {
@@ -990,16 +1743,23 @@ class _MoneyScreenState extends State<MoneyScreen> {
         builder: (context, setSheetState) {
           void applySmart() {
             final p = CommandParser.parse(smartCtrl.text);
-            if (p == null || p.type != CommandType.expense || p.amount == null) return;
+            if (p == null || p.type != CommandType.expense || p.amount == null)
+              return;
             titleCtrl.text = p.title;
             amountCtrlParsed.text = p.amount!.round().toString();
             setSheetState(() {
               category = p.category ?? 'other';
-              if (p.deadline != null && sameDaySafe(p.deadline!)) date = p.deadline!;
+              if (p.deadline != null && sameDaySafe(p.deadline!))
+                date = p.deadline!;
             });
           }
 
-          Widget aiField(TextEditingController ctrl, String hint, bool busy, void Function(bool) setBusy) {
+          Widget aiField(
+            TextEditingController ctrl,
+            String hint,
+            bool busy,
+            void Function(bool) setBusy,
+          ) {
             return TextField(
               controller: ctrl,
               style: TextStyle(color: c.textPrimary, fontSize: 14),
@@ -1008,7 +1768,10 @@ class _MoneyScreenState extends State<MoneyScreen> {
                 hintStyle: TextStyle(color: c.textSecondary, fontSize: 14),
                 filled: true,
                 fillColor: c.cardColor,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none,
+                ),
                 suffixIcon: busy
                     ? const Padding(
                         padding: EdgeInsets.all(16),
@@ -1019,16 +1782,27 @@ class _MoneyScreenState extends State<MoneyScreen> {
                         ),
                       )
                     : IconButton(
-                        onPressed: () => aiClean(ctrl, setSheetState, busy, setBusy),
+                        onPressed: () =>
+                            aiClean(ctrl, setSheetState, busy, setBusy),
                         visualDensity: VisualDensity.compact,
-                        tooltip: 'AI দিয়ে গুছাও — বানান ঠিক, বাংলিশ→বাংলা/ইংরেজি',
-                        icon: Icon(Icons.auto_awesome_rounded, size: 17, color: c.glow),
+                        tooltip:
+                            'AI দিয়ে গুছাও — বানান ঠিক, বাংলিশ→বাংলা/ইংরেজি',
+                        icon: Icon(
+                          Icons.auto_awesome_rounded,
+                          size: 17,
+                          color: c.glow,
+                        ),
                       ),
               ),
             );
           }
 
-          Widget field(TextEditingController ctrl, String hint, {bool number = false, TextInputType? type}) {
+          Widget field(
+            TextEditingController ctrl,
+            String hint, {
+            bool number = false,
+            TextInputType? type,
+          }) {
             return TextField(
               controller: ctrl,
               keyboardType: number ? TextInputType.number : type,
@@ -1038,7 +1812,10 @@ class _MoneyScreenState extends State<MoneyScreen> {
                 hintStyle: TextStyle(color: c.textSecondary, fontSize: 14),
                 filled: true,
                 fillColor: c.cardColor,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none,
+                ),
               ),
             );
           }
@@ -1048,17 +1825,41 @@ class _MoneyScreenState extends State<MoneyScreen> {
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
               color: c.surfaceColor,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(24),
+              ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(width: 40, height: 4, margin: const EdgeInsets.only(bottom: 18), decoration: BoxDecoration(color: c.textSecondary.withValues(alpha: 0.3), borderRadius: BorderRadius.circular(2))),
+                Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 18),
+                  decoration: BoxDecoration(
+                    color: c.textSecondary.withValues(alpha: 0.3),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
                 Row(
                   children: [
-                    _typeBtn(c, setSheetState, () => isIncome = false, !isIncome, 'খরচ', c.expense),
+                    _typeBtn(
+                      c,
+                      setSheetState,
+                      () => isIncome = false,
+                      !isIncome,
+                      'খরচ',
+                      c.expense,
+                    ),
                     const SizedBox(width: 10),
-                    _typeBtn(c, setSheetState, () => isIncome = true, isIncome, 'আয়', c.income),
+                    _typeBtn(
+                      c,
+                      setSheetState,
+                      () => isIncome = true,
+                      isIncome,
+                      'আয়',
+                      c.income,
+                    ),
                   ],
                 ),
                 const SizedBox(height: 14),
@@ -1068,11 +1869,23 @@ class _MoneyScreenState extends State<MoneyScreen> {
                     style: TextStyle(color: c.textPrimary, fontSize: 14),
                     decoration: InputDecoration(
                       hintText: smartHint,
-                      hintStyle: TextStyle(color: c.textSecondary.withValues(alpha: 0.7), fontSize: 13),
+                      hintStyle: TextStyle(
+                        color: c.textSecondary.withValues(alpha: 0.7),
+                        fontSize: 13,
+                      ),
                       filled: true,
                       fillColor: c.cardColor,
-                      suffixIcon: TextButton(onPressed: applySmart, child: Text('⚡', style: TextStyle(color: c.glow, fontSize: 18))),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                      suffixIcon: TextButton(
+                        onPressed: applySmart,
+                        child: Text(
+                          '⚡',
+                          style: TextStyle(color: c.glow, fontSize: 18),
+                        ),
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide.none,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -1081,7 +1894,12 @@ class _MoneyScreenState extends State<MoneyScreen> {
                 const SizedBox(height: 12),
                 field(amountCtrl, 'পরিমাণ (৳)', number: true),
                 const SizedBox(height: 12),
-                aiField(noteCtrl, 'মন্তব্য (ঐচ্ছিক)', noteBusy, (v) => noteBusy = v),
+                aiField(
+                  noteCtrl,
+                  'মন্তব্য (ঐচ্ছিক)',
+                  noteBusy,
+                  (v) => noteBusy = v,
+                ),
                 const SizedBox(height: 12),
                 Row(
                   children: [
@@ -1094,17 +1912,30 @@ class _MoneyScreenState extends State<MoneyScreen> {
                             firstDate: DateTime(2020),
                             lastDate: DateTime(now().year + 1, 12, 31),
                           );
-                          if (picked != null) setSheetState(() => date = picked);
+                          if (picked != null)
+                            setSheetState(() => date = picked);
                         },
-                        style: OutlinedButton.styleFrom(foregroundColor: c.textSecondary),
-                        icon: Icon(Icons.calendar_month_rounded, size: 16, color: c.primary),
-                        label: Text(_dMy.format(date), style: TextStyle(color: c.textPrimary, fontSize: 12)),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: c.textSecondary,
+                        ),
+                        icon: Icon(
+                          Icons.calendar_month_rounded,
+                          size: 16,
+                          color: c.primary,
+                        ),
+                        label: Text(
+                          _dMy.format(date),
+                          style: TextStyle(color: c.textPrimary, fontSize: 12),
+                        ),
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 12),
-                Text('ক্যাটাগরি', style: TextStyle(fontSize: 13, color: c.textSecondary)),
+                Text(
+                  'ক্যাটাগরি',
+                  style: TextStyle(fontSize: 13, color: c.textSecondary),
+                ),
                 const SizedBox(height: 8),
                 Expanded(
                   child: SingleChildScrollView(
@@ -1117,18 +1948,35 @@ class _MoneyScreenState extends State<MoneyScreen> {
                           onTap: () => setSheetState(() => category = cat.key),
                           child: AnimatedContainer(
                             duration: const Duration(milliseconds: 200),
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
                             decoration: BoxDecoration(
-                              color: sel ? c.primary.withValues(alpha: 0.18) : c.cardColor,
+                              color: sel
+                                  ? c.primary.withValues(alpha: 0.18)
+                                  : c.cardColor,
                               borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: sel ? c.primary : Colors.transparent),
+                              border: Border.all(
+                                color: sel ? c.primary : Colors.transparent,
+                              ),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(cat.icon, size: 16, color: sel ? c.primary : c.textSecondary),
+                                Icon(
+                                  cat.icon,
+                                  size: 16,
+                                  color: sel ? c.primary : c.textSecondary,
+                                ),
                                 const SizedBox(width: 6),
-                                Text(cat.label, style: TextStyle(fontSize: 12, color: sel ? c.primary : c.textSecondary)),
+                                Text(
+                                  cat.label,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: sel ? c.primary : c.textSecondary,
+                                  ),
+                                ),
                               ],
                             ),
                           ),
@@ -1143,7 +1991,11 @@ class _MoneyScreenState extends State<MoneyScreen> {
                   height: 50,
                   child: ElevatedButton(
                     onPressed: () {
-                      final amount = double.tryParse(amountCtrl.text.replaceAll(',', '')) ?? 0;
+                      final amount =
+                          double.tryParse(
+                            amountCtrl.text.replaceAll(',', ''),
+                          ) ??
+                          0;
                       if (titleCtrl.text.trim().isNotEmpty && amount > 0) {
                         if (existing != null) {
                           existing.title = titleCtrl.text.trim();
@@ -1154,15 +2006,18 @@ class _MoneyScreenState extends State<MoneyScreen> {
                           existing.note = noteCtrl.text.trim();
                           existing.save();
                         } else {
-                          Hive.box<Expense>('expenses').add(Expense(
-                            id: DateTime.now().millisecondsSinceEpoch.toString(),
-                            title: titleCtrl.text.trim(),
-                            amount: amount,
-                            category: category,
-                            date: date,
-                            isIncome: isIncome,
-                            note: noteCtrl.text.trim(),
-                          ));
+                          Hive.box<Expense>('expenses').add(
+                            Expense(
+                              id: DateTime.now().millisecondsSinceEpoch
+                                  .toString(),
+                              title: titleCtrl.text.trim(),
+                              amount: amount,
+                              category: category,
+                              date: date,
+                              isIncome: isIncome,
+                              note: noteCtrl.text.trim(),
+                            ),
+                          );
                         }
                       }
                       Navigator.pop(context);
@@ -1170,20 +2025,57 @@ class _MoneyScreenState extends State<MoneyScreen> {
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: c.primary,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
-                    child: Text(existing == null ? 'যোগ করুন' : 'আপডেট', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.white)),
+                    child: Text(
+                      existing == null ? 'যোগ করুন' : 'আপডেট',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                      ),
+                    ),
                   ),
                 ),
                 if (existing != null)
                   TextButton.icon(
                     onPressed: () {
+                      final copy = Expense(
+                        id: existing.id,
+                        title: existing.title,
+                        amount: existing.amount,
+                        category: existing.category,
+                        date: existing.date,
+                        isIncome: existing.isIncome,
+                        note: existing.note,
+                      );
                       existing.delete();
                       Navigator.pop(context);
                       setState(() {});
+                      ScaffoldMessenger.of(this.context)
+                        ..hideCurrentSnackBar()
+                        ..showSnackBar(
+                          SnackBar(
+                            content: Text('মুছে গেছে: ${copy.title}'),
+                            action: SnackBarAction(
+                              label: 'ফেরত আনো',
+                              onPressed: () =>
+                                  Hive.box<Expense>('expenses').add(copy),
+                            ),
+                          ),
+                        );
                     },
-                    icon: Icon(Icons.delete_outline, size: 16, color: c.expense),
-                    label: Text('লেনদেন মুছুন', style: TextStyle(color: c.expense, fontSize: 12)),
+                    icon: Icon(
+                      Icons.delete_outline,
+                      size: 16,
+                      color: c.expense,
+                    ),
+                    label: Text(
+                      'লেনদেন মুছুন',
+                      style: TextStyle(color: c.expense, fontSize: 12),
+                    ),
                   ),
               ],
             ),
@@ -1193,7 +2085,14 @@ class _MoneyScreenState extends State<MoneyScreen> {
     );
   }
 
-  Widget _typeBtn(AppColors c, StateSetter setState, VoidCallback onTap, bool selected, String label, Color color) {
+  Widget _typeBtn(
+    AppColors c,
+    StateSetter setState,
+    VoidCallback onTap,
+    bool selected,
+    String label,
+    Color color,
+  ) {
     return Expanded(
       child: GestureDetector(
         onTap: () => setState(onTap),
@@ -1206,20 +2105,16 @@ class _MoneyScreenState extends State<MoneyScreen> {
             border: Border.all(color: selected ? color : Colors.transparent),
           ),
           child: Center(
-            child: Text(label, style: TextStyle(color: selected ? color : c.textSecondary, fontWeight: FontWeight.w600)),
+            child: Text(
+              label,
+              style: TextStyle(
+                color: selected ? color : c.textSecondary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ),
         ),
       ),
-    );
-  }
-
-  Widget _item(AppColors c, String label, String value, Color color) {
-    return Column(
-      children: [
-        Text(value, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: color)),
-        const SizedBox(height: 4),
-        Text(label, style: TextStyle(fontSize: 12, color: c.textSecondary)),
-      ],
     );
   }
 }
@@ -1238,7 +2133,13 @@ class _BarChartPainter extends CustomPainter {
   final int todayIndex;
   final Color todayColor;
 
-  _BarChartPainter({required this.values, required this.bar, required this.empty, required this.todayIndex, required this.todayColor});
+  _BarChartPainter({
+    required this.values,
+    required this.bar,
+    required this.empty,
+    required this.todayIndex,
+    required this.todayColor,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1257,18 +2158,30 @@ class _BarChartPainter extends CustomPainter {
     const todayX = 14;
     if (todayIndex >= 0) {
       final tx = todayIndex * step + step / 2;
-      canvas.drawLine(Offset(tx, 0), Offset(tx, base), Paint()..color = todayColor.withValues(alpha: 0.35)..strokeWidth = 1);
+      canvas.drawLine(
+        Offset(tx, 0),
+        Offset(tx, base),
+        Paint()
+          ..color = todayColor.withValues(alpha: 0.35)
+          ..strokeWidth = 1,
+      );
     }
     for (var i = 0; i < n; i++) {
-      final h = values[i] <= 0 ? 2.0 : (values[i] / maxV * (base - todayX)).clamp(3.0, base - todayX);
+      final h = values[i] <= 0
+          ? 2.0
+          : (values[i] / maxV * (base - todayX)).clamp(3.0, base - todayX);
       final x = i * step + (step - barW) / 2;
       final isToday = i == todayIndex;
       final color = values[i] <= 0 ? empty : (isToday ? todayColor : bar);
-      final rrect = RRect.fromRectAndRadius(Rect.fromLTWH(x, base - h, barW, h), const Radius.circular(3));
+      final rrect = RRect.fromRectAndRadius(
+        Rect.fromLTWH(x, base - h, barW, h),
+        const Radius.circular(3),
+      );
       canvas.drawRRect(rrect, Paint()..color = color);
     }
   }
 
   @override
-  bool shouldRepaint(covariant _BarChartPainter old) => old.values != values || old.todayIndex != todayIndex;
+  bool shouldRepaint(covariant _BarChartPainter old) =>
+      old.values != values || old.todayIndex != todayIndex;
 }

@@ -15,7 +15,9 @@ import 'package:lifeos/core/sync/privacy_policy.dart';
 import 'package:lifeos/core/sync/serialization/modules/collections.dart';
 import 'package:lifeos/core/sync/serialization/modules/deen.dart';
 import 'package:lifeos/core/sync/serialization/modules/habits.dart';
+import 'package:lifeos/core/sync/serialization/modules/history.dart';
 import 'package:lifeos/core/sync/serialization/modules/inbox.dart';
+import 'package:lifeos/core/sync/serialization/modules/life_tools.dart';
 import 'package:lifeos/core/sync/serialization/modules/money.dart';
 import 'package:lifeos/core/sync/serialization/modules/notes.dart';
 import 'package:lifeos/core/sync/serialization/modules/settings.dart';
@@ -128,6 +130,8 @@ abstract final class ModuleRegistry {
     ...deenSpecs,
     ...collectionSpecs,
     ...settingsSpecs,
+    ...historySpecs,
+    ...lifeToolsSpecs,
   ]);
 
   static final Map<String, BoxSpec> _byBox = <String, BoxSpec>{
@@ -288,12 +292,14 @@ RecordOutcome encodeKeyValueRecord(
   Object key,
   Object raw, {
   required Set<String> allowedKeys,
+  Set<String> allowedPrefixes = const {},
   Map<String, String> excludedReasons = const {},
 }) {
   final name = key.toString();
   final reason = excludedReasons[name];
   if (reason != null) return RecordExcluded(reason, detail: name);
-  if (!allowedKeys.contains(name)) {
+  if (!allowedKeys.contains(name) &&
+      !allowedPrefixes.any((prefix) => name.startsWith(prefix))) {
     return RecordExcluded(PrivacyPolicy.reasonUnknownField, detail: name);
   }
   return RecordDraft(

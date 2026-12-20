@@ -148,7 +148,7 @@ class _RootHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return GlassCard(
       padding: const EdgeInsets.all(16),
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(12),
       accent: remaining < 0 ? c.expense : c.glow,
       child: Row(
         children: [
@@ -161,7 +161,7 @@ class _RootHeader extends StatelessWidget {
                 end: Alignment.bottomRight,
                 colors: [remaining < 0 ? c.expense.withValues(alpha: 0.9) : c.glow.withValues(alpha: 0.9), remaining < 0 ? c.expense.withValues(alpha: 0.4) : c.glow.withValues(alpha: 0.4)],
               ),
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(12),
               boxShadow: [
                 BoxShadow(
                   color: (remaining < 0 ? c.expense : c.glow).withValues(alpha: 0.35),
@@ -234,10 +234,10 @@ class _BranchState extends State<_Branch> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         InkWell(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(12),
           onTap: () => setState(() => _open = !_open),
           child: GlassCard(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(12),
             accent: widget.dot,
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             child: Row(

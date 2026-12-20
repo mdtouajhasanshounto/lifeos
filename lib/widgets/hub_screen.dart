@@ -149,7 +149,7 @@ class HubScreen extends StatelessWidget {
                 end: Alignment.bottomRight,
                 colors: [color.withValues(alpha: 0.9), color.withValues(alpha: 0.4)],
               ),
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(12),
               boxShadow: [
                 BoxShadow(color: color.withValues(alpha: 0.35), blurRadius: 12, offset: const Offset(0, 4)),
               ],
@@ -255,13 +255,13 @@ class HubScreen extends StatelessWidget {
 
   Widget _leafCard(BuildContext context, AppColors c, HubEntryData entry) {
     return InkWell(
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(12),
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute(builder: entry.builder),
       ),
       child: GlassCard(
         padding: const EdgeInsets.all(14),
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(12),
         child: Row(
           children: [
             Container(

@@ -119,7 +119,7 @@ class _MatrixTabState extends State<MatrixTab> {
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                     decoration: BoxDecoration(
                       color: n == sz ? c.primary : c.cardColor.withValues(alpha: 0.7),
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text('$sz×$sz', style: TextStyle(color: n == sz ? Colors.black : c.textPrimary, fontWeight: FontWeight.w700)),
                   ),
@@ -240,7 +240,7 @@ class _MatrixTabState extends State<MatrixTab> {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
           color: c.glow.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(color: c.glow.withValues(alpha: 0.35)),
         ),
         child: Text(t, style: TextStyle(color: c.primary, fontSize: 12, fontWeight: FontWeight.w700)),
@@ -356,7 +356,7 @@ class _PhysicsTabState extends State<PhysicsTab> {
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
                     color: target == v.key ? c.primary : c.cardColor.withValues(alpha: 0.7),
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text('${v.symbol} (${v.unit})', style: TextStyle(color: target == v.key ? Colors.black : c.textPrimary, fontSize: 12, fontWeight: FontWeight.w700)),
                 ),

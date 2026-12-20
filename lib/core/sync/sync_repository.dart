@@ -11,6 +11,8 @@
 /// no canonical id rewriting.
 library;
 
+import 'hive_box_access.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -23,6 +25,7 @@ import 'identity/reconciliation_plan.dart';
 import 'identity/reference_graph.dart';
 import 'queue/sync_queue.dart';
 import 'sync_boxes.dart';
+import 'sync_diagnostics.dart';
 import 'sync_models.dart';
 import 'sync_status.dart';
 
@@ -145,6 +148,38 @@ final class SyncRepository {
   }
 
   static bool get isInitialized => SyncBoxes.isOpen;
+
+  static const String _diagnosticKey = 'diag|last';
+
+  /// শেষ sync ব্যর্থতার diagnostic সংরক্ষণ (best effort)। পর্দা আবার
+  /// খুললেও কারণ দেখা যায়, copy করে পাঠানো যায়।
+  Future<void> saveLastDiagnostic(SyncDiagnostic diagnostic) async {
+    if (!SyncBoxes.isOpen || SyncBoxes.isReadOnly) return;
+    try {
+      await SyncBoxes.box(SyncBoxes.metadata)
+          .put(_diagnosticKey, diagnostic.toMap());
+    } on Object {
+      // Diagnostic সংরক্ষণ ব্যর্থ হলে আসল error-ই মুখ্য।
+    }
+  }
+
+  SyncDiagnostic? lastDiagnostic() {
+    if (!SyncBoxes.isOpen) return SyncDiagnostics.last;
+    return SyncDiagnostic.fromMap(
+          SyncBoxes.box(SyncBoxes.metadata).get(_diagnosticKey),
+        ) ??
+        SyncDiagnostics.last;
+  }
+
+  Future<void> clearLastDiagnostic() async {
+    SyncDiagnostics.clear();
+    if (!SyncBoxes.isOpen || SyncBoxes.isReadOnly) return;
+    try {
+      await SyncBoxes.box(SyncBoxes.metadata).delete(_diagnosticKey);
+    } on Object {
+      // best effort
+    }
+  }
 
   void _requireWritable() {
     if (!SyncBoxes.isOpen) throw const SyncNotInitializedException();
@@ -502,7 +537,7 @@ final class SyncRepository {
         'User intent covers ${afterValues.length} keys (limit $journalMaxKeys).',
       );
     }
-    final userBox = Hive.box<dynamic>(box);
+    final userBox = hiveUserBox(box);
     final after = <String, JournalSlot>{};
     final before = <String, JournalSlot>{};
     for (final entry in afterValues.entries) {
@@ -812,7 +847,7 @@ final class SyncRepository {
         skippedBoxes.add(boxName);
         continue;
       }
-      final userBox = Hive.box<dynamic>(boxName);
+      final userBox = hiveUserBox(boxName);
       final keys = userBox.keys.toList();
       scannedBoxes.add(boxName);
       // Resume after the last committed cursor when it still exists.
@@ -951,7 +986,7 @@ final class SyncRepository {
         skipped.add(boxName);
         continue;
       }
-      final userBox = Hive.box<dynamic>(boxName);
+      final userBox = hiveUserBox(boxName);
       final seen = <String>{};
       for (final localKey in userBox.keys) {
         if (scanned >= maxRecords) break;
@@ -988,8 +1023,8 @@ final class SyncRepository {
   }) async {
     _requireOpen();
     final auditor = IdentityAuditor(
-      keysOf: (boxName) => Hive.box<dynamic>(boxName).keys.toList(),
-      valueOf: (boxName, key) => Hive.box<dynamic>(boxName).get(key),
+      keysOf: (boxName) => hiveUserBox(boxName).keys.toList(),
+      valueOf: (boxName, key) => hiveUserBox(boxName).get(key),
       isBoxOpen: Hive.isBoxOpen,
       persistReport: persist ? _persistAuditReport : (_) async {},
     );
@@ -1021,8 +1056,8 @@ final class SyncRepository {
     _requireOpen();
     final graph = ReferenceGraph(
       isBoxOpen: Hive.isBoxOpen,
-      keysOf: (box) => Hive.box<dynamic>(box).keys.toList(),
-      valueOf: (box, key) => Hive.box<dynamic>(box).get(key),
+      keysOf: (box) => hiveUserBox(box).keys.toList(),
+      valueOf: (box, key) => hiveUserBox(box).get(key),
       maxIssues: maxIssues,
     );
     return graph.scan(boxes: boxes ?? SyncModules.syncableBoxes);
@@ -1040,8 +1075,8 @@ final class SyncRepository {
     final planner = ReconcilePlanner(
       audit: report,
       isBoxOpen: Hive.isBoxOpen,
-      keysOf: (box) => Hive.box<dynamic>(box).keys.toList(),
-      valueOf: (box, key) => Hive.box<dynamic>(box).get(key),
+      keysOf: (box) => hiveUserBox(box).keys.toList(),
+      valueOf: (box, key) => hiveUserBox(box).get(key),
       maxEntries: maxEntries,
       assumeChildrenBelongToOwner: assumeChildrenBelongToOwner,
     );
@@ -1051,8 +1086,8 @@ final class SyncRepository {
   /// Read-only audit helper shared by [buildReconcilePlan].
   Future<IdentityAuditReport> _runIdentityAudit({List<String>? boxes}) {
     final auditor = IdentityAuditor(
-      keysOf: (box) => Hive.box<dynamic>(box).keys.toList(),
-      valueOf: (box, key) => Hive.box<dynamic>(box).get(key),
+      keysOf: (box) => hiveUserBox(box).keys.toList(),
+      valueOf: (box, key) => hiveUserBox(box).get(key),
       isBoxOpen: Hive.isBoxOpen,
       persistReport: (_) async {},
     );
@@ -1159,7 +1194,7 @@ final class SyncRepository {
         'Box "$targetBox" is closed; cannot read journal slot.',
       );
     }
-    final box = Hive.box<dynamic>(targetBox);
+    final box = hiveUserBox(targetBox);
     final localKey = decodeUserSlotKey(key);
     if (!box.containsKey(localKey)) return JournalSlot.absent();
     final raw = box.get(localKey);
@@ -1204,7 +1239,7 @@ final class SyncRepository {
         'Box "$targetBox" is closed; refusing a journaled user write.',
       );
     }
-    final box = Hive.box<dynamic>(targetBox);
+    final box = hiveUserBox(targetBox);
     for (final entry in slots.entries) {
       final localKey = decodeUserSlotKey(entry.key);
       if (!entry.value.present) {
@@ -1501,7 +1536,7 @@ final class SyncRepository {
       final existing = getModuleMeta(boxName);
       final cursor = report.nextCursors[boxName];
       final updated = existing.copyWith(
-        recordCount: Hive.box<dynamic>(boxName).length,
+        recordCount: hiveUserBox(boxName).length,
         lastScanAt: now,
         scanState: cursor == null ? 'idle' : 'paused',
         lastScanCursor: cursor,

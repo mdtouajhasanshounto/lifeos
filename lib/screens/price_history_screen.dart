@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:intl/intl.dart';
-import 'package:lifeos/services/market_parser.dart' show marketEmoji, marketNumText;
+import 'package:lifeos/services/market_parser.dart'
+    show marketEmoji, marketNumText;
 import 'package:lifeos/services/price_parser.dart';
 import 'package:lifeos/theme/app_theme.dart';
 import 'package:lifeos/widgets/app_background.dart';
@@ -9,26 +10,24 @@ import 'package:lifeos/widgets/app_background.dart';
 /// 🕘 বাজার-দর ইতিহাস (Time Machine) — প্রতি আইটেমের সব সঞ্চিত দর, newest প্রথম।
 /// সব offline, দাম-লাইনে সেভ হওয়া প্রতিটা এন্ট্রি এখানে visible।
 class PriceHistoryScreen extends StatelessWidget {
-  const PriceHistoryScreen({super.key});
+  final bool embedded;
+  const PriceHistoryScreen({super.key, this.embedded = false});
 
   @override
   Widget build(BuildContext context) {
     final c = AppTheme.of(context);
-    return AppBackground(
-      child: SafeArea(
-        child: Column(
-          children: [
-            _header(context, c),
-            Expanded(
-              child: ValueListenableBuilder(
-                valueListenable: Hive.box('prices').listenable(),
-                builder: (context, _, _) => _list(c),
-              ),
-            ),
-          ],
+    final body = Column(
+      children: [
+        if (!embedded) _header(context, c),
+        Expanded(
+          child: ValueListenableBuilder(
+            valueListenable: Hive.box('prices').listenable(),
+            builder: (context, _, _) => _list(c),
+          ),
         ),
-      ),
+      ],
     );
+    return embedded ? body : AppBackground(child: SafeArea(child: body));
   }
 
   Widget _header(BuildContext context, AppColors c) {
@@ -63,14 +62,26 @@ class PriceHistoryScreen extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.history_rounded, size: 42, color: c.textSecondary.withValues(alpha: 0.4)),
+              Icon(
+                Icons.history_rounded,
+                size: 42,
+                color: c.textSecondary.withValues(alpha: 0.4),
+              ),
               const SizedBox(height: 10),
-              Text('দর এখনো সেভ হয়নি',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: c.textPrimary)),
+              Text(
+                'দর এখনো সেভ হয়নি',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: c.textPrimary,
+                ),
+              ),
               const SizedBox(height: 6),
-              Text('দাম লিখলেই এখানে ইতিহাস হবে — যেমন: "আজ ১ কেজি চাল ৬০ টাকা"',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 12, color: c.textSecondary)),
+              Text(
+                'দাম লিখলেই এখানে ইতিহাস হবে — যেমন: "আজ ১ কেজি চাল ৬০ টাকা"',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12, color: c.textSecondary),
+              ),
             ],
           ),
         ),
@@ -95,13 +106,18 @@ class PriceHistoryScreen extends StatelessWidget {
     );
   }
 
-  Widget _itemCard(AppColors c, String item, List<PriceEntry> list, PriceEntry latest) {
+  Widget _itemCard(
+    AppColors c,
+    String item,
+    List<PriceEntry> list,
+    PriceEntry latest,
+  ) {
     final nfTime = DateFormat('d MMM, hh:mm a', 'bn');
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
         color: c.cardColor.withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -113,15 +129,30 @@ class PriceHistoryScreen extends StatelessWidget {
                 Text(marketEmoji(item), style: const TextStyle(fontSize: 16)),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(item,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: c.textPrimary)),
+                  child: Text(
+                    item,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: c.textPrimary,
+                    ),
+                  ),
                 ),
-                Text('${list.length} বার', style: TextStyle(fontSize: 10.5, color: c.textSecondary)),
+                Text(
+                  '${list.length} বার',
+                  style: TextStyle(fontSize: 10.5, color: c.textSecondary),
+                ),
                 const SizedBox(width: 6),
-                Text(PriceFmt.tk2(perBase(latest.unit, latest.total, latest.qty)),
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c.glow)),
+                Text(
+                  PriceFmt.tk2(perBase(latest.unit, latest.total, latest.qty)),
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: c.glow,
+                  ),
+                ),
               ],
             ),
           ),
@@ -135,7 +166,11 @@ class PriceHistoryScreen extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  Icon(Icons.shopping_bag_rounded, size: 13, color: c.textSecondary.withValues(alpha: 0.6)),
+                  Icon(
+                    Icons.shopping_bag_rounded,
+                    size: 13,
+                    color: c.textSecondary.withValues(alpha: 0.6),
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(

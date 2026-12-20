@@ -1,4 +1,7 @@
+import 'package:lifeos/services/arabic_quran_text.dart';
 import 'package:lifeos/services/content_repository.dart';
+import 'package:lifeos/services/dua_hadith_titles.dart';
+import 'package:lifeos/services/hisnul_muslim_adhkar.dart';
 
 /// একটি নামাজ-পরবর্তী ধাপ (৩৩/৩৩/৩৪, ইস্তিগফার, আয়াতুল কুরসি)।
 class PostPrayerStep {
@@ -43,6 +46,12 @@ class DuaItem {
   final int? count;
   final int level;
 
+  /// বাংলা title — JSON-এ থাকলে সেটা, না হলে app-এর map থেকে।
+  final String title;
+
+  /// "কখন পড়বে" এক লাইন।
+  final String when;
+
   const DuaItem({
     required this.id,
     required this.section,
@@ -54,7 +63,16 @@ class DuaItem {
     this.authenticity = '',
     this.count,
     this.level = 1,
+    this.title = '',
+    this.when = '',
   });
+
+  String get displayTitle =>
+      title.isNotEmpty ? title : (duaTitles[id]?.title ?? section);
+
+  String get displayWhen => when.isNotEmpty
+      ? when
+      : (duaTitles[id]?.when ?? duaSectionWhen[section] ?? '');
 
   bool get hasSource => source.trim().isNotEmpty;
   bool get isQuranic => type == 'quran';
@@ -69,7 +87,8 @@ class DuaItem {
   bool matches(String q) {
     final t = q.trim().toLowerCase();
     if (t.isEmpty) return true;
-    return bangla.toLowerCase().contains(t) ||
+    return displayTitle.toLowerCase().contains(t) ||
+        bangla.toLowerCase().contains(t) ||
         arabic.contains(t) ||
         transliteration.toLowerCase().contains(t) ||
         source.toLowerCase().contains(t) ||
@@ -89,6 +108,8 @@ class HadithItem {
 
   final List<String> rules;
   final List<String> conditions;
+  final String title;
+  final String when;
 
   const HadithItem({
     required this.id,
@@ -100,7 +121,15 @@ class HadithItem {
     required this.grade,
     this.rules = const [],
     this.conditions = const [],
+    this.title = '',
+    this.when = '',
   });
+
+  String get displayTitle =>
+      title.isNotEmpty ? title : (hadithTitles[id]?.title ?? topic);
+
+  String get displayWhen =>
+      when.isNotEmpty ? when : (hadithTitles[id]?.when ?? '');
 
   bool get hasSource => book.trim().isNotEmpty || number.trim().isNotEmpty;
 
@@ -110,7 +139,8 @@ class HadithItem {
   bool matches(String q) {
     final t = q.trim().toLowerCase();
     if (t.isEmpty) return true;
-    return bangla.toLowerCase().contains(t) ||
+    return displayTitle.toLowerCase().contains(t) ||
+        bangla.toLowerCase().contains(t) ||
         arabic.toLowerCase().contains(t) ||
         sourceLabel.toLowerCase().contains(t) ||
         topic.toLowerCase().contains(t);
@@ -120,19 +150,25 @@ class HadithItem {
 /// 🌅 সকাল-সন্ধ্যার যিকির item।
 class AdhkarItem {
   final String id;
+  final String title;
   final String time;
   final String arabic;
+  final String transliteration;
   final String bangla;
   final int repeat;
   final String source;
+  final String virtue;
 
   const AdhkarItem({
     required this.id,
+    this.title = '',
     required this.time,
     required this.arabic,
+    this.transliteration = '',
     required this.bangla,
     required this.repeat,
     required this.source,
+    this.virtue = '',
   });
 
   bool get hasSource => source.trim().isNotEmpty;
@@ -271,6 +307,8 @@ class DeenSeed {
           authenticity: (m['authenticity'] as String? ?? '').trim(),
           count: (m['count'] as num?)?.toInt(),
           level: ((m['level'] as num?) ?? 1).toInt(),
+          title: (m['title'] as String? ?? '').trim(),
+          when: (m['when'] as String? ?? '').trim(),
         ),
       );
     }
@@ -290,52 +328,82 @@ class DeenSeed {
     if (_hadiths != null) return _hadiths!;
     final data = await ContentRepository.loadMap('hadith.json');
     final list = <HadithItem>[];
-      for (final h in (data?['hadiths'] as List? ?? const [])) {
-        final m = h as Map<String, dynamic>;
-        List<String> listStr(dynamic v) {
-          if (v is List) {
-            return List<String>.from(v.map((e) => e.toString().trim())).where((e) => e.isNotEmpty).toList();
-          }
-          if (v is String && v.trim().isNotEmpty) return [v.trim()];
-          return const [];
+    for (final h in (data?['hadiths'] as List? ?? const [])) {
+      final m = h as Map<String, dynamic>;
+      List<String> listStr(dynamic v) {
+        if (v is List) {
+          return List<String>.from(v.map((e) => e.toString().trim()))
+              .where((e) => e.isNotEmpty)
+              .toList();
         }
-        list.add(
-          HadithItem(
-            id: (m['id'] as String? ?? '').trim(),
-            topic: (m['topic'] as String? ?? '').trim(),
-            arabic: (m['arabic'] as String? ?? '').trim(),
-            bangla: (m['bangla'] as String? ?? '').trim(),
-            book: (m['book'] as String? ?? '').trim(),
-            number: (m['number'] as String? ?? '').trim(),
-            grade: (m['grade'] as String? ?? '').trim(),
-            rules: listStr(m['rules']),
-            conditions: listStr(m['conditions']),
-          ),
-        );
+        if (v is String && v.trim().isNotEmpty) return [v.trim()];
+        return const [];
       }
+
+      list.add(
+        HadithItem(
+          id: (m['id'] as String? ?? '').trim(),
+          topic: (m['topic'] as String? ?? '').trim(),
+          arabic: (m['arabic'] as String? ?? '').trim(),
+          bangla: (m['bangla'] as String? ?? '').trim(),
+          book: (m['book'] as String? ?? '').trim(),
+          number: (m['number'] as String? ?? '').trim(),
+          grade: (m['grade'] as String? ?? '').trim(),
+          rules: listStr(m['rules']),
+          conditions: listStr(m['conditions']),
+          title: (m['title'] as String? ?? '').trim(),
+          when: (m['when'] as String? ?? '').trim(),
+        ),
+      );
+    }
     _hadiths = list;
     return list;
   }
 
+  /// সকাল-সন্ধ্যার যিকির: হিসনুল মুসলিমের পুরো তালিকা built-in
+  /// (download না থাকলেও offline পাওয়া যায়)। Download করা
+  /// adhkar.json-এ নতুন id-র item থাকলে শেষে যোগ হয়; পুরোনো
+  /// id গুলো built-in-এই আছে, তাই tick/গণনার data ভাঙে না।
   static Future<List<AdhkarItem>> adhkar() async {
     if (_adhkar != null) return _adhkar!;
-    final data = await ContentRepository.loadMap('adhkar.json');
-    final list = <AdhkarItem>[];
-    for (final a in (data?['adhkar'] as List? ?? const [])) {
-      final m = a as Map<String, dynamic>;
-      list.add(
-        AdhkarItem(
-          id: (m['id'] as String? ?? '').trim(),
-          time: (m['time'] as String? ?? 'both').trim(),
-          arabic: (m['arabic'] as String? ?? '').trim(),
-          bangla: (m['bangla'] as String? ?? '').trim(),
-          repeat: ((m['repeat'] as num?) ?? 1).toInt(),
-          source: (m['source'] as String? ?? '').trim(),
-        ),
-      );
+    final list = <AdhkarItem>[...kHisnulMuslimAdhkar];
+    final known = list.map((a) => a.id).toSet();
+    try {
+      final data = await ContentRepository.loadMap('adhkar.json');
+      for (final a in (data?['adhkar'] as List? ?? const [])) {
+        final m = a as Map<String, dynamic>;
+        final id = (m['id'] as String? ?? '').trim();
+        if (id.isEmpty || known.contains(id)) continue;
+        list.add(
+          AdhkarItem(
+            id: id,
+            title: (m['title'] as String? ?? '').trim(),
+            time: (m['time'] as String? ?? 'both').trim(),
+            arabic: (m['arabic'] as String? ?? '').trim(),
+            transliteration: (m['transliteration'] as String? ?? '').trim(),
+            bangla: (m['bangla'] as String? ?? '').trim(),
+            repeat: ((m['repeat'] as num?) ?? 1).toInt(),
+            source: (m['source'] as String? ?? '').trim(),
+            virtue: (m['virtue'] as String? ?? '').trim(),
+          ),
+        );
+      }
+    } catch (_) {
+      // download/cache না থাকলেও built-in তালিকাই যথেষ্ট।
     }
     _adhkar = list;
     return list;
+  }
+
+  /// সূরার পুরো পাঠের শুরুতে বসা বিসমিল্লাহ ছাঁটা (ফাতিহা/তাওবাহ বাদে)।
+  static ({String ar, String tl}) _stripSurahBasmala(
+    int idx,
+    String ar,
+    String tl,
+  ) {
+    if (idx == 1 || idx == 9 || ar.isEmpty) return (ar: ar, tl: tl);
+    final r = stripBasmala(ar, tl, isFirstAyah: true);
+    return (ar: r.ar, tl: r.tl);
   }
 
   static Future<List<SurahItem>> surahs() async {
@@ -364,17 +432,37 @@ class DeenSeed {
             for (final t in (m?['tags'] as List? ?? const []))
               t.toString().trim(),
           ],
-          arabic: (m?['arabic'] as String? ?? '').trim(),
+          arabic: _stripSurahBasmala(
+            idx,
+            (m?['arabic'] as String? ?? '').trim(),
+            (m?['transliteration'] as String? ?? '').trim(),
+          ).ar,
           bangla: (m?['bangla'] as String? ?? '').trim(),
-          transliteration: (m?['transliteration'] as String? ?? '').trim(),
+          transliteration: _stripSurahBasmala(
+            idx,
+            (m?['arabic'] as String? ?? '').trim(),
+            (m?['transliteration'] as String? ?? '').trim(),
+          ).tl,
           ayahs: [
             for (final a in (m?['ayahs'] as List? ?? const []))
-              SurahAyah(
-                n: ((a as Map<String, dynamic>)['n'] as num?)?.toInt() ?? 0,
-                ar: (a['ar'] as String? ?? '').trim(),
-                bn: (a['bn'] as String? ?? '').trim(),
-                tl: (a['tl'] as String? ?? '').trim(),
-              ),
+              () {
+                final am = a as Map<String, dynamic>;
+                final n = ((am['n'] as num?)?.toInt() ?? 0);
+                final ar = (am['ar'] as String? ?? '').trim();
+                final tl = (am['tl'] as String? ?? '').trim();
+                // ১ নং আয়াতের শুরুতে বসা বিসমিল্লাহ header-এ আলাদা দেখানো
+                // হয়, তাই আয়াত থেকে ছেঁটে ফেলি (ফাতিহা ১-এ আয়াতটাই
+                // বিসমিল্লাহ, তাওবাহ ৯-এ নেই — দুটোই অপরিবর্তিত)।
+                final stripped = (n == 1 && idx != 1 && idx != 9)
+                    ? stripBasmala(ar, tl, isFirstAyah: true)
+                    : null;
+                return SurahAyah(
+                  n: n,
+                  ar: stripped?.ar ?? ar,
+                  bn: (am['bn'] as String? ?? '').trim(),
+                  tl: stripped?.tl ?? tl,
+                );
+              }(),
           ],
         ),
       );

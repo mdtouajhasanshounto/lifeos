@@ -6,7 +6,7 @@ import 'package:lifeos/models/expense.dart';
 import 'package:lifeos/services/price_parser.dart' show PriceFmt, PriceStore;
 import 'package:lifeos/theme/app_theme.dart';
 import 'package:lifeos/widgets/glass_card.dart';
-import 'package:lifeos/screens/shopping_list_screen.dart';
+import 'package:lifeos/screens/bazar_screen.dart';
 
 /// 🌅 Morning Snapshot — আজকের হালচাল এক কার্ডে: নোট, কাজ, খরচ, বাজার-দর।
 /// সঙ্গে দ্রুত ⚡ capture ও 🛒 বাজার তালিকার শর্টকাট। সব অফলাইন count।
@@ -49,7 +49,7 @@ class MorningSnapshot extends StatelessWidget {
         return GlassCard(
           margin: const EdgeInsets.only(bottom: 4),
           padding: const EdgeInsets.all(14),
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(12),
           accent: c.glow,
           child: Column(
             children: [
@@ -84,7 +84,7 @@ class MorningSnapshot extends StatelessWidget {
                       color: c.mediumPriority,
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute(
-                          builder: (_) => const ShoppingListScreen(),
+                          builder: (_) => const BazarHomeScreen(),
                         ),
                       ),
                     ),

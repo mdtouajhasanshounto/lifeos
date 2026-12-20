@@ -1,4 +1,5 @@
 import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:lifeos/theme/app_theme.dart';
 
@@ -17,7 +18,7 @@ class GlassCard extends StatelessWidget {
     required this.child,
     this.padding = const EdgeInsets.all(16),
     this.margin = EdgeInsets.zero,
-    this.borderRadius = const BorderRadius.all(Radius.circular(20)),
+    this.borderRadius = const BorderRadius.all(Radius.circular(12)),
     this.onTap,
     this.blur = 0,
     this.accent,
@@ -26,26 +27,49 @@ class GlassCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppTheme.of(context);
-    final fillColor = c.isLight
+    // খাতা ও কালো বিন্দু pack-এ কার্ড solid (কাগজ / কালো), gradient নয়।
+    final solid = c.notebook || c.dot;
+    final fillColor = solid
+        ? c.cardColor
+        : c.isLight
         ? Colors.white.withValues(alpha: 0.6)
         : Colors.white.withValues(alpha: 0.055);
     final borderColor =
-        accent ?? (c.isLight ? Colors.white : c.textSecondary.withValues(alpha: 0.25));
+        accent ??
+        (c.notebook
+            ? (c.inkColor ?? c.textPrimary)
+            : c.dot
+            ? Colors.white
+            : c.isLight
+            ? Colors.white
+            : c.textSecondary.withValues(alpha: 0.25));
 
     final fill = Container(
       decoration: BoxDecoration(
         borderRadius: borderRadius,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            fillColor,
-            c.isLight
-                ? Colors.white.withValues(alpha: 0.45)
-                : Colors.white.withValues(alpha: 0.025),
-          ],
+        color: solid ? fillColor : null,
+        gradient: solid
+            ? null
+            : LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  fillColor,
+                  c.isLight
+                      ? Colors.white.withValues(alpha: 0.45)
+                      : Colors.white.withValues(alpha: 0.025),
+                ],
+              ),
+        border: Border.all(
+          color: borderColor.withValues(
+            alpha: c.notebook
+                ? 0.35
+                : c.dot
+                ? 0.13
+                : 0.28,
+          ),
+          width: c.notebook ? 1.2 : 1,
         ),
-        border: Border.all(color: borderColor.withValues(alpha: 0.28)),
       ),
       padding: padding,
       child: child,

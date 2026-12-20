@@ -187,6 +187,13 @@ abstract final class RestoreDependencies {
       'task_versions',
       'task_templates',
       'task_filters',
+      'task_lists',
+      'goals',
+      'projects',
+      'focus_sessions',
+      'activity_events',
+      'ai_plan_drafts',
+      'reminder_records',
     },
     'notes': <String>{'note_meta', 'notes_media', 'notes_versions', 'ai_trees'},
     'collections': <String>{'collection_categories', 'collection_templates'},
@@ -195,6 +202,7 @@ abstract final class RestoreDependencies {
     'deen_personal': <String>{},
     'settings': <String>{},
     'money': <String>{},
+    'history': <String>{},
   };
 
   static const Set<String> allParents = <String>{
@@ -206,6 +214,7 @@ abstract final class RestoreDependencies {
     'deen_personal',
     'settings',
     'money',
+    'history',
   };
 
   /// Transitive closure: selecting a parent auto-selects all of its children.

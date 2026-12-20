@@ -179,7 +179,7 @@ class _GraphTabState extends State<GraphTab> {
               return Container(
                 height: 280,
                 clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.25), borderRadius: BorderRadius.circular(14)),
+                decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.25), borderRadius: BorderRadius.circular(12)),
                 child: CustomPaint(
                   size: Size(constraints.maxWidth, 280),
                   painter: GraphPainter(
@@ -225,7 +225,7 @@ class _GraphTabState extends State<GraphTab> {
     final c = AppTheme.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(color: c.glow.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(14), border: Border.all(color: c.glow.withValues(alpha: 0.3))),
+      decoration: BoxDecoration(color: c.glow.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(12), border: Border.all(color: c.glow.withValues(alpha: 0.3))),
       child: Text(t, style: TextStyle(color: c.primary, fontSize: 11.5, fontWeight: FontWeight.w600)),
     );
   }

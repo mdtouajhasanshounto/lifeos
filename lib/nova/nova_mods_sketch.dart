@@ -115,7 +115,7 @@ class _SimpleCalcTabState extends State<SimpleCalcTab> {
                   padding: const EdgeInsets.symmetric(vertical: 10),
                   decoration: BoxDecoration(
                     color: t.$2.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: t.$2.withValues(alpha: 0.5)),
                   ),
                   child: Center(
@@ -152,7 +152,7 @@ class _SimpleCalcTabState extends State<SimpleCalcTab> {
             padding: const EdgeInsets.fromLTRB(12, 18, 12, 14),
             decoration: BoxDecoration(
               color: const Color(0xFFFFF9E8),
-              borderRadius: BorderRadius.circular(22),
+              borderRadius: BorderRadius.circular(12),
               boxShadow: [
                 BoxShadow(
                   color: _ink.withValues(alpha: 0.25),
@@ -211,7 +211,7 @@ class _SimpleCalcTabState extends State<SimpleCalcTab> {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
           color: const Color(0xFFFFFEF6),
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.end,
@@ -363,7 +363,7 @@ class _SimpleCalcTabState extends State<SimpleCalcTab> {
           child: Material(
             color: Colors.transparent,
             child: InkWell(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(12),
               onTap: onTap,
               child: Container(
                 alignment: Alignment.center,
@@ -371,7 +371,7 @@ class _SimpleCalcTabState extends State<SimpleCalcTab> {
                   color: kind == _KeyKind.eq
                       ? color.withValues(alpha: 0.92)
                       : color.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
                   label,
@@ -397,13 +397,13 @@ class _SimpleCalcTabState extends State<SimpleCalcTab> {
         child: Material(
           color: Colors.transparent,
           child: InkWell(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(12),
             onTap: onTap,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
               decoration: BoxDecoration(
                 color: color.withValues(alpha: 0.16),
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(12),
               ),
               child: Text(
                 label,

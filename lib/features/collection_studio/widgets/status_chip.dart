@@ -40,7 +40,7 @@ class CollectionStatusChip extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(99),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: color.withValues(alpha: 0.4)),
       ),
       child: Text(
@@ -105,7 +105,7 @@ class CollectionProgressBar extends StatelessWidget {
             ),
           ),
         ClipRRect(
-          borderRadius: BorderRadius.circular(99),
+          borderRadius: BorderRadius.circular(10),
           child: LinearProgressIndicator(
             value: value,
             minHeight: 4,

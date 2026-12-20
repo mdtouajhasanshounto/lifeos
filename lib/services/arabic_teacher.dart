@@ -1,6 +1,4 @@
-import 'dart:convert';
-import 'dart:io';
-
+import 'package:lifeos/services/ai_enhancer.dart';
 import 'package:lifeos/services/ai_settings.dart';
 import 'package:lifeos/services/arabic_seed.dart';
 import 'package:lifeos/services/deen_progress.dart';
@@ -24,8 +22,6 @@ class TeacherReply {
 class ArabicTeacher {
   ArabicTeacher._();
 
-  static const _geminiEnv = String.fromEnvironment('LIFEOS_GEMINI_KEY');
-
   /// প্রশ্নের উত্তর: online চালু থাকলে Gemini-চেষ্টা → ব্যর্থ হলে/বন্ধ থাকলে offline।
   static Future<TeacherReply> ask(String question, {String? geminiKey}) async {
     final q = question.trim();
@@ -37,13 +33,21 @@ class ArabicTeacher {
     }
     DeenProgress.recordQuestion();
     await AiSettings.init();
-    final key = (geminiKey != null && geminiKey.isNotEmpty)
-        ? geminiKey
-        : _geminiEnv;
-    if (AiSettings.onlineEnabled && key.isNotEmpty) {
+    if (AiSettings.onlineEnabled) {
       try {
-        final online = await _askGemini(q, key);
-        return online;
+        final r = await AiEnhancer.completeText(
+          _system,
+          'ছাত্রের প্রশ্ন: $q',
+          task: 'আরবি শিক্ষক',
+          temperature: 0.6,
+        );
+        if (r != null && r.text.trim().isNotEmpty) {
+          return TeacherReply(
+            title: '${AiEnhancer.providerName(r.provider)}-এর উত্তর',
+            body: r.text.trim(),
+            fromGemini: true,
+          );
+        }
       } catch (_) {
         // নিচে offline-এ নামা
       }
@@ -212,46 +216,4 @@ class ArabicTeacher {
 - উত্তর সংক্ষিপ্ত (৩-৫ বাক্য), উৎসাহব্যঞ্জক। স্কোর/শাস্তি নেই।
 - সত্যিই জানা না থাকলে / নিশ্চিত না হলে সৎভাবে বলো "জানি না", অনুমান করো না।
 ''';
-
-  static Future<TeacherReply> _askGemini(String q, String key) async {
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 20);
-    try {
-      final uri = Uri.parse(
-        'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent?key=${Uri.encodeQueryComponent(key)}',
-      );
-      final req = await client.postUrl(uri);
-      req.headers.contentType = ContentType.json;
-      req.write(
-        jsonEncode({
-          'contents': [
-            {
-              'role': 'user',
-              'parts': [
-                {'text': '$_system\n\nছাত্রের প্রশ্ন: $q'},
-              ],
-            },
-          ],
-          'generationConfig': {'temperature': 0.6},
-        }),
-      );
-      final res = await req.close();
-      if (res.statusCode != 200) {
-        throw SocketException('gemini http ${res.statusCode}');
-      }
-      final body = await res.transform(utf8.decoder).join();
-      final decoded = jsonDecode(body);
-      final text = decoded['candidates']?[0]?['content']?['parts']?[0]?['text'];
-      if (text is! String || text.trim().isEmpty) {
-        throw const FormatException('gemini empty');
-      }
-      return TeacherReply(
-        title: 'Gemini-এর উত্তর',
-        body: text.trim(),
-        fromGemini: true,
-      );
-    } finally {
-      client.close(force: true);
-    }
-  }
 }

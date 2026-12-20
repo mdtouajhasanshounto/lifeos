@@ -1,30 +1,34 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lifeos/core/sync/security/kdf_profiles.dart';
 import 'package:lifeos/core/sync/sync_status.dart';
-import 'package:lifeos/core/sync/ui/nebula/nebula_button.dart';
-import 'package:lifeos/core/sync/ui/nebula/nebula_tokens.dart';
 import 'package:lifeos/core/sync/ui/sync_setup_screen.dart';
+import 'package:lifeos/core/sync/ui/sync_theme_ui.dart';
+import 'package:lifeos/core/sync/wiring/sync_messages_bn.dart';
 import 'package:lifeos/core/sync/wiring/sync_setup_controller.dart';
+import 'package:lifeos/theme/app_theme.dart';
 
 Finder _field(String label) => find.byWidgetPredicate(
   (widget) => widget is TextField && widget.decoration?.labelText == label,
 );
 
-final NebulaPerfConfig _testConfig = const NebulaPerfConfig.lowEnd().copyWith(
-  enableHaptics: false,
-);
-
 /// Invokes the button callback directly so the test does not depend on a
-/// scroll position inside the NEBULA page shell.
+/// scroll position inside the page shell.
 Future<void> invokeButton(WidgetTester tester, Finder finder) async {
-  final button = tester.widget<NebulaMagneticButton>(finder);
+  final button = tester.widget<SyncButton>(finder);
   button.onPressed?.call();
   await tester.pumpAndSettle();
 }
 
 Future<void> toggleCheckbox(WidgetTester tester, Finder finder) async {
-  final tile = tester.widget<CheckboxListTile>(finder);
-  tile.onChanged?.call(true);
+  final row = tester.widget<SyncCheckRow>(finder);
+  row.onChanged?.call(true);
+  await tester.pumpAndSettle();
+}
+
+Future<void> toggleSwitch(WidgetTester tester, Finder finder) async {
+  final row = tester.widget<SyncSwitchRow>(finder);
+  row.onChanged?.call(false);
   await tester.pumpAndSettle();
 }
 
@@ -32,10 +36,18 @@ Widget _wrap({
   required Future<void> Function(SyncSetupInput input) onSubmit,
   required VoidCallback onPreview,
 }) => MaterialApp(
+  theme: AppTheme.build(AppColors.glass),
   home: SyncSetupScreen(
     onSubmit: onSubmit,
     onPreview: onPreview,
-    config: _testConfig,
+    onTestConnection:
+        ({
+          required String owner,
+          required String repo,
+          required String branch,
+          required String pat,
+        }) async =>
+            const ConnectionTestResult(ok: true, messageBn: 'ঠিক আছে'),
   ),
 );
 
@@ -48,41 +60,60 @@ void main() {
       _wrap(onSubmit: (_) async {}, onPreview: () => previewCalls++),
     );
 
-    expect(find.text('Set up Backup & Sync'), findsOneWidget);
-    expect(_field('Owner'), findsOneWidget);
-    expect(_field('Repository'), findsOneWidget);
+    expect(find.text('Backup & Sync চালু করুন'), findsOneWidget);
+    expect(find.textContaining('এনক্রিপ্ট করা backup'), findsOneWidget);
+    expect(find.textContaining('NEBULA'), findsNothing);
+    expect(_field('GitHub username (owner)'), findsOneWidget);
+    expect(_field('Repository-র নাম'), findsOneWidget);
     expect(_field('Passphrase'), findsOneWidget);
-    expect(_field('Confirm passphrase'), findsOneWidget);
-    expect(_field('Personal access token'), findsOneWidget);
+    expect(_field('Passphrase আবার লিখুন'), findsOneWidget);
+    expect(_field('GitHub token (PAT)'), findsOneWidget);
 
     await invokeButton(
       tester,
-      find.widgetWithText(NebulaMagneticButton, 'Preview instead'),
+      find.widgetWithText(SyncButton, 'Preview দেখুন'),
     );
     await tester.pump();
     expect(previewCalls, 1);
   });
 
-  testWidgets('missing repo or acknowledgement shows safe error codes', (
+  testWidgets('missing repo or acknowledgement shows Bangla reasons', (
     tester,
   ) async {
     await tester.pumpWidget(_wrap(onSubmit: (_) async {}, onPreview: () {}));
 
     await invokeButton(
       tester,
-      find.widgetWithText(NebulaMagneticButton, 'Set up & enable'),
+      find.widgetWithText(SyncButton, 'চালু করুন'),
     );
     await tester.pump();
-    expect(find.text('setup_repo_required'), findsOneWidget);
+    await tester.drag(
+      find.byType(SingleChildScrollView),
+      const Offset(0, -1600),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('GitHub username'), findsWidgets);
 
-    await tester.enterText(_field('Owner'), 'lifeos-user');
-    await tester.enterText(_field('Repository'), 'lifeos-backup');
+    await tester.enterText(_field('GitHub username (owner)'), 'lifeos-user');
+    await tester.enterText(_field('Repository-র নাম'), 'lifeos-backup');
+    await tester.enterText(
+      _field('GitHub token (PAT)'),
+      'fixture_pat_value',
+    );
+    await tester.enterText(
+      _field('Passphrase'),
+      'correct horse battery staple',
+    );
+    await tester.enterText(
+      _field('Passphrase আবার লিখুন'),
+      'correct horse battery staple',
+    );
     await invokeButton(
       tester,
-      find.widgetWithText(NebulaMagneticButton, 'Set up & enable'),
+      find.widgetWithText(SyncButton, 'চালু করুন'),
     );
-    await tester.pump();
-    expect(find.text('setup_confirmation_required'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('সম্মতির ঘরে টিক'), findsOneWidget);
   });
 
   testWidgets('submits typed values and clears secret buffers', (tester) async {
@@ -96,26 +127,31 @@ void main() {
       ),
     );
 
-    await tester.enterText(_field('Owner'), 'lifeos-user');
-    await tester.enterText(_field('Repository'), 'lifeos-backup');
+    await tester.enterText(_field('GitHub username (owner)'), 'lifeos-user');
+    await tester.enterText(_field('Repository-র নাম'), 'lifeos-backup');
     await tester.enterText(_field('Branch'), 'main');
     await tester.enterText(
       _field('Passphrase'),
       'correct horse battery staple',
     );
     await tester.enterText(
-      _field('Confirm passphrase'),
+      _field('Passphrase আবার লিখুন'),
       'correct horse battery staple',
     );
     await tester.enterText(
-      _field('Personal access token'),
+      _field('GitHub token (PAT)'),
       'fixture_pat_value',
     );
-    await toggleCheckbox(tester, find.byType(CheckboxListTile));
-    await tester.pump();
+    await toggleCheckbox(tester, find.byType(SyncCheckRow));
+    await toggleSwitch(tester, find.byType(SyncSwitchRow).first);
+    final dropdown = tester.widget<DropdownButtonFormField<KdfProfile>>(
+      find.byType(DropdownButtonFormField<KdfProfile>),
+    );
+    dropdown.onChanged?.call(KdfProfile.lowRam);
+    await tester.pumpAndSettle();
     await invokeButton(
       tester,
-      find.widgetWithText(NebulaMagneticButton, 'Set up & enable'),
+      find.widgetWithText(SyncButton, 'চালু করুন'),
     );
     await tester.pumpAndSettle();
 
@@ -125,15 +161,17 @@ void main() {
     expect(captured!.branch, 'main');
     expect(captured!.passphrase, 'correct horse battery staple');
     expect(captured!.pat, 'fixture_pat_value');
+    expect(captured!.privateRepo, isFalse);
+    expect(captured!.kdfProfile.id, KdfProfile.lowRam.id);
     expect(captured!.toString(), isNot(contains('fixture_pat_value')));
 
     final passField = tester.widget<TextField>(_field('Passphrase'));
-    final patField = tester.widget<TextField>(_field('Personal access token'));
+    final patField = tester.widget<TextField>(_field('GitHub token (PAT)'));
     expect(passField.controller!.text, isEmpty);
     expect(patField.controller!.text, isEmpty);
   });
 
-  testWidgets('shows only the typed error code, never a raw exception', (
+  testWidgets('shows a Bangla reason, never a raw exception', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -146,17 +184,34 @@ void main() {
       ),
     );
 
-    await tester.enterText(_field('Owner'), 'lifeos-user');
-    await tester.enterText(_field('Repository'), 'lifeos-backup');
-    await toggleCheckbox(tester, find.byType(CheckboxListTile));
+    await tester.enterText(_field('GitHub username (owner)'), 'lifeos-user');
+    await tester.enterText(_field('Repository-র নাম'), 'lifeos-backup');
+    await tester.enterText(
+      _field('GitHub token (PAT)'),
+      'fixture_pat_value',
+    );
+    await tester.enterText(
+      _field('Passphrase'),
+      'correct horse battery staple',
+    );
+    await tester.enterText(
+      _field('Passphrase আবার লিখুন'),
+      'correct horse battery staple',
+    );
+    await toggleCheckbox(tester, find.byType(SyncCheckRow));
     await tester.pump();
     await invokeButton(
       tester,
-      find.widgetWithText(NebulaMagneticButton, 'Set up & enable'),
+      find.widgetWithText(SyncButton, 'চালু করুন'),
+    );
+    await tester.pumpAndSettle();
+    await tester.drag(
+      find.byType(SingleChildScrollView),
+      const Offset(0, -1600),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('setup_keyring_rejected'), findsOneWidget);
+    expect(find.textContaining('কিছু একটা আটকে গেছে'), findsOneWidget);
     expect(
       find.text('a secret-bearing message that must not be rendered'),
       findsNothing,

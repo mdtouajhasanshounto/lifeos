@@ -15,7 +15,7 @@ import 'package:uuid/uuid.dart';
 
 import '../auth/auth_session.dart' show AuthMode;
 import '../auth/pat_auth_provider.dart' show PatAuthProvider;
-import '../auth/token_store.dart' show SecureStorageBackend;
+import '../auth/token_store.dart' show SecureStorageBackend, SecureTokenStore;
 import '../security/key_derivation.dart' show CryptoBackend;
 import '../security/kdf_profiles.dart' show KdfProfile;
 import '../sync_boxes.dart' show SyncBoxes;
@@ -25,6 +25,8 @@ import '../sync_status.dart' show SyncException;
 import 'production_sync.dart'
     show ProductionSyncBundle, ProductionSyncConfig, createProductionSync;
 import 'sync_config_store.dart' show SyncConfigStore, SyncSetupConfig;
+import 'sync_messages_bn.dart'
+    show ConnectionTestResult, banglaSyncError, testGitHubConnection;
 
 /// User-supplied setup values. Secrets live only in this transient object.
 class SyncSetupInput {
@@ -40,6 +42,7 @@ class SyncSetupInput {
     this.backupId,
     this.kdfProfile = KdfProfile.defaultProfile,
     this.connectMode = AuthMode.pat,
+    this.rememberUnlock = false,
   });
 
   final String owner;
@@ -59,6 +62,9 @@ class SyncSetupInput {
   final String? backupId;
   final KdfProfile kdfProfile;
   final AuthMode connectMode;
+
+  /// Opt-in: keep the master key in the OS keystore for auto sync.
+  final bool rememberUnlock;
 
   @override
   String toString() =>
@@ -116,7 +122,15 @@ class SyncSetupController {
     bool Function()? sidecarsReady,
     String Function()? newDeviceTag,
     String Function()? newBackupId,
-  }) : _bootstrap = bootstrap ?? SyncRepository.bootstrap,
+    Future<ConnectionTestResult> Function({
+      required String owner,
+      required String repo,
+      required String branch,
+      required String pat,
+    })?
+    connectionTester,
+  }) : _connectionTester = connectionTester,
+       _bootstrap = bootstrap ?? SyncRepository.bootstrap,
        _sidecarsReady =
            sidecarsReady ?? (() => SyncBoxes.isOpen && !SyncBoxes.isReadOnly),
        _newDeviceTag = newDeviceTag ?? _defaultDeviceTag,
@@ -133,6 +147,14 @@ class SyncSetupController {
 
   final Future<BootstrapReport> Function({Directory? baseDir}) _bootstrap;
   final bool Function() _sidecarsReady;
+
+  final Future<ConnectionTestResult> Function({
+    required String owner,
+    required String repo,
+    required String branch,
+    required String pat,
+  })?
+  _connectionTester;
 
   final String Function() _newDeviceTag;
   final String Function() _newBackupId;
@@ -192,6 +214,9 @@ class SyncSetupController {
         profile: config.kdfProfile,
         now: clock?.call(),
       );
+      if (input.rememberUnlock) {
+        await bundle.keyGate.rememberCurrentUnlock();
+      }
       await configStore.write(config);
       await SyncBoxes.writeFlag(enabled: true, baseDir: baseDir);
       await _bootstrap(baseDir: baseDir);
@@ -214,6 +239,7 @@ class SyncSetupController {
       if (!hadKeyring) {
         try {
           await bundle.keyringStore.clear();
+          await bundle.keyGate.forgetRememberedUnlock();
         } catch (_) {}
       }
       if (previousConfig == null) {
@@ -225,5 +251,89 @@ class SyncSetupController {
       await bundle.dispose();
       rethrow;
     }
+  }
+}
+
+extension SyncRepoChange on SyncSetupController {
+  /// সংরক্ষিত token দিয়েই নতুন repo-র সংযোগ পরীক্ষা — token আবার চাওয়া
+  /// হয় না, কোথাও দেখানোও হয় না।
+  Future<ConnectionTestResult> testStoredConnection({
+    required String owner,
+    required String repo,
+    required String branch,
+  }) async {
+    final credential = await SecureTokenStore(backend: storage).read();
+    if (credential == null) {
+      return ConnectionTestResult(
+        ok: false,
+        code: 'auth_required',
+        messageBn: banglaSyncError('auth_required'),
+      );
+    }
+    final tester = _connectionTester;
+    if (tester != null) {
+      return tester(
+        owner: owner.trim(),
+        repo: repo.trim(),
+        branch: branch.trim(),
+        pat: credential.reveal(),
+      );
+    }
+    return testGitHubConnection(
+      owner: owner,
+      repo: repo,
+      branch: branch,
+      pat: credential.reveal(),
+      client: client,
+    );
+  }
+
+  /// Repo বদলানো: সংযোগ পরীক্ষা পাস করলেই config বদলায়। Token,
+  /// passphrase আর keyring একদম ছোঁয়া হয় না — backup-এর চাবি আগেরটাই
+  /// থাকে, তাই নতুন repo-তেও একই passphrase-এ খুলবে।
+  Future<ConnectionTestResult> changeRepoTarget({
+    required String owner,
+    required String repo,
+    required String branch,
+    required bool privateRepo,
+  }) async {
+    final current = await configStore.read();
+    if (current == null) {
+      return const ConnectionTestResult(
+        ok: false,
+        code: 'sync_not_initialized',
+        messageBn: 'Backup এখনো চালু হয়নি। আগে setup শেষ করুন।',
+      );
+    }
+    final updated = current.copyWith(
+      owner: owner.trim(),
+      repo: repo.trim(),
+      branch: branch.trim(),
+      privateRepo: privateRepo,
+    );
+    try {
+      updated.validate();
+    } on SyncException {
+      return const ConnectionTestResult(
+        ok: false,
+        code: 'setup_repo_required',
+        messageBn:
+            'Owner, repository আর branch-এ শুধু ইংরেজি অক্ষর, সংখ্যা, '
+            'ড্যাশ (-), ডট (.) আর আন্ডারস্কোর (_) থাকতে পারে।',
+      );
+    }
+    final test = await testStoredConnection(
+      owner: updated.owner,
+      repo: updated.repo,
+      branch: updated.branch,
+    );
+    if (!test.ok) return test;
+    await configStore.write(updated);
+    return ConnectionTestResult(
+      ok: true,
+      messageBn:
+          'Repository বদলে গেছে ✓ এখন ${updated.owner}/${updated.repo} '
+          '(${updated.branch})-তে backup যাবে। Token আর passphrase আগেরটাই আছে।',
+    );
   }
 }

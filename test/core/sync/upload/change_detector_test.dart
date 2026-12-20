@@ -59,7 +59,7 @@ void main() {
     expect(report.uploadable.length, 1);
   });
 
-  test('future schema and tombstones are blocked, not downgraded', () {
+  test('future schema blocked; tombstone never blocks backup', () {
     final snapshot = defaultSnapshot(count: 2);
     final records = recordsOf(snapshot);
     final metas = metasFor(records);
@@ -79,7 +79,8 @@ void main() {
 
     final report = detector.detect(snapshot: snapshot, metas: metas);
 
-    expect(report.blockedCount, 2);
+    expect(report.blockedCount, 1);
+    expect(report.tombstoneCount, 1);
     expect(
       report.changes
           .where((change) => change.reason == 'future_schema')
@@ -87,10 +88,10 @@ void main() {
       contains(records[0].envelope.id),
     );
     expect(
-      report.changes
-          .where((change) => change.reason == 'tombstone_upload_unsupported')
-          .map((change) => change.id),
-      contains('tombstone'),
+      report.changes.where(
+        (change) => change.reason == 'tombstone_upload_unsupported',
+      ),
+      isEmpty,
     );
     expect(report.uploadable.length, 1);
   });
@@ -127,9 +128,19 @@ void main() {
         isA<SyncException>().having(
           (error) => error.code,
           'code',
-          SyncErrorCodes.invalidState,
+          SyncErrorCodes.missingId,
         ),
       ),
     );
   });
+
+  test('same id in different boxes is not a duplicate', () {
+    final snapshot = snapshotOf(<String, List<SerializedRecord>>{
+      'notes': [serializedRecord('settings', box: 'notes')],
+      'money': [serializedRecord('settings', box: 'money')],
+    });
+    final report = detector.detect(snapshot: snapshot, metas: const {});
+    expect(report.blockedCount, 0);
+    expect(report.uploadable.length, 2);
+    });
 }

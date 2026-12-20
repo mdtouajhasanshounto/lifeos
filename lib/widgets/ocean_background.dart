@@ -81,9 +81,11 @@ class _OceanBackgroundState extends State<OceanBackground>
           child: RepaintBoundary(
             child: AnimatedBuilder(
               animation: _anim,
+              // ৬০fps নয়, ~২০fps-এ আঁকা — ধীর তরঙ্গ/মাছে চোখে
+              // তফাত নেই, কিন্তু scroll-এর frame বাঁচে।
               builder: (context, _) => CustomPaint(
                 painter: _OceanPainter(
-                  anim: _anim.value,
+                  anim: (_anim.value * 480).floorToDouble() / 480,
                   tint: c.primary,
                   tint2: c.secondary,
                   glow: c.glow,
@@ -167,7 +169,7 @@ class _OceanPainter extends CustomPainter {
       required double freq,
       required double phase}) {
     final path = Path()..moveTo(0, size.height);
-    for (var x = 0.0; x <= size.width; x += 4) {
+    for (var x = 0.0; x <= size.width; x += 8) {
       final y = baseHeight +
           math.sin(x / size.width * math.pi * freq + anim * math.pi * 2 + phase) *
               amp;

@@ -95,7 +95,14 @@ RecordSnapshot fixtureLocalSnapshot(
 );
 
 class FakeRemoteTransport implements RemoteTransport {
-  FakeRemoteTransport({required this.manifestBytes, required this.blobs});
+  FakeRemoteTransport({
+    required this.manifestBytes,
+    required this.blobs,
+    this.manifestMissing = false,
+  });
+
+  /// প্রথম sync: repo আছে, manifest এখনো ওঠেনি (404)।
+  final bool manifestMissing;
 
   final Uint8List manifestBytes;
   final Map<String, RemoteBlobSnapshot> blobs;
@@ -117,6 +124,9 @@ class FakeRemoteTransport implements RemoteTransport {
     RemoteRequestPriority priority = RemoteRequestPriority.metadata,
   }) async {
     manifestReads++;
+    if (manifestMissing) {
+      throw TransportNotFoundException(RemoteOperation.readManifest, 404);
+    }
     return RemoteManifestSnapshot.fetched(
       bytes: manifestBytes,
       etag: 'fixture-etag',
@@ -136,6 +146,13 @@ class FakeRemoteTransport implements RemoteTransport {
     }
     return blob;
   }
+
+  @override
+  Future<RemoteBlobSnapshot> readBlobByPath(
+    String path, {
+    required String expectedSha256,
+    RemoteRequestPriority priority = RemoteRequestPriority.metadata,
+  }) => readBlob(expectedSha256, priority: priority);
 
   @override
   Future<RemoteCommitSnapshot> readCommit(String sha) async =>

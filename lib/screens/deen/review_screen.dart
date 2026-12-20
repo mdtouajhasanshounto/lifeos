@@ -236,7 +236,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
     final item = ReviewScheduler.get(key);
     return GlassCard(
       padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

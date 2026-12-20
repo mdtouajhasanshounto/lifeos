@@ -1,18 +1,22 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:lifeos/theme/app_theme.dart';
+import 'package:lifeos/widgets/slim_glass_card.dart' show CardDecor;
 
-import '../models/card_design.dart';
 import '../models/collection_category.dart';
 import '../models/collection_item.dart';
-import '../utils/collection_palette.dart';
+import '../services/collection_quick_add.dart';
+import '../utils/collection_icons.dart';
 import 'card_renderer.dart';
-import 'status_chip.dart';
+import 'collection_decor.dart';
 
-/// Poster-style card used by the grid and shelf layouts.
+/// ছবিসহ চিকন custom কার্ড — grid ও continue সারিতে।
 ///
-/// Items with a saved [CardDesign] render their real card; items without one
-/// fall back to a lightweight poster so the grid never shows an empty box.
+/// উপরে cover (সংরক্ষিত card design থাকলে সেটাই, নইলে ছবি, না থাকলে
+/// category রঙের পটে icon ও ফুলের নকশা), নিচে নাম, ধরন, অগ্রগতি
+/// আর রেটিং। Glass ও খাতা pack দুটোতেই মানায়, হালকা radius,
+/// প্রবেশে একটার পর একটা ওঠে।
 class CollectionItemCard extends StatelessWidget {
   const CollectionItemCard({
     super.key,
@@ -20,189 +24,261 @@ class CollectionItemCard extends StatelessWidget {
     this.category,
     this.onTap,
     this.onLongPress,
+    this.onFavorite,
     this.showProgress = true,
     this.showStatus = true,
+    this.order = 0,
   });
 
   final CollectionItem item;
   final CollectionCategory? category;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
+  final VoidCallback? onFavorite;
   final bool showProgress;
   final bool showStatus;
 
+  /// প্রবেশ animation-এর ক্রম।
+  final int order;
+
   @override
   Widget build(BuildContext context) {
-    final accent = category?.color ?? CollectionPalette.primary;
-    final progress = item.progressRatio;
-    final showBar = showProgress && progress > 0 && progress < 1;
+    final c = AppTheme.of(context);
+    final accent = category?.color ?? c.primary;
+    final percent = CollectionQuickAdd.progressPercentOf(item);
+    final decor = CardDecor.values[order % CardDecor.values.length];
 
-    return GestureDetector(
-      onTap: onTap,
-      onLongPress: onLongPress,
-      child: Container(
+    final card = ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: DecoratedBox(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: accent.withValues(alpha: 0.18)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.35),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
+          color: c.notebook
+              ? c.cardColor
+              : Colors.white.withValues(alpha: c.isLight ? 0.5 : 0.06),
+          border: Border.all(
+            color: c.notebook
+                ? (c.inkColor ?? c.textPrimary).withValues(alpha: 0.35)
+                : Colors.white.withValues(alpha: c.isLight ? 0.6 : 0.13),
+            width: c.notebook ? 1.2 : 1,
+          ),
+          borderRadius: BorderRadius.circular(10),
+          boxShadow: c.notebook
+              ? [
+                  BoxShadow(
+                    color: (c.inkColor ?? Colors.black).withValues(alpha: 0.12),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
+                  ),
+                ]
+              : null,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: _cover(c, accent, decor)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 9),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    item.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                      height: 1.25,
+                      color: c.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Row(
+                    children: [
+                      Icon(
+                        CollectionIcons.of(category?.iconKey ?? 'folder'),
+                        size: 12,
+                        color: accent,
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          [
+                            category?.name ?? 'কালেকশন',
+                            if (showStatus) CollectionStatus.label(item.status),
+                          ].join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            color: c.textSecondary,
+                          ),
+                        ),
+                      ),
+                      if (item.rating != null) ...[
+                        const Icon(
+                          Icons.star_rounded,
+                          size: 12,
+                          color: Color(0xFFFFC400),
+                        ),
+                        Text(
+                          item.rating!.toStringAsFixed(1),
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: c.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  if (showProgress && percent > 0) ...[
+                    const SizedBox(height: 7),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: LinearProgressIndicator(
+                              value: percent / 100,
+                              minHeight: 5,
+                              backgroundColor: c.textSecondary.withValues(
+                                alpha: 0.18,
+                              ),
+                              valueColor: AlwaysStoppedAnimation(
+                                percent >= 100
+                                    ? const Color(0xFF4CAF50)
+                                    : accent,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          '$percent%',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: c.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
             ),
           ],
         ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(18),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              _poster(accent),
-              // Readability gradient under the text overlays.
-              const Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Colors.transparent,
-                        Color(0x00000000),
-                        Color(0xCC000000),
-                      ],
-                      stops: [0, 0.45, 1],
-                    ),
-                  ),
-                ),
-              ),
-              if (showStatus)
-                Positioned(
-                  top: 8,
-                  left: 8,
-                  child: CollectionStatusChip(status: item.status, dense: true),
-                ),
-              Positioned(
-                top: 6,
-                right: 6,
-                child: _FavoriteDot(favorite: item.favorite),
-              ),
-              Positioned(
-                left: 10,
-                right: 10,
-                bottom: 8,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      item.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
-                        height: 1.2,
-                      ),
-                    ),
-                    if (showBar) ...[
-                      const SizedBox(height: 6),
-                      CollectionProgressBar(
-                        ratio: progress,
-                        label: item.progressLabel(category?.id ?? '') ?? '',
-                        color: accent,
-                        showLabel: false,
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          ),
+      ),
+    );
+
+    final tappable = Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: card,
+      ),
+    );
+
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: Duration(milliseconds: 380 + (order % 8) * 60),
+      curve: Curves.easeOutCubic,
+      builder: (context, t, child) => Opacity(
+        opacity: t,
+        child: Transform.translate(
+          offset: Offset(0, 12 * (1 - t)),
+          child: c.notebook
+              ? Transform.rotate(
+                  angle: (order.isEven ? -0.005 : 0.005) * t,
+                  child: child,
+                )
+              : child,
         ),
       ),
+      child: tappable,
     );
   }
 
-  Widget _poster(Color accent) {
+  Widget _cover(AppColors c, Color accent, CardDecor decor) {
     final design = item.cardDesign;
-    if (design != null) {
-      return CardRenderer(design: design, item: item, category: category);
-    }
-    if (item.hasCover) {
-      return Image.file(
-        File(item.coverImagePath!),
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => _fallbackPoster(accent),
-      );
-    }
-    return _fallbackPoster(accent);
+    final path = item.coverImagePath;
+    final hasFile = path != null && path.isNotEmpty && File(path).existsSync();
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (design != null)
+          CardRenderer(design: design, item: item, category: category)
+        else if (hasFile)
+          Image.file(
+            File(path),
+            fit: BoxFit.cover,
+            cacheWidth: 480,
+            errorBuilder: (_, _, _) => _fallback(c, accent),
+          )
+        else
+          _fallback(c, accent),
+        // ফুল/প্রজাপতি নকশা — কার্ডের ভেতরে clip, আস্তে দোলে।
+        Positioned(
+          right: -8,
+          top: -10,
+          child: CollectionDecor(
+            decor: decor,
+            color: c.notebook ? (c.inkColor ?? accent) : Colors.white,
+          ),
+        ),
+        if (item.favorite || onFavorite != null)
+          Positioned(
+            left: 4,
+            top: 4,
+            child: Material(
+              color: Colors.black.withValues(alpha: 0.28),
+              borderRadius: BorderRadius.circular(8),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: onFavorite,
+                child: Padding(
+                  padding: const EdgeInsets.all(5),
+                  child: Icon(
+                    item.favorite
+                        ? Icons.favorite_rounded
+                        : Icons.favorite_border_rounded,
+                    size: 15,
+                    color: item.favorite
+                        ? const Color(0xFFFF5470)
+                        : Colors.white,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
   }
 
-  Widget _fallbackPoster(Color accent) {
+  Widget _fallback(AppColors c, Color accent) {
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            accent.withValues(alpha: 0.42),
-            CollectionPalette.surface,
-            CollectionPalette.background,
-          ],
+          colors: c.notebook
+              ? [accent.withValues(alpha: 0.28), accent.withValues(alpha: 0.12)]
+              : [accent.withValues(alpha: 0.5), accent.withValues(alpha: 0.16)],
         ),
       ),
       child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Text(
-            _initials(item.title),
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.35),
-              fontSize: 28,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 2,
-            ),
-          ),
+        child: Icon(
+          CollectionIcons.of(category?.iconKey ?? 'folder'),
+          size: 38,
+          color: c.notebook
+              ? (c.inkColor ?? accent).withValues(alpha: 0.75)
+              : Colors.white.withValues(alpha: 0.9),
         ),
-      ),
-    );
-  }
-
-  static String _initials(String title) {
-    final words =
-        title.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
-    if (words.isEmpty) return '—';
-    if (words.length == 1) {
-      final word = words.first;
-      return word.length <= 2 ? word : word.substring(0, 2);
-    }
-    return '${words.first.substring(0, 1)}${words[1].substring(0, 1)}';
-  }
-}
-
-class _FavoriteDot extends StatelessWidget {
-  const _FavoriteDot({required this.favorite});
-
-  final bool favorite;
-
-  @override
-  Widget build(BuildContext context) {
-    if (!favorite) return const SizedBox.shrink();
-    return Container(
-      width: 24,
-      height: 24,
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.45),
-        shape: BoxShape.circle,
-      ),
-      child: const Icon(
-        Icons.favorite_rounded,
-        size: 14,
-        color: CollectionPalette.accent,
       ),
     );
   }

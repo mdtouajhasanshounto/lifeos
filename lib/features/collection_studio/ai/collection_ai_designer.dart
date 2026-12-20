@@ -105,11 +105,12 @@ Rules:
     final raw = await AiEnhancer.completeJson(
       _system,
       contextLines.join('\n'),
+      task: 'Collection কার্ড',
     );
     if (raw == null) {
       return const CollectionAiCardResult(
-        error: 'অনলাইন AI চালু নেই বা কনফিগার করা নেই। More → AI ENGINE থেকে '
-            'অনলাইন AI ও API key সেট করুন, অথবা নিজে লেয়ার সাজান।',
+        error: 'AI key বসানো হয়নি। Settings → AI সেটিংস থেকে নিজের '
+            'Gemini/ChatGPT key বসান, অথবা নিজে লেয়ার সাজান।',
       );
     }
     return _parse(raw, base, bindings);

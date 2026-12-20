@@ -1,5 +1,22 @@
 import 'package:flutter/material.dart';
 
+
+/// কালো বিন্দু pack-এর হালকা রঙ (2026-12-20 preview অনুযায়ী):
+/// একদম গাঢ় কালো নয়, নরম গাঢ় ধূসর পটভূমি, coral-নরম লাল,
+/// হালকা লেখা ও কিনারা — চোখে আরাম, ভারী লাগে না।
+class DotPalette {
+  static const accent = Color(0xFFFF7A6B);
+  static const background = Color(0xFF1B1C21);
+  static const card = Color(0xFF24252B);
+  static const surface = Color(0xFF202127);
+  static const textPrimary = Color(0xFFF2F2F5);
+  static const textSecondary = Color(0xFFA9ABB5);
+  static const gradientTop = Color(0xFF2A1D20);
+  static const income = Color(0xFF5BD97A);
+  static const dim = Color(0xFF45464E); // নিভু বিন্দু/track
+  static const border = Color(0xFF34353D);
+}
+
 @immutable
 class AppColors extends ThemeExtension<AppColors> {
   final Color primary;
@@ -18,6 +35,24 @@ class AppColors extends ThemeExtension<AppColors> {
   final Color gradientBottom;
   final Color glow;
 
+  /// হাতে লেখা খাতা pack চালু কিনা + কাগজ/কালি/মার্জিনের রং।
+  final bool notebook;
+
+  /// কালো বিন্দু pack চালু কিনা (কালো কার্ড, লাল accent, বিন্দু
+  /// সংখ্যা/icon)। Friday/Ramadan overlay এলে false হয়ে যায় —
+  /// প্রাধান্য: রমজান > জুমুআ > pack।
+  final bool dot;
+
+  /// জুমুআর unique theme চালু কিনা (শুধু বৃহস্পতি মাগরিব–শুক্র মাগরিব)।
+  final bool friday;
+
+  /// রমজানের unique theme চালু কিনা (রমজান মাসজুড়ে; শুক্রবারে
+  /// Friday theme-এর ওপরে প্রাধান্য পায়)।
+  final bool ramadan;
+  final Color? paperColor;
+  final Color? inkColor;
+  final Color? marginColor;
+
   const AppColors({
     required this.primary,
     required this.secondary,
@@ -34,6 +69,13 @@ class AppColors extends ThemeExtension<AppColors> {
     this.gradientTop = const Color(0xFF18123A),
     this.gradientBottom = const Color(0xFF080B16),
     this.glow = const Color(0xFF6C63FF),
+    this.notebook = false,
+    this.dot = false,
+    this.friday = false,
+    this.ramadan = false,
+    this.paperColor,
+    this.inkColor,
+    this.marginColor,
   });
 
   // ─── Themes ───────────────────────────────────────────────────────────────
@@ -272,6 +314,13 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? gradientTop,
     Color? gradientBottom,
     Color? glow,
+    bool? notebook,
+    bool? dot,
+    bool? friday,
+    bool? ramadan,
+    Color? paperColor,
+    Color? inkColor,
+    Color? marginColor,
   }) {
     return AppColors(
       primary: primary ?? this.primary,
@@ -289,6 +338,13 @@ class AppColors extends ThemeExtension<AppColors> {
       gradientTop: gradientTop ?? this.gradientTop,
       gradientBottom: gradientBottom ?? this.gradientBottom,
       glow: glow ?? this.glow,
+      notebook: notebook ?? this.notebook,
+      dot: dot ?? this.dot,
+      friday: friday ?? this.friday,
+      ramadan: ramadan ?? this.ramadan,
+      paperColor: paperColor ?? this.paperColor,
+      inkColor: inkColor ?? this.inkColor,
+      marginColor: marginColor ?? this.marginColor,
     );
   }
 
@@ -311,22 +367,30 @@ class AppColors extends ThemeExtension<AppColors> {
       gradientTop: Color.lerp(gradientTop, other.gradientTop, t)!,
       gradientBottom: Color.lerp(gradientBottom, other.gradientBottom, t)!,
       glow: Color.lerp(glow, other.glow, t)!,
+      notebook: t < 0.5 ? notebook : other.notebook,
+      dot: t < 0.5 ? dot : other.dot,
+      friday: t < 0.5 ? friday : other.friday,
+      ramadan: t < 0.5 ? ramadan : other.ramadan,
+      paperColor: Color.lerp(paperColor, other.paperColor, t),
+      inkColor: Color.lerp(inkColor, other.inkColor, t),
+      marginColor: Color.lerp(marginColor, other.marginColor, t),
     );
   }
 }
 
 class AppTheme {
-  static ThemeData build(AppColors c) {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: c.primary,
-      brightness: c.isLight ? Brightness.light : Brightness.dark,
-    ).copyWith(
-      secondary: c.secondary,
-      surface: c.surfaceColor,
-      onSurface: c.textPrimary,
-      primary: c.primary,
-      onPrimary: Colors.white,
-    );
+  static ThemeData build(AppColors c, {String? titleFont, String? bodyFont}) {
+    final scheme =
+        ColorScheme.fromSeed(
+          seedColor: c.primary,
+          brightness: c.isLight ? Brightness.light : Brightness.dark,
+        ).copyWith(
+          secondary: c.secondary,
+          surface: c.surfaceColor,
+          onSurface: c.textPrimary,
+          primary: c.primary,
+          onPrimary: Colors.white,
+        );
 
     return ThemeData(
       useMaterial3: true,
@@ -336,12 +400,7 @@ class AppTheme {
       cardColor: c.cardColor,
       splashColor: c.primary.withValues(alpha: 0.12),
       extensions: [c],
-      textTheme: ThemeData(
-        brightness: c.isLight ? Brightness.light : Brightness.dark,
-      ).textTheme.apply(
-        bodyColor: c.textPrimary,
-        displayColor: c.textPrimary,
-      ),
+      textTheme: _textTheme(c, titleFont: titleFont, bodyFont: bodyFont),
       appBarTheme: AppBarTheme(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -357,9 +416,73 @@ class AppTheme {
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: c.surfaceColor,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
-      dividerTheme: DividerThemeData(color: c.textSecondary.withValues(alpha: 0.12)),
+      dividerTheme: DividerThemeData(
+        color: c.textSecondary.withValues(alpha: 0.12),
+      ),
+      // হালকা border radius সব জায়গায় (বেশি গোল নয়)।
+      cardTheme: CardThemeData(
+        color: c.cardColor,
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+      chipTheme: ChipThemeData(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+        ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    );
+  }
+
+  /// Title font বড় লেখায়, body font ভেতরের লেখায়।
+  static TextTheme _textTheme(
+    AppColors c, {
+    String? titleFont,
+    String? bodyFont,
+  }) {
+    final base =
+        ThemeData(brightness: c.isLight ? Brightness.light : Brightness.dark)
+            .textTheme
+            .apply(
+              bodyColor: c.textPrimary,
+              displayColor: c.textPrimary,
+              fontFamily: bodyFont,
+            );
+    if (titleFont == null) return base;
+    TextStyle? t(TextStyle? s) => s?.copyWith(fontFamily: titleFont);
+    return base.copyWith(
+      displayLarge: t(base.displayLarge),
+      displayMedium: t(base.displayMedium),
+      displaySmall: t(base.displaySmall),
+      headlineLarge: t(base.headlineLarge),
+      headlineMedium: t(base.headlineMedium),
+      headlineSmall: t(base.headlineSmall),
+      titleLarge: t(base.titleLarge),
+      titleMedium: t(base.titleMedium),
+      titleSmall: t(base.titleSmall),
     );
   }
 

@@ -12,17 +12,16 @@ void main() {
           'content_data',
           'content_meta',
           'learned_fixes',
-          'nova_history',
-          'qr_history',
         ]),
       );
+      // qr/nova ব্যবহারকারীর নিজের data — allowlist দিয়ে sync হয়।
+      expect(PrivacyPolicy.excludedBoxes, isNot(contains('qr_history')));
+      expect(PrivacyPolicy.excludedBoxes, isNot(contains('nova_history')));
     });
 
-    test('defers notes_media to media migration', () {
-      expect(
-        PrivacyPolicy.deferReasonFor('notes_media'),
-        'media_deferred_phase_12',
-      );
+    test('notes_media metadata syncs, nothing is deferred', () {
+      expect(PrivacyPolicy.deferReasonFor('notes_media'), isNull);
+      expect(PrivacyPolicy.deferredBoxes, isEmpty);
       expect(PrivacyPolicy.deferReasonFor('notes'), isNull);
     });
   });

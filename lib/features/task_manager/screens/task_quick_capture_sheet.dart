@@ -1,15 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:hive_flutter/hive_flutter.dart';
-import 'package:uuid/uuid.dart';
 
 import '../../../../models/task.dart';
 import '../../../../services/ai_settings.dart';
+import '../../../../widgets/ai_key_gate.dart';
 import '../../../../theme/app_theme.dart';
 import '../models/task_category.dart';
-import '../repositories/task_cover_repository.dart';
-import '../repositories/task_profile_repository.dart';
 import '../repositories/task_template_repository.dart';
 import '../services/task_ai_assistant.dart';
+import '../services/task_quick_parse_service.dart';
 import '../widgets/task_cover_view.dart';
 import '../widgets/task_ui.dart';
 
@@ -30,8 +28,6 @@ class _TaskQuickCaptureSheetState extends State<TaskQuickCaptureSheet> {
   int _priority = 1;
   DateTime? _deadline;
   bool _saving = false;
-
-  static const _uuid = Uuid();
 
   @override
   void dispose() {
@@ -55,7 +51,7 @@ class _TaskQuickCaptureSheetState extends State<TaskQuickCaptureSheet> {
     return Container(
       decoration: BoxDecoration(
         color: c.surfaceColor,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
       ),
       padding: EdgeInsets.fromLTRB(
         18,
@@ -130,7 +126,7 @@ class _TaskQuickCaptureSheetState extends State<TaskQuickCaptureSheet> {
               config: null,
               height: 92,
               showTitle: false,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(10),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -313,10 +309,8 @@ class _TaskQuickCaptureSheetState extends State<TaskQuickCaptureSheet> {
       _snack('আগে এক লাইনে লেখো');
       return;
     }
-    if (!AiSettings.onlineEnabled) {
-      _snack('Online AI বন্ধ — More → AI ENGINE থেকে চালু করো');
-      return;
-    }
+    if (!await ensureAiReady(context, feature: 'কাজের AI প্রস্তাবে')) return;
+    if (!mounted) return;
     final c = AppTheme.of(context);
     final consent = await showDialog<bool>(
       context: context,
@@ -403,36 +397,19 @@ class _TaskQuickCaptureSheetState extends State<TaskQuickCaptureSheet> {
     }
     setState(() => _saving = true);
     try {
-      final now = DateTime.now();
-      final task = Task(
-        id: _uuid.v4(),
-        title: title,
-        description: _description.text.trim().isEmpty
-            ? null
-            : _description.text.trim(),
-        priority: _priority,
-        createdAt: now,
-        deadline: _deadline,
-        category: _category,
-        history: [
-          {
-            'at': now.toIso8601String(),
-            'action': 'তৈরি',
-            'detail': 'দ্রুত ক্যাপচার',
-          },
-        ],
+      // বাংলা/Banglish parser একটাই জায়গায় (TaskQuickParse) — আজ
+      // view-র ঝটপট field-ও একই পথ ব্যবহার করে। হাতে বাছা মান জেতে।
+      final task = await TaskQuickParse.createFromText(
+        title,
+        description: _description.text,
+        priorityOverride: _priority > 1 ? _priority : null,
+        deadlineOverride: _deadline,
+        categoryOverride: _category,
+        historyDetail: 'দ্রুত ক্যাপচার',
       );
-      await Hive.box<Task>('tasks').add(task);
-
-      // Deterministic cover config is not written here; auto mode is the
-      // default and needs no row at all.
-      final profile = TaskProfileRepository.get(task.id);
-      profile.fieldsCategory = _category;
-      await TaskProfileRepository.put(profile);
-      await TaskCoverRepository.delete(task.id);
 
       if (!mounted) return;
-      _snack('✅ “$title” যোগ হয়েছে');
+      _snack('✅ “${task.title}” যোগ হয়েছে');
       Navigator.of(context).pop(true);
     } catch (error) {
       if (mounted) {

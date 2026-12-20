@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../../models/task.dart';
 import '../../../../services/ai_settings.dart';
+import '../../../../widgets/ai_key_gate.dart';
 import '../../../../theme/app_theme.dart';
 import '../models/task_category.dart';
 import '../models/task_cover_config.dart';
@@ -16,6 +17,7 @@ import '../repositories/task_profile_repository.dart';
 import '../repositories/task_template_repository.dart';
 import '../repositories/task_trash_repository.dart';
 import '../repositories/task_version_repository.dart';
+import '../repositories/taskflow_repositories.dart';
 import '../services/reschedule_service.dart';
 import '../services/task_ai_assistant.dart';
 import '../services/task_category_service.dart';
@@ -24,7 +26,9 @@ import '../services/task_cover_store.dart';
 import '../services/task_duplicate_service.dart';
 import '../services/task_operations.dart';
 import '../services/task_snapshot.dart';
+import '../services/task_reminder_service.dart';
 import '../widgets/task_cover_view.dart';
+import '../widgets/task_reminder_section.dart';
 import '../widgets/task_ui.dart';
 
 /// Full metadata editor for one task.
@@ -52,15 +56,21 @@ class _TaskEditScreenState extends State<TaskEditScreen> {
   final _notes = TextEditingController();
   final _estimated = TextEditingController();
   final _tagInput = TextEditingController();
+  final _seriesInput = TextEditingController();
   final _fieldControllers = <String, TextEditingController>{};
 
   String? _category;
   int _priority = 1;
   DateTime? _deadline;
   DateTime? _startAt;
-  DateTime? _reminderAt;
   List<String> _tags = [];
   List<String> _related = [];
+  List<String> _dependencyIds = [];
+  String? _listId;
+  String _status = TaskOperations.statusTodo;
+  bool _recurring = false;
+  String _recurrenceUnit = 'daily';
+  int _recurrenceInterval = 1;
   Map<String, String> _customFields = {};
   final List<String> _newSubtasks = [];
   final List<TaskAttachment> _attachments = [];
@@ -101,9 +111,20 @@ class _TaskEditScreenState extends State<TaskEditScreen> {
     _priority = task.priority;
     _deadline = task.deadline;
     _startAt = _profile.startAt;
-    _reminderAt = _profile.reminderAt;
     _tags = [..._profile.tags];
     _related = [..._profile.relatedTaskIds];
+    _dependencyIds = [...?task.dependencyIds];
+    _listId = task.listId;
+    _status = task.isCompleted
+        ? TaskOperations.statusDone
+        : ((task.status?.trim().isNotEmpty ?? false)
+              ? task.status!.trim()
+              : TaskOperations.statusTodo);
+    final recurrence = task.recurrenceObj;
+    _recurring = recurrence != null;
+    _recurrenceUnit = recurrence?.unit ?? 'daily';
+    _recurrenceInterval = recurrence?.interval ?? 1;
+    _seriesInput.text = task.seriesId ?? '';
     _customFields = {..._profile.customFields};
     _attachments
       ..clear()
@@ -134,6 +155,7 @@ class _TaskEditScreenState extends State<TaskEditScreen> {
     _notes.dispose();
     _estimated.dispose();
     _tagInput.dispose();
+    _seriesInput.dispose();
     for (final controller in _fieldControllers.values) {
       controller.dispose();
     }
@@ -191,10 +213,9 @@ class _TaskEditScreenState extends State<TaskEditScreen> {
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
         physics: const BouncingScrollPhysics(),
         children: [
-          _coverEditor(c, task),
-          const SizedBox(height: 14),
+          // সাধারণ option আগে: নাম, সময়/deadline, reminder, priority, তালিকা।
           TaskSectionCard(
-            title: 'মূল তথ্য',
+            title: 'সাধারণ',
             emoji: '📌',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -209,53 +230,7 @@ class _TaskEditScreenState extends State<TaskEditScreen> {
                 ),
                 if (_duplicates.isNotEmpty) _duplicateWarning(c),
                 const SizedBox(height: 12),
-                _label(c, 'বর্ণনা'),
-                TextField(
-                  controller: _description,
-                  minLines: 2,
-                  maxLines: 5,
-                  onChanged: (_) => _markDirty(),
-                  style: TextStyle(fontSize: 13, color: c.textPrimary),
-                  decoration: _inputDecoration(c, hint: 'বিস্তারিত (ঐচ্ছিক)'),
-                ),
-                const SizedBox(height: 12),
-                _label(c, 'বিভাগ'),
-                _categoryPicker(c, spec),
-                const SizedBox(height: 12),
-                _label(c, 'অগ্রাধিকার'),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final value in [0, 1, 2])
-                      ChoiceChip(
-                        label: Text(taskPriorityLabel(value)),
-                        selected: _priority == value,
-                        onSelected: (_) {
-                          setState(() => _priority = value);
-                          _markDirty();
-                        },
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                _label(c, 'সময় ও তারিখ'),
-                _dateTile(
-                  c,
-                  icon: Icons.play_circle_outline_rounded,
-                  label: 'শুরুর তারিখ',
-                  value: _startAt,
-                  onPick: () async {
-                    final picked = await _pickDateTime(_startAt);
-                    if (picked != null) {
-                      setState(() => _startAt = picked);
-                      _markDirty();
-                    }
-                  },
-                  onClear: () {
-                    setState(() => _startAt = null);
-                    _markDirty();
-                  },
-                ),
+                _label(c, 'সময় / deadline'),
                 _dateTile(
                   c,
                   icon: Icons.event_rounded,
@@ -273,282 +248,415 @@ class _TaskEditScreenState extends State<TaskEditScreen> {
                     _markDirty();
                   },
                 ),
-                _dateTile(
-                  c,
-                  icon: Icons.notifications_active_outlined,
-                  label: 'রিমাইন্ডার',
-                  value: _reminderAt,
-                  onPick: () async {
-                    final picked = await _pickDateTime(_reminderAt);
-                    if (picked != null) {
-                      setState(() => _reminderAt = picked);
-                      _markDirty();
-                    }
-                  },
-                  onClear: () {
-                    setState(() => _reminderAt = null);
-                    _markDirty();
-                  },
-                ),
-                const SizedBox(height: 6),
-                TaskInfoRow(
-                  label: 'আনুমানিক সময়',
-                  value: taskDurationLabel(task.estimatedMinutes),
-                  icon: Icons.hourglass_empty_rounded,
-                ),
-                const SizedBox(height: 4),
-                TextField(
-                  controller: _estimated,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  onChanged: (_) => _markDirty(),
-                  style: TextStyle(fontSize: 13, color: c.textPrimary),
-                  decoration: _inputDecoration(c, hint: 'কত মিনিট লাগবে?'),
-                ),
-                if (_rescheduleSuggestion() != null) ...[
-                  const SizedBox(height: 8),
-                  _suggestionBanner(c, _rescheduleSuggestion()!),
-                ],
-              ],
-            ),
-          ),
-          TaskSectionCard(
-            title: '${spec.emoji} ${spec.label} — নির্দিষ্ট তথ্য',
-            emoji: '🧾',
-            child: fields.isEmpty
-                ? const TaskEmptyHint(
-                    text: 'এই বিভাগে নির্দিষ্ট কোনো ফিল্ড নেই — কাস্টম ফিল্ড ব্যবহার করো',
-                  )
-                : Column(
-                    children: [
-                      for (final field in fields) _categoryField(c, field),
-                    ],
-                  ),
-          ),
-          TaskSectionCard(
-            title: 'ট্যাগ',
-            emoji: '🏷️',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (_tags.isNotEmpty)
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final tag in _tags)
-                        InputChip(
-                          label: Text(
-                            tag,
-                            style: const TextStyle(fontSize: 10.5),
-                          ),
-                          onDeleted: () {
-                            setState(() => _tags.remove(tag));
-                            _markDirty();
-                          },
-                        ),
-                    ],
-                  ),
-                const SizedBox(height: 6),
-                Row(
+                // Phase 5: multiple reminders, managed immediately through
+                // TaskReminderService. The legacy profile.reminderAt is
+                // kept in sync with the next reminder on save.
+                TaskReminderSection(task: task, deadline: _deadline),
+                const SizedBox(height: 12),
+                _label(c, 'অগ্রাধিকার'),
+                Wrap(
+                  spacing: 8,
                   children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _tagInput,
-                        style: TextStyle(fontSize: 12.5, color: c.textPrimary),
-                        onSubmitted: (_) => _addTag(),
-                        decoration: _inputDecoration(c, hint: 'নতুন ট্যাগ'),
+                    for (final value in [0, 1, 2])
+                      ChoiceChip(
+                        label: Text(taskPriorityLabel(value)),
+                        selected: _priority == value,
+                        onSelected: (_) {
+                          setState(() => _priority = value);
+                          _markDirty();
+                        },
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    IconButton.filledTonal(
-                      onPressed: _addTag,
-                      icon: const Icon(Icons.add_rounded, size: 18),
-                    ),
                   ],
                 ),
+                const SizedBox(height: 12),
+                _listPicker(c),
               ],
             ),
           ),
-          TaskSectionCard(
-            title: 'ব্যক্তিগত নোট',
-            emoji: '🗒️',
-            child: TextField(
-              controller: _notes,
-              minLines: 3,
-              maxLines: 8,
-              onChanged: (_) => _markDirty(),
-              style: TextStyle(fontSize: 12.5, color: c.textPrimary),
-              decoration: _inputDecoration(c, hint: 'শুধু তুমি দেখবে'),
+          // বাকি সব option "বিস্তারিত" ভাঁজে — কিছুই বাদ নয়।
+          Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            decoration: BoxDecoration(
+              color: c.cardColor.withValues(alpha: 0.45),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: c.textSecondary.withValues(alpha: 0.14),
+              ),
             ),
-          ),
-          TaskSectionCard(
-            title: 'সংযুক্তি',
-            emoji: '📎',
-            trailing: TextButton.icon(
-              onPressed: _pickAttachment,
-              icon: const Icon(Icons.add_photo_alternate_outlined, size: 16),
-              label: const Text('ছবি', style: TextStyle(fontSize: 11)),
-            ),
-            child: _attachments.isEmpty
-                ? const TaskEmptyHint(text: 'কোনো সংযুক্তি নেই (শুধু ছবি)')
-                : Column(
-                    children: [
-                      for (final attachment in _attachments)
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.image_outlined,
-                              size: 17,
-                              color: c.primary,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                attachmentName(attachment),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: c.textPrimary,
-                                ),
-                              ),
-                            ),
-                            IconButton(
-                              icon: Icon(
-                                Icons.close_rounded,
-                                size: 16,
-                                color: c.textSecondary,
-                              ),
-                              onPressed: () {
-                                setState(() => _attachments.remove(attachment));
-                                _markDirty();
-                              },
-                            ),
-                          ],
-                        ),
-                    ],
+            child: Theme(
+              data: Theme.of(context)
+                  .copyWith(dividerColor: Colors.transparent),
+              child: Material(
+                type: MaterialType.transparency,
+                child: ExpansionTile(
+                  tilePadding: const EdgeInsets.symmetric(horizontal: 16),
+                  childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+                  leading: Icon(Icons.tune_rounded, size: 19, color: c.primary),
+                  title: Text(
+                    'বিস্তারিত',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: c.textPrimary,
+                    ),
                   ),
-          ),
-          TaskSectionCard(
-            title: 'কাস্টম ফিল্ড',
-            emoji: '✨',
-            trailing: TextButton.icon(
-              onPressed: _addCustomField,
-              icon: const Icon(Icons.add_rounded, size: 16),
-              label: const Text('যোগ', style: TextStyle(fontSize: 11)),
-            ),
-            child: _customFields.isEmpty
-                ? const TaskEmptyHint(text: 'নিজের মতো যেকোনো তথ্য যোগ করো')
-                : Column(
-                    children: [
-                      for (final entry in _customFields.entries)
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TaskInfoRow(
-                                label: entry.key,
-                                value: entry.value,
-                              ),
-                            ),
-                            IconButton(
-                              icon: Icon(
-                                Icons.close_rounded,
-                                size: 16,
-                                color: c.textSecondary,
-                              ),
-                              onPressed: () {
-                                setState(() => _customFields.remove(entry.key));
-                                _markDirty();
-                              },
-                            ),
-                          ],
-                        ),
-                    ],
+                  subtitle: Text(
+                    'cover, বর্ণনা, বিভাগ, ট্যাগ, নোট, AI…',
+                    style: TextStyle(fontSize: 11, color: c.textSecondary),
                   ),
-          ),
-          TaskSectionCard(
-            title: 'সম্পর্কিত কাজ',
-            emoji: '🔗',
-            trailing: TextButton.icon(
-              onPressed: _pickRelatedTasks,
-              icon: const Icon(Icons.add_link_rounded, size: 16),
-              label: const Text('যোগ', style: TextStyle(fontSize: 11)),
-            ),
-            child: _related.isEmpty
-                ? const TaskEmptyHint(text: 'কোনো সম্পর্কিত কাজ নেই')
-                : Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final id in _related)
-                        if (TaskOperations.findById(id) case final other?)
-                          TaskTagChip(
-                            label: other.title,
-                            color: c.glow,
-                            onTap: () {
-                              setState(() => _related.remove(id));
+                  children: [
+                    _coverEditor(c, task),
+                    const SizedBox(height: 12),
+                    TaskSectionCard(
+                      title: 'বর্ণনা ও বিভাগ',
+                      emoji: '📝',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _label(c, 'বর্ণনা'),
+                          TextField(
+                            controller: _description,
+                            minLines: 2,
+                            maxLines: 5,
+                            onChanged: (_) => _markDirty(),
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: c.textPrimary,
+                            ),
+                            decoration: _inputDecoration(
+                              c,
+                              hint: 'বিস্তারিত (ঐচ্ছিক)',
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          _label(c, 'বিভাগ'),
+                          _categoryPicker(c, spec),
+                          const SizedBox(height: 12),
+                          _label(c, 'সময় ও তারিখ'),
+                          _dateTile(
+                            c,
+                            icon: Icons.play_circle_outline_rounded,
+                            label: 'শুরুর তারিখ',
+                            value: _startAt,
+                            onPick: () async {
+                              final picked = await _pickDateTime(_startAt);
+                              if (picked != null) {
+                                setState(() => _startAt = picked);
+                                _markDirty();
+                              }
+                            },
+                            onClear: () {
+                              setState(() => _startAt = null);
                               _markDirty();
                             },
                           ),
-                    ],
-                  ),
-          ),
-          if (_newSubtasks.isNotEmpty)
-            TaskSectionCard(
-              title: 'নতুন সাব-কাজ',
-              emoji: '🧩',
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const TaskEmptyHint(
-                    text: 'সেভ করলে এগুলো কাজের নিচে যোগ হবে',
-                  ),
-                  for (final text in _newSubtasks)
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '• $text',
+                          const SizedBox(height: 6),
+                          TaskInfoRow(
+                            label: 'আনুমানিক সময়',
+                            value: taskDurationLabel(task.estimatedMinutes),
+                            icon: Icons.hourglass_empty_rounded,
+                          ),
+                          const SizedBox(height: 4),
+                          TextField(
+                            controller: _estimated,
+                            keyboardType: TextInputType.number,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                            ],
+                            onChanged: (_) => _markDirty(),
                             style: TextStyle(
-                              fontSize: 12,
+                              fontSize: 13,
                               color: c.textPrimary,
                             ),
+                            decoration: _inputDecoration(
+                              c,
+                              hint: 'কত মিনিট লাগবে?',
+                            ),
                           ),
-                        ),
-                        IconButton(
-                          icon: Icon(
-                            Icons.close_rounded,
-                            size: 16,
-                            color: c.textSecondary,
-                          ),
-                          onPressed: () =>
-                              setState(() => _newSubtasks.remove(text)),
-                        ),
-                      ],
+                          if (_rescheduleSuggestion() != null) ...[
+                            const SizedBox(height: 8),
+                            _suggestionBanner(c, _rescheduleSuggestion()!),
+                          ],
+                        ],
+                      ),
                     ),
-                ],
+                    _taskflowCard(c, task),
+                    TaskSectionCard(
+                      title: '${spec.emoji} ${spec.label} — নির্দিষ্ট তথ্য',
+                      emoji: '🧾',
+                      child: fields.isEmpty
+                          ? const TaskEmptyHint(
+                              text: 'এই বিভাগে নির্দিষ্ট কোনো ফিল্ড নেই — কাস্টম ফিল্ড ব্যবহার করো',
+                            )
+                          : Column(
+                              children: [
+                                for (final field in fields)
+                                  _categoryField(c, field),
+                              ],
+                            ),
+                    ),
+                    TaskSectionCard(
+                      title: 'ট্যাগ',
+                      emoji: '🏷️',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (_tags.isNotEmpty)
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                for (final tag in _tags)
+                                  InputChip(
+                                    label: Text(
+                                      tag,
+                                      style: const TextStyle(fontSize: 10.5),
+                                    ),
+                                    onDeleted: () {
+                                      setState(() => _tags.remove(tag));
+                                      _markDirty();
+                                    },
+                                  ),
+                              ],
+                            ),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: _tagInput,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: c.textPrimary,
+                                  ),
+                                  onSubmitted: (_) => _addTag(),
+                                  decoration: _inputDecoration(
+                                    c,
+                                    hint: 'নতুন ট্যাগ',
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              IconButton.filledTonal(
+                                onPressed: _addTag,
+                                icon: const Icon(Icons.add_rounded, size: 18),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    TaskSectionCard(
+                      title: 'ব্যক্তিগত নোট',
+                      emoji: '🗒️',
+                      child: TextField(
+                        controller: _notes,
+                        minLines: 3,
+                        maxLines: 8,
+                        onChanged: (_) => _markDirty(),
+                        style: TextStyle(fontSize: 12.5, color: c.textPrimary),
+                        decoration: _inputDecoration(
+                          c,
+                          hint: 'শুধু তুমি দেখবে',
+                        ),
+                      ),
+                    ),
+                    TaskSectionCard(
+                      title: 'সংযুক্তি',
+                      emoji: '📎',
+                      trailing: TextButton.icon(
+                        onPressed: _pickAttachment,
+                        icon: const Icon(
+                          Icons.add_photo_alternate_outlined,
+                          size: 16,
+                        ),
+                        label: const Text(
+                          'ছবি',
+                          style: TextStyle(fontSize: 11),
+                        ),
+                      ),
+                      child: _attachments.isEmpty
+                          ? const TaskEmptyHint(
+                              text: 'কোনো সংযুক্তি নেই (শুধু ছবি)',
+                            )
+                          : Column(
+                              children: [
+                                for (final attachment in _attachments)
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        Icons.image_outlined,
+                                        size: 17,
+                                        color: c.primary,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          attachmentName(attachment),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: c.textPrimary,
+                                          ),
+                                        ),
+                                      ),
+                                      IconButton(
+                                        icon: Icon(
+                                          Icons.close_rounded,
+                                          size: 16,
+                                          color: c.textSecondary,
+                                        ),
+                                        onPressed: () {
+                                          setState(
+                                            () =>
+                                                _attachments.remove(attachment),
+                                          );
+                                          _markDirty();
+                                        },
+                                      ),
+                                    ],
+                                  ),
+                              ],
+                            ),
+                    ),
+                    TaskSectionCard(
+                      title: 'কাস্টম ফিল্ড',
+                      emoji: '✨',
+                      trailing: TextButton.icon(
+                        onPressed: _addCustomField,
+                        icon: const Icon(Icons.add_rounded, size: 16),
+                        label: const Text(
+                          'যোগ',
+                          style: TextStyle(fontSize: 11),
+                        ),
+                      ),
+                      child: _customFields.isEmpty
+                          ? const TaskEmptyHint(
+                              text: 'নিজের মতো যেকোনো তথ্য যোগ করো',
+                            )
+                          : Column(
+                              children: [
+                                for (final entry in _customFields.entries)
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: TaskInfoRow(
+                                          label: entry.key,
+                                          value: entry.value,
+                                        ),
+                                      ),
+                                      IconButton(
+                                        icon: Icon(
+                                          Icons.close_rounded,
+                                          size: 16,
+                                          color: c.textSecondary,
+                                        ),
+                                        onPressed: () {
+                                          setState(
+                                            () =>
+                                                _customFields.remove(entry.key),
+                                          );
+                                          _markDirty();
+                                        },
+                                      ),
+                                    ],
+                                  ),
+                              ],
+                            ),
+                    ),
+                    TaskSectionCard(
+                      title: 'সম্পর্কিত কাজ',
+                      emoji: '🔗',
+                      trailing: TextButton.icon(
+                        onPressed: _pickRelatedTasks,
+                        icon: const Icon(Icons.add_link_rounded, size: 16),
+                        label: const Text(
+                          'যোগ',
+                          style: TextStyle(fontSize: 11),
+                        ),
+                      ),
+                      child: _related.isEmpty
+                          ? const TaskEmptyHint(text: 'কোনো সম্পর্কিত কাজ নেই')
+                          : Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                for (final id in _related)
+                                  if (TaskOperations.findById(id)
+                                      case final other?)
+                                    TaskTagChip(
+                                      label: other.title,
+                                      color: c.glow,
+                                      onTap: () {
+                                        setState(() => _related.remove(id));
+                                        _markDirty();
+                                      },
+                                    ),
+                              ],
+                            ),
+                    ),
+                    if (_newSubtasks.isNotEmpty)
+                      TaskSectionCard(
+                        title: 'নতুন সাব-কাজ',
+                        emoji: '🧩',
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const TaskEmptyHint(
+                              text: 'সেভ করলে এগুলো কাজের নিচে যোগ হবে',
+                            ),
+                            for (final text in _newSubtasks)
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      '• $text',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: c.textPrimary,
+                                      ),
+                                    ),
+                                  ),
+                                  IconButton(
+                                    icon: Icon(
+                                      Icons.close_rounded,
+                                      size: 16,
+                                      color: c.textSecondary,
+                                    ),
+                                    onPressed: () => setState(
+                                      () => _newSubtasks.remove(text),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                          ],
+                        ),
+                      ),
+                    if (_profile.legacyFields.isNotEmpty)
+                      TaskSectionCard(
+                        title: 'সংরক্ষিত পুরোনো তথ্য',
+                        emoji: '🗃️',
+                        child: Column(
+                          children: [
+                            const TaskEmptyHint(
+                              text: 'বিভাগ বদলালেও এই তথ্যগুলো মুছে যায়নি',
+                            ),
+                            for (final entry in _profile.legacyFields.entries)
+                              TaskInfoRow(
+                                label: entry.key,
+                                value: '${entry.value}',
+                                icon: Icons.archive_outlined,
+                              ),
+                          ],
+                        ),
+                      ),
+                    _aiCard(c, task),
+                  ],
+                ),
               ),
             ),
-          if (_profile.legacyFields.isNotEmpty)
-            TaskSectionCard(
-              title: 'সংরক্ষিত পুরোনো তথ্য',
-              emoji: '🗃️',
-              child: Column(
-                children: [
-                  const TaskEmptyHint(
-                    text: 'বিভাগ বদলালেও এই তথ্যগুলো মুছে যায়নি',
-                  ),
-                  for (final entry in _profile.legacyFields.entries)
-                    TaskInfoRow(
-                      label: entry.key,
-                      value: '${entry.value}',
-                      icon: Icons.archive_outlined,
-                    ),
-                ],
-              ),
-            ),
-          _aiCard(c, task),
+          ),
           const SizedBox(height: 4),
           OutlinedButton.icon(
             onPressed: _saving ? null : _save,
@@ -620,6 +728,307 @@ class _TaskEditScreenState extends State<TaskEditScreen> {
       ),
     ),
   );
+
+  // ── Taskflow metadata (Phase 3) ─────────────────────────────────────────
+
+  /// তালিকা বাছাই — "সাধারণ" অংশে থাকে।
+  Widget _listPicker(AppColors c) {
+    final lists = TaskListRepository.all();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _label(c, 'তালিকা (TaskList)'),
+        DropdownButtonFormField<String?>(
+          initialValue: _listId,
+          isExpanded: true,
+          decoration: _inputDecoration(c, hint: 'কোনো তালিকা নেই'),
+          items: [
+            const DropdownMenuItem<String?>(
+              value: null,
+              child: Text('কোনো তালিকা নেই'),
+            ),
+            for (final list in lists)
+              DropdownMenuItem<String?>(
+                value: list.id,
+                child: Text(
+                  list.archived ? '${list.name} (আর্কাইভ)' : list.name,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+          ],
+          onChanged: (value) {
+            setState(() => _listId = value);
+            _markDirty();
+          },
+        ),
+        if (lists.isEmpty)
+          const TaskEmptyHint(
+            text: 'এখনো কোনো TaskList নেই — Taskflow workspace থেকে তৈরি করো',
+          ),
+        const SizedBox(height: 12),
+      ],
+    );
+  }
+
+  Widget _taskflowCard(AppColors c, Task task) {
+    return TaskSectionCard(
+      title: 'অবস্থা ও নির্ভরতা',
+      emoji: '🧭',
+      trailing: TaskTagChip(
+        label: task.status == null || task.status!.trim().isEmpty
+            ? 'todo'
+            : task.status!,
+        color: c.primary,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _label(c, 'স্ট্যাটাস'),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final entry in _statusLabels.entries)
+                if (entry.key != TaskOperations.statusDone || task.isCompleted)
+                  ChoiceChip(
+                    label: Text(entry.value),
+                    selected: _status == entry.key,
+                    onSelected: (_) {
+                      setState(() => _status = entry.key);
+                      _markDirty();
+                    },
+                  ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _label(c, 'নির্ভরতা (Dependencies)'),
+          if (_dependencyIds.isNotEmpty)
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final id in _dependencyIds)
+                  InputChip(
+                    label: Text(
+                      _dependencyTitle(id),
+                      style: const TextStyle(fontSize: 10.5),
+                    ),
+                    onDeleted: () {
+                      setState(() => _dependencyIds.remove(id));
+                      _markDirty();
+                    },
+                  ),
+              ],
+            ),
+          const SizedBox(height: 4),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => _pickDependencies(task),
+              icon: const Icon(Icons.link_rounded, size: 16),
+              label: const Text('নির্ভরতা বাছাই'),
+            ),
+          ),
+          const SizedBox(height: 4),
+          _label(c, 'সিরিজ (Series)'),
+          TextField(
+            controller: _seriesInput,
+            onChanged: (_) {
+              setState(() {});
+              _markDirty();
+            },
+            style: TextStyle(fontSize: 12.5, color: c.textPrimary),
+            decoration: _inputDecoration(
+              c,
+              hint: 'খালি থাকলে এই কাজই সিরিজের শুরু',
+            ),
+          ),
+          const SizedBox(height: 8),
+          SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            title: Text(
+              'পুনরাবৃত্তি (Recurrence)',
+              style: TextStyle(fontSize: 12.5, color: c.textPrimary),
+            ),
+            subtitle: Text(
+              _recurring ? 'শেষ করলে পরের সংঘটন তৈরি হবে' : 'পুনরাবৃত্তি নেই',
+              style: TextStyle(fontSize: 10.5, color: c.textSecondary),
+            ),
+            value: _recurring,
+            onChanged: (value) {
+              setState(() => _recurring = value);
+              _markDirty();
+            },
+          ),
+          if (_recurring)
+            Row(
+              children: [
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    initialValue: _recurrenceUnit,
+                    decoration: _inputDecoration(c),
+                    items: const [
+                      DropdownMenuItem(value: 'daily', child: Text('প্রতিদিন')),
+                      DropdownMenuItem(
+                        value: 'weekly',
+                        child: Text('প্রতি সপ্তাহ'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'monthly',
+                        child: Text('প্রতি মাস'),
+                      ),
+                    ],
+                    onChanged: (value) {
+                      if (value == null) return;
+                      setState(() => _recurrenceUnit = value);
+                      _markDirty();
+                    },
+                  ),
+                ),
+                const SizedBox(width: 10),
+                _stepper(c),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
+  static const Map<String, String> _statusLabels = {
+    'todo': 'বাকি',
+    'in_progress': 'চলছে',
+    'blocked': 'আটকে',
+    'waiting': 'অপেক্ষায়',
+    'done': 'শেষ',
+  };
+
+  Widget _stepper(AppColors c) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          visualDensity: VisualDensity.compact,
+          onPressed: _recurrenceInterval <= 1
+              ? null
+              : () {
+                  setState(() => _recurrenceInterval -= 1);
+                  _markDirty();
+                },
+          icon: const Icon(Icons.remove_circle_outline_rounded, size: 18),
+        ),
+        Text(
+          '$_recurrenceInterval',
+          style: TextStyle(fontSize: 13, color: c.textPrimary),
+        ),
+        IconButton(
+          visualDensity: VisualDensity.compact,
+          onPressed: _recurrenceInterval >= 30
+              ? null
+              : () {
+                  setState(() => _recurrenceInterval += 1);
+                  _markDirty();
+                },
+          icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
+        ),
+      ],
+    );
+  }
+
+  String _dependencyTitle(String id) {
+    final task = TaskOperations.findById(id);
+    return task == null ? id : task.title;
+  }
+
+  Future<void> _pickDependencies(Task task) async {
+    final c = AppTheme.of(context);
+    final candidates =
+        Hive.box<Task>('tasks').values
+            .where((t) => t.id != task.id && !t.archived)
+            .toList()
+          ..sort(
+            (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
+          );
+    final picked = <String>{..._dependencyIds};
+    final result = await showModalBottomSheet<Set<String>>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: c.surfaceColor,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => SafeArea(
+          child: SizedBox(
+            height: MediaQuery.of(ctx).size.height * 0.6,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 8, 6),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'নির্ভরতা বাছাই',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: c.textPrimary,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx, picked),
+                        child: const Text('ঠিক আছে'),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: candidates.isEmpty
+                      ? const Center(
+                          child: Text('নির্ভরতার জন্য আর কোনো কাজ নেই'),
+                        )
+                      : ListView.builder(
+                          itemCount: candidates.length,
+                          itemBuilder: (_, index) {
+                            final candidate = candidates[index];
+                            final selected = picked.contains(candidate.id);
+                            return CheckboxListTile(
+                              dense: true,
+                              value: selected,
+                              title: Text(
+                                candidate.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              subtitle: Text(
+                                candidate.category ?? 'কাজ',
+                                style: const TextStyle(fontSize: 10.5),
+                              ),
+                              onChanged: (value) {
+                                setSheetState(() {
+                                  if (value == true) {
+                                    picked.add(candidate.id);
+                                  } else {
+                                    picked.remove(candidate.id);
+                                  }
+                                });
+                              },
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (result == null) return;
+    setState(() => _dependencyIds = result.toList());
+    _markDirty();
+  }
 
   Widget _coverEditor(AppColors c, Task task) {
     final previewTask = Task(
@@ -954,6 +1363,20 @@ class _TaskEditScreenState extends State<TaskEditScreen> {
     );
   }
 
+  /// Legacy profile field mirrors the next active reminder so the details
+  /// screen and sync keep showing one meaningful time.
+  DateTime? _nextReminderAt(String taskId) {
+    final now = DateTime.now();
+    for (final record in TaskReminderService.forTask(taskId)) {
+      if (TaskReminderService.isEnabled(record) &&
+          record.status == TaskReminderService.statusPending &&
+          record.scheduledAt.isAfter(now)) {
+        return record.scheduledAt;
+      }
+    }
+    return null;
+  }
+
   RescheduleSuggestion? _rescheduleSuggestion() {
     final task = _task;
     if (task == null) return null;
@@ -1053,7 +1476,7 @@ class _TaskEditScreenState extends State<TaskEditScreen> {
                 child: Text(
                   AiSettings.onlineEnabled
                       ? 'Online AI চালু (${AiSettings.provider})'
-                      : 'Online AI বন্ধ — More → AI ENGINE থেকে চালু করো',
+                      : 'Online AI বন্ধ — Settings → AI সেটিংস থেকে চালু করুন',
                   style: TextStyle(fontSize: 9.5, color: c.textSecondary),
                 ),
               ),
@@ -1350,10 +1773,10 @@ class _TaskEditScreenState extends State<TaskEditScreen> {
   // ── AI (draft-only, explicit consent) ───────────────────────────────────
 
   Future<bool> _aiConsent() async {
-    if (!AiSettings.onlineEnabled) {
-      _snack('Online AI বন্ধ — More → AI ENGINE থেকে চালু করো');
+    if (!await ensureAiReady(context, feature: 'কাজের AI প্রস্তাবে')) {
       return false;
     }
+    if (!mounted) return false;
     final c = AppTheme.of(context);
     final ok = await showDialog<bool>(
       context: context,
@@ -1597,22 +2020,47 @@ class _TaskEditScreenState extends State<TaskEditScreen> {
       final beforeProfile = _originalProfile?.toMap() ?? _profile.toMap();
       final previousCoverPath = _cover.imagePath;
 
-      task.title = title;
-      task.description = _description.text.trim().isEmpty
-          ? null
-          : _description.text.trim();
-      task.category = _category;
-      task.priority = _priority;
-      task.deadline = _deadline;
       final estimated = int.tryParse(_estimated.text.trim()) ?? 0;
-      task.estimatedMinutes = estimated.clamp(0, 24 * 60);
-      task.addHistory('সম্পাদনা', 'Task Edit Center থেকে তথ্য আপডেট');
-      await task.save();
+
+      // Completion is operational, never plain metadata: reopening a finished
+      // task must go back through the engine so status/completedAt/history and
+      // recurrence stay consistent.
+      if (task.isCompleted && _status != TaskOperations.statusDone) {
+        await TaskOperations.setCompleted(task, false);
+      }
+
+      // Every metadata field, legacy and Taskflow alike, is written through
+      // the central engine; the editor never saves the task directly.
+      await TaskOperations.updateMetadata(task, {
+        'title': title,
+        'description': _description.text,
+        'category': _category,
+        'deadline': _deadline,
+        'estimatedMinutes': estimated,
+        'listId': _listId,
+        'status': _status,
+        'tags': [..._tags],
+        'seriesId': _seriesInput.text.trim(),
+        'dependencyIds': [..._dependencyIds],
+        'priority': _priority,
+        'recurrence': _recurring
+            ? Recurrence(
+                unit: _recurrenceUnit,
+                interval: _recurrenceInterval,
+              ).toMap()
+            : null,
+      });
+      await TaskOperations.addHistory(
+        task,
+        'সম্পাদনা',
+        'Task Edit Center থেকে তথ্য আপডেট',
+        action: 'edited',
+      );
 
       final profile = TaskProfileRepository.get(task.id);
       profile
         ..startAt = _startAt
-        ..reminderAt = _reminderAt
+        ..reminderAt = _nextReminderAt(task.id)
         ..tags = [..._tags]
         ..notes = _notes.text.trim().isEmpty ? null : _notes.text.trim()
         ..attachments = [..._attachments]
@@ -1645,18 +2093,12 @@ class _TaskEditScreenState extends State<TaskEditScreen> {
       });
 
       if (_newSubtasks.isNotEmpty) {
-        final box = Hive.box<Task>('tasks');
-        var order = TaskOperations.childrenOf(task.id).length;
         for (final text in _newSubtasks) {
-          final child = Task(
-            id: _uuid.v4(),
-            title: text,
-            createdAt: DateTime.now(),
-            parentId: task.id,
-            order: order++,
-            category: task.category,
-          )..addHistory('তৈরি', 'AI প্রস্তাব থেকে সাব-কাজ');
-          await box.add(child);
+          await TaskOperations.addSubtask(
+            task,
+            text,
+            historyDetail: 'AI প্রস্তাব থেকে সাব-কাজ',
+          );
         }
       }
 

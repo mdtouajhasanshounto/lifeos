@@ -9,6 +9,8 @@ import 'package:lifeos/services/command_parser.dart';
 import 'package:lifeos/services/market_parser.dart' show marketNumText;
 import 'package:lifeos/services/task_brain.dart';
 import 'package:lifeos/services/bazar_note.dart' show understandNote;
+import 'package:lifeos/features/life_tools/life_tools_hub.dart'
+    show GlobalSearchScreen;
 
 class CommandSheet extends StatefulWidget {
   const CommandSheet({super.key});
@@ -38,55 +40,65 @@ class _CommandSheetState extends State<CommandSheet> {
     switch (r.type) {
       case CommandType.task:
         final b = _brain;
-        Hive.box<Task>('tasks').add(Task(
-          id: now.millisecondsSinceEpoch.toString(),
-          title: (b?.title ?? r.title).trim(),
-          priority: CommandParser.exportPriority(b?.priority ?? r.priority),
-          createdAt: now,
-          deadline: b?.deadline ?? r.deadline,
-          category: b?.category ?? r.category,
-          expectedCost: b?.expectedCost,
-          recurrence: b?.recurrence?.toMap(),
-        )..setItemList(b?.items ?? const []));
+        Hive.box<Task>('tasks').add(
+          Task(
+            id: now.millisecondsSinceEpoch.toString(),
+            title: (b?.title ?? r.title).trim(),
+            priority: CommandParser.exportPriority(b?.priority ?? r.priority),
+            createdAt: now,
+            deadline: b?.deadline ?? r.deadline,
+            category: b?.category ?? r.category,
+            expectedCost: b?.expectedCost,
+            recurrence: b?.recurrence?.toMap(),
+          )..setItemList(b?.items ?? const []),
+        );
       case CommandType.note:
-        Hive.box<Note>('notes').add(Note(
-          id: now.millisecondsSinceEpoch.toString(),
-          title: r.title,
-          content: '',
-          createdAt: now,
-          updatedAt: now,
-        ));
+        Hive.box<Note>('notes').add(
+          Note(
+            id: now.millisecondsSinceEpoch.toString(),
+            title: r.title,
+            content: '',
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
       case CommandType.bazar:
         final id = now.millisecondsSinceEpoch.toString();
-        Hive.box<Note>('notes').add(Note(
-          id: id,
-          title: '🛒 ${r.title}',
-          content: r.raw,
-          createdAt: now,
-          updatedAt: now,
-        ));
+        Hive.box<Note>('notes').add(
+          Note(
+            id: id,
+            title: '🛒 ${r.title}',
+            content: r.raw,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
         // একই সাথে বাজার DB-তে দর-সিভ — note-ই entry point
         understandNote(r.raw, save: true, noteId: id);
       case CommandType.expense:
-        Hive.box<Expense>('expenses').add(Expense(
-          id: now.millisecondsSinceEpoch.toString(),
-          title: r.title,
-          amount: r.amount ?? 0,
-          category: r.category ?? 'other',
-          date: now,
-        ));
+        Hive.box<Expense>('expenses').add(
+          Expense(
+            id: now.millisecondsSinceEpoch.toString(),
+            title: r.title,
+            amount: r.amount ?? 0,
+            category: r.category ?? 'other',
+            date: now,
+          ),
+        );
     }
 
     Navigator.pop(context);
-    messenger.showSnackBar(SnackBar(
-      content: Text(
-        '✓ ${CommandParser.typeLabel(r.type)} যোগ হয়েছে',
-        textAlign: TextAlign.center,
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          '✓ ${CommandParser.typeLabel(r.type)} যোগ হয়েছে',
+          textAlign: TextAlign.center,
+        ),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: AppTheme.of(context).surfaceColor,
+        duration: const Duration(seconds: 2),
       ),
-      behavior: SnackBarBehavior.floating,
-      backgroundColor: AppTheme.of(context).surfaceColor,
-      duration: const Duration(seconds: 2),
-    ));
+    );
   }
 
   @override
@@ -103,10 +115,10 @@ class _CommandSheetState extends State<CommandSheet> {
       height: MediaQuery.of(context).size.height * 0.6,
       decoration: BoxDecoration(
         color: c.surfaceColor,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
       ),
       child: ClipRRect(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
         child: Column(
           children: [
             Container(
@@ -133,6 +145,28 @@ class _CommandSheetState extends State<CommandSheet> {
                   ),
                   const SizedBox(width: 8),
                   Icon(Icons.auto_awesome_rounded, size: 18, color: c.glow),
+                  const Spacer(),
+                  // খোঁজার একটাই পর্দা (সব খুঁজুন) — এখান থেকেও সেখানেই।
+                  TextButton.icon(
+                    onPressed: () {
+                      final nav = Navigator.of(context);
+                      nav.pop();
+                      nav.push(
+                        MaterialPageRoute(
+                          builder: (_) => const GlobalSearchScreen(),
+                        ),
+                      );
+                    },
+                    icon: Icon(Icons.search_rounded, size: 16, color: c.glow),
+                    label: Text(
+                      'সব খুঁজুন',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: c.glow,
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -151,7 +185,7 @@ class _CommandSheetState extends State<CommandSheet> {
                   filled: true,
                   fillColor: c.cardColor,
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(12),
                     borderSide: BorderSide.none,
                   ),
                 ),
@@ -176,7 +210,7 @@ class _CommandSheetState extends State<CommandSheet> {
                   backgroundColor: c.primary,
                   disabledBackgroundColor: c.cardColor,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(12),
                   ),
                 ),
                 icon: const Icon(Icons.check_rounded, color: Colors.white),
@@ -212,28 +246,30 @@ class _CommandSheetState extends State<CommandSheet> {
           style: TextStyle(fontSize: 13, color: c.textSecondary),
         ),
         const SizedBox(height: 12),
-        ...examples.map((e) => Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: c.cardColor.withValues(alpha: 0.6),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.bolt_rounded, size: 14, color: c.glow),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      e.$1,
-                      style: TextStyle(fontSize: 12.5, color: c.textSecondary),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+        ...examples.map(
+          (e) => Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: c.cardColor.withValues(alpha: 0.6),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.bolt_rounded, size: 14, color: c.glow),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    e.$1,
+                    style: TextStyle(fontSize: 12.5, color: c.textSecondary),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                ],
-              ),
-            )),
+                ),
+              ],
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -267,7 +303,10 @@ class _CommandSheetState extends State<CommandSheet> {
             if (r.priority > 0 && r.type == CommandType.task) ...[
               const SizedBox(width: 8),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: c.mediumPriority.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(10),
@@ -283,7 +322,11 @@ class _CommandSheetState extends State<CommandSheet> {
         const SizedBox(height: 14),
         Text(
           r.raw.isNotEmpty ? r.raw : r.title,
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: c.textPrimary),
+          style: TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w600,
+            color: c.textPrimary,
+          ),
         ),
         if (r.type == CommandType.bazar) ...[
           const SizedBox(height: 8),
@@ -296,7 +339,11 @@ class _CommandSheetState extends State<CommandSheet> {
         if (r.type == CommandType.expense && r.amount != null)
           Text(
             '৳${r.amount!.toStringAsFixed(0)}',
-            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: c.expense),
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+              color: c.expense,
+            ),
           ),
         if (r.deadline != null) ...[
           const SizedBox(height: 8),
@@ -321,7 +368,12 @@ class _CommandSheetState extends State<CommandSheet> {
   }
 
   /// Task-এর Brain-বানানো **Structured Tree** প্রিভিউ — technical file-tree style।
-  Widget _buildTaskTreePreview(AppColors c, Color color, ParsedCommand r, TaskBrain b) {
+  Widget _buildTaskTreePreview(
+    AppColors c,
+    Color color,
+    ParsedCommand r,
+    TaskBrain b,
+  ) {
     final branchColor = c.primary.withValues(alpha: 0.5);
     final widgets = <Widget>[
       Padding(
@@ -336,13 +388,20 @@ class _CommandSheetState extends State<CommandSheet> {
               ),
               child: Text(
                 CommandParser.typeLabel(r.type),
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: color),
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: color,
+                ),
               ),
             ),
             if (b.category != null) ...[
               const SizedBox(width: 8),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: c.secondary.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(10),
@@ -356,7 +415,10 @@ class _CommandSheetState extends State<CommandSheet> {
             if (b.priority > 0) ...[
               const SizedBox(width: 8),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: c.mediumPriority.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(10),
@@ -376,7 +438,7 @@ class _CommandSheetState extends State<CommandSheet> {
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: c.cardColor.withValues(alpha: 0.7),
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(color: branchColor.withValues(alpha: 0.3)),
           ),
           child: Column(
@@ -384,14 +446,29 @@ class _CommandSheetState extends State<CommandSheet> {
             children: [
               Text(
                 '${b.isShopping ? TaskBrain.categoryEmoji('Shopping') : '🗂️'}  ${b.title}',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: c.textPrimary),
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: c.textPrimary,
+                ),
               ),
               if (b.deadline != null) ...[
                 const SizedBox(height: 8),
                 Row(
                   children: [
-                    Text('│', style: TextStyle(color: branchColor, fontSize: 12, height: 1)),
-                    Icon(Icons.schedule_rounded, size: 13, color: c.textSecondary),
+                    Text(
+                      '│',
+                      style: TextStyle(
+                        color: branchColor,
+                        fontSize: 12,
+                        height: 1,
+                      ),
+                    ),
+                    Icon(
+                      Icons.schedule_rounded,
+                      size: 13,
+                      color: c.textSecondary,
+                    ),
                     const SizedBox(width: 5),
                     Text(
                       '⏰ ${DateFormat('MMM d, hh:mm a').format(b.deadline!)}',
@@ -405,10 +482,19 @@ class _CommandSheetState extends State<CommandSheet> {
                 Row(
                   children: [
                     Text(
-                      i == b.items.length - 1 && b.expectedCost == null ? '└─' : '├─',
-                      style: TextStyle(color: branchColor, fontSize: 12, height: 1),
+                      i == b.items.length - 1 && b.expectedCost == null
+                          ? '└─'
+                          : '├─',
+                      style: TextStyle(
+                        color: branchColor,
+                        fontSize: 12,
+                        height: 1,
+                      ),
                     ),
-                    Text(b.items[i].emoji, style: const TextStyle(fontSize: 13)),
+                    Text(
+                      b.items[i].emoji,
+                      style: const TextStyle(fontSize: 13),
+                    ),
                     const SizedBox(width: 5),
                     Expanded(
                       child: Text(
@@ -419,7 +505,10 @@ class _CommandSheetState extends State<CommandSheet> {
                     if (b.items[i].qtyText.isNotEmpty)
                       Text(
                         b.items[i].qtyText,
-                        style: TextStyle(fontSize: 11.5, color: c.mediumPriority),
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: c.mediumPriority,
+                        ),
                       ),
                   ],
                 ),
@@ -428,7 +517,14 @@ class _CommandSheetState extends State<CommandSheet> {
                 const SizedBox(height: 5),
                 Row(
                   children: [
-                    Text('└─', style: TextStyle(color: branchColor, fontSize: 12, height: 1)),
+                    Text(
+                      '└─',
+                      style: TextStyle(
+                        color: branchColor,
+                        fontSize: 12,
+                        height: 1,
+                      ),
+                    ),
                     Icon(Icons.payments_rounded, size: 13, color: c.expense),
                     const SizedBox(width: 5),
                     Text(
@@ -442,8 +538,18 @@ class _CommandSheetState extends State<CommandSheet> {
                 const SizedBox(height: 5),
                 Row(
                   children: [
-                    Text('└─', style: TextStyle(color: branchColor, fontSize: 12, height: 1)),
-                    Text('⏳ Pending', style: TextStyle(fontSize: 11.5, color: c.textSecondary)),
+                    Text(
+                      '└─',
+                      style: TextStyle(
+                        color: branchColor,
+                        fontSize: 12,
+                        height: 1,
+                      ),
+                    ),
+                    Text(
+                      '⏳ Pending',
+                      style: TextStyle(fontSize: 11.5, color: c.textSecondary),
+                    ),
                   ],
                 ),
               ],
@@ -454,13 +560,15 @@ class _CommandSheetState extends State<CommandSheet> {
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: widgets + [
-        const SizedBox(height: 16),
-        Text(
-          'নিচে "যোগ করুন" চাপলে অটো কাজ+তালিকা তৈরি হবে',
-          style: TextStyle(fontSize: 12, color: c.textSecondary),
-        ),
-      ],
+      children:
+          widgets +
+          [
+            const SizedBox(height: 16),
+            Text(
+              'নিচে "যোগ করুন" চাপলে অটো কাজ+তালিকা তৈরি হবে',
+              style: TextStyle(fontSize: 12, color: c.textSecondary),
+            ),
+          ],
     );
   }
 }

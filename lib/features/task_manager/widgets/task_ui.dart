@@ -57,7 +57,7 @@ class TaskSectionCard extends StatelessWidget {
       padding: padding ?? const EdgeInsets.fromLTRB(14, 12, 14, 12),
       decoration: BoxDecoration(
         color: c.cardColor.withValues(alpha: c.isLight ? 0.9 : 0.55),
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: c.textSecondary.withValues(alpha: 0.12)),
       ),
       child: Column(
@@ -156,7 +156,7 @@ class TaskTagChip extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
       decoration: BoxDecoration(
         color: tint.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: tint.withValues(alpha: 0.32)),
       ),
       child: Text(

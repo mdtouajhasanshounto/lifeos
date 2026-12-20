@@ -12,12 +12,16 @@ class NotifListenerService : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         try {
-            val ticker = sbn.notification.tickerText?.toString() ?: ""
+            val extras = sbn.notification.extras
+            val title = extras?.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString() ?: ""
+            val text = extras?.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString()
+                ?: sbn.notification.tickerText?.toString() ?: ""
+            val joined = listOf(title, text).filter { it.isNotBlank() }.joinToString(" — ")
             EventStore.get(this).insert(
                 sbn.postTime,
                 "notif",
                 sbn.packageName,
-                ticker.take(120)
+                joined.take(240)
             )
         } catch (_: Exception) {}
     }

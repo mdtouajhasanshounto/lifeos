@@ -70,9 +70,9 @@ class _ArabicHarakatScreenState extends State<ArabicHarakatScreen> {
     final revealed = _revealed.contains(h.id);
     return Material(
       color: c.cardColor,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(12),
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         onTap: () => setState(() {
           if (revealed) {
             _revealed.remove(h.id);
@@ -90,7 +90,7 @@ class _ArabicHarakatScreenState extends State<ArabicHarakatScreen> {
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: (h.id.contains('madd') ? c.secondary : c.glow).withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(h.mark, style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: c.textPrimary)),
               ),

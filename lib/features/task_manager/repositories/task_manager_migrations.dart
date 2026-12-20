@@ -9,7 +9,7 @@ import 'task_profile_repository.dart';
 class TaskManagerSchema {
   TaskManagerSchema._();
 
-  static const currentVersion = 1;
+  static const currentVersion = 2;
   static const _versionKey = 'schema_version';
 
   static int get version {
@@ -20,13 +20,36 @@ class TaskManagerSchema {
   static Future<void> migrate() async {
     final meta = TaskManagerBoxes.box(TaskManagerBoxes.meta);
     final from = version;
-    if (from >= currentVersion) {
-      await TaskProfileRepository.repair();
-      return;
+
+    // A record written by a newer app must not be downgraded or rewritten.
+    if (from > currentVersion) return;
+
+    if (from < 1) {
+      await _migrateToV1(meta);
     }
+    if (from < 2) {
+      await _migrateToV2(meta);
+    }
+
+    // Preserve the existing repair behavior for current and old data. This
+    // never deletes a task; it only repairs malformed profile rows.
+    if (from == currentVersion) {
+      await TaskProfileRepository.repair();
+    }
+  }
+
+  static Future<void> _migrateToV1(dynamic meta) async {
     // v1: initial extension schema.
     await TaskProfileRepository.repair();
-    await meta.put(_versionKey, currentVersion);
+    await meta.put(_versionKey, 1);
+    await meta.put('migrated_at', DateTime.now().toIso8601String());
+  }
+
+  static Future<void> _migrateToV2(dynamic meta) async {
+    // v2: Taskflow boxes are additive and opened by TaskManagerBoxes.openAll.
+    // Existing task/profile/cover/trash/version rows are intentionally left
+    // untouched; there is no category or parent-child conversion.
+    await meta.put(_versionKey, 2);
     await meta.put('migrated_at', DateTime.now().toIso8601String());
   }
 

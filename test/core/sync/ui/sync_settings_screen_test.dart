@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lifeos/core/sync/ui/nebula/nebula_tokens.dart';
+import 'package:lifeos/theme/app_theme.dart';
 import 'package:lifeos/core/sync/ui/sync_settings_screen.dart';
 import 'package:lifeos/core/sync/ui/sync_ui_contract.dart';
 
@@ -43,24 +43,21 @@ void main() {
     (tester) async {
       final controller = FakeSyncUiController();
       addTearDown(controller.dispose);
-      final config = const NebulaPerfConfig.lowEnd().copyWith(
-        enableHaptics: false,
-      );
-
       await tester.pumpWidget(
         MaterialApp(
-          home: SyncSettingsScreen(controller: controller, config: config),
+          theme: AppTheme.build(AppColors.glass),
+          home: SyncSettingsScreen(controller: controller),
         ),
       );
       await tester.pumpAndSettle();
 
       expect(find.text('Backup & Sync'), findsOneWidget);
-      expect(find.text('Ready when you are'), findsOneWidget);
-      expect(find.text('Connect'), findsOneWidget);
-      expect(find.text('Start backup'), findsOneWidget);
+      expect(find.text('প্রস্তুত'), findsWidgets);
+      expect(find.text('সংযোগ করুন'), findsOneWidget);
+      expect(find.text('Backup শুরু করুন'), findsOneWidget);
 
-      await tester.ensureVisible(find.text('Start backup'));
-      await tester.tap(find.text('Start backup'));
+      await tester.ensureVisible(find.text('Backup শুরু করুন'));
+      await tester.tap(find.text('Backup শুরু করুন'));
       await tester.pumpAndSettle();
       expect(controller.startCalls, 1);
 
@@ -75,13 +72,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Streaming encrypted shards'), findsNWidgets(2));
+      expect(find.text('Streaming encrypted shards'), findsOneWidget);
       expect(find.text('notes'), findsOneWidget);
-      expect(find.text('Cancel'), findsOneWidget);
+      expect(find.text('বাতিল করুন'), findsOneWidget);
       expect(find.text('50%'), findsOneWidget);
 
-      await tester.ensureVisible(find.text('Cancel'));
-      await tester.tap(find.text('Cancel'));
+      await tester.ensureVisible(find.text('বাতিল করুন'));
+      await tester.tap(find.text('বাতিল করুন'));
       await tester.pumpAndSettle();
       expect(controller.cancelCalls, 1);
 
@@ -95,9 +92,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Backup verified'), findsOneWidget);
-      expect(find.text('SYNCED'), findsNWidgets(2));
-      expect(find.text('Cancel'), findsNothing);
+      expect(find.text('Backup যাচাই হয়েছে ✓'), findsOneWidget);
+      expect(find.text('সম্পূর্ণ ✓'), findsOneWidget);
+      expect(find.text('বাতিল করুন'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -105,13 +102,10 @@ void main() {
   testWidgets('error code is shown without a raw exception', (tester) async {
     final controller = FakeSyncUiController();
     addTearDown(controller.dispose);
-    final config = const NebulaPerfConfig.lowEnd().copyWith(
-      enableHaptics: false,
-    );
-
     await tester.pumpWidget(
       MaterialApp(
-        home: SyncSettingsScreen(controller: controller, config: config),
+        theme: AppTheme.build(AppColors.glass),
+        home: SyncSettingsScreen(controller: controller),
       ),
     );
     await tester.pumpAndSettle();
@@ -125,8 +119,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Backup needs attention'), findsOneWidget);
-    expect(find.text('transport_timeout'), findsOneWidget);
+    expect(find.text('Backup-এ মনোযোগ দরকার'), findsOneWidget);
+    expect(find.text('transport_timeout'), findsNothing);
+    expect(find.textContaining('দেরি হচ্ছে'), findsOneWidget);
     expect(find.textContaining('Exception'), findsNothing);
     expect(tester.takeException(), isNull);
   });

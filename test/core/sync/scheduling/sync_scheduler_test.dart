@@ -76,7 +76,7 @@ void main() {
       );
       final lowResult = await lowBattery.scheduler.onAppOpen();
       expect(lowResult.outcome, SyncCycleOutcome.skipped);
-      expect(lowResult.code, SyncErrorCodes.invalidState);
+      expect(lowResult.code, SyncErrorCodes.policyBlocked);
       expect(lowBattery.port.calls, 0);
     },
   );

@@ -110,8 +110,63 @@ abstract final class ReferenceRelations {
     ReferenceRelation(
       parentBox: 'tasks',
       childBox: 'tasks',
-      label: 'tasks.parentId',
+      label: 'tasks.parentId / dependencyIds',
       childIdFields: ['parentId'],
+      childIdListFields: ['dependencyIds'],
+    ),
+    ReferenceRelation(
+      parentBox: 'task_lists',
+      childBox: 'tasks',
+      label: 'tasks.listId',
+      childIdFields: ['listId'],
+    ),
+    ReferenceRelation(
+      parentBox: 'task_templates',
+      childBox: 'tasks',
+      label: 'tasks.templateId',
+      childIdFields: ['templateId'],
+    ),
+    ReferenceRelation(
+      parentBox: 'task_lists',
+      childBox: 'task_lists',
+      label: 'task_lists.parentListId',
+      childIdFields: ['parentListId'],
+    ),
+    ReferenceRelation(
+      parentBox: 'goals',
+      childBox: 'projects',
+      label: 'projects.goalId',
+      childIdFields: ['goalId'],
+    ),
+    ReferenceRelation(
+      parentBox: 'goals',
+      childBox: 'goals',
+      label: 'goals.parentGoalId',
+      childIdFields: ['parentGoalId'],
+    ),
+    ReferenceRelation(
+      parentBox: 'tasks',
+      childBox: 'focus_sessions',
+      label: 'focus_sessions.taskId',
+      childIdFields: ['taskId'],
+    ),
+    ReferenceRelation(
+      parentBox: 'tasks',
+      childBox: 'activity_events',
+      label: 'activity_events.taskId',
+      childIdFields: ['taskId'],
+    ),
+    ReferenceRelation(
+      parentBox: 'tasks',
+      childBox: 'ai_plan_drafts',
+      label: 'ai_plan_drafts.taskId',
+      childIdFields: ['taskId'],
+    ),
+    ReferenceRelation(
+      parentBox: 'tasks',
+      childBox: 'reminder_records',
+      label: 'reminder_records.taskId',
+      childIdFields: ['taskId'],
     ),
   ];
 

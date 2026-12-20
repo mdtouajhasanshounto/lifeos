@@ -5,6 +5,7 @@ import 'package:lifeos/features/collection_studio/models/collection_category.dar
 import 'package:lifeos/features/collection_studio/models/collection_item.dart';
 import 'package:lifeos/features/collection_studio/widgets/card_renderer.dart';
 import 'package:lifeos/features/collection_studio/widgets/item_card.dart';
+import 'package:lifeos/theme/app_theme.dart';
 
 void main() {
   final category = CollectionCategory(
@@ -24,6 +25,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
+        theme: ThemeData(extensions: const [AppColors.obsidian]),
         home: Scaffold(
           body: SizedBox(
             width: 180,

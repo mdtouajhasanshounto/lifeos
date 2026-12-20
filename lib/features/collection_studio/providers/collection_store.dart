@@ -12,6 +12,8 @@ import '../models/metadata_keys.dart';
 import '../repositories/category_repository.dart';
 import '../repositories/item_repository.dart';
 import '../repositories/template_repository.dart';
+import '../services/collection_image_store.dart';
+import '../services/collection_quick_add.dart';
 import '../services/collection_stats.dart';
 
 /// Single source of truth for Collection Studio screens.
@@ -65,15 +67,14 @@ class CollectionStore extends ChangeNotifier {
   List<CollectionCategory> get archivedCategories =>
       _categories.where((c) => c.archived).toList(growable: false);
 
-  List<CollectionItem> get allItems => List<CollectionItem>.unmodifiable(_items);
+  List<CollectionItem> get allItems =>
+      List<CollectionItem>.unmodifiable(_items);
 
   List<CardTemplate> get allTemplates =>
       List<CardTemplate>.unmodifiable(_templates);
 
-  CollectionStats get stats => CollectionStats.compute(
-        items: _items,
-        categories: _categories,
-      );
+  CollectionStats get stats =>
+      CollectionStats.compute(items: _items, categories: _categories);
 
   CollectionCategory? categoryById(String? id) {
     if (id == null) return null;
@@ -91,9 +92,8 @@ class CollectionStore extends ChangeNotifier {
     return null;
   }
 
-  List<CollectionItem> itemsFor(String categoryId) => _items
-      .where((i) => i.categoryId == categoryId)
-      .toList(growable: false);
+  List<CollectionItem> itemsFor(String categoryId) =>
+      _items.where((i) => i.categoryId == categoryId).toList(growable: false);
 
   List<CardTemplate> templatesFor(String categoryId) => _templates
       .where((t) => t.categoryKey == null || t.categoryKey == categoryId)
@@ -199,6 +199,73 @@ class CollectionStore extends ChangeNotifier {
     _reload();
   }
 
+  /// মুছে ফেলা আইটেম ফেরত আনে (undo) — একই id, একই সব তথ্য।
+  Future<void> restoreItem(CollectionItem item) async {
+    await items.putMap(item.id, item.toMap());
+    _reload();
+  }
+
+  /// খসড়া/শিরোনামের duplicate খোঁজে — যোগ করার আগেই সতর্ক করতে।
+  List<DuplicateHit> duplicatesFor({
+    required String title,
+    String? externalUrl,
+    String? isbn,
+    String? barcode,
+    String? excludeId,
+  }) => CollectionQuickAdd.findDuplicates(
+    items: _items,
+    title: title,
+    externalUrl: externalUrl,
+    isbn: isbn,
+    barcode: barcode,
+    excludeId: excludeId,
+  );
+
+  /// Quick-add খসড়া থেকে আইটেম তৈরি: cover ছবি থাকলে ডাউনলোড হয়,
+  /// ব্যর্থ হলেও আইটেম তৈরি আটকায় না।
+  Future<CollectionItem> createFromDraft({
+    required String categoryId,
+    required QuickAddDraft draft,
+    String? coverImagePath,
+  }) async {
+    final cover =
+        coverImagePath ??
+        await CollectionImageStore.importFromUrl(draft.imageUrl);
+    final item = await createItem(
+      categoryId: categoryId,
+      title: draft.title,
+      subtitle: draft.subtitle,
+      coverImagePath: cover,
+      metadata: draft.metadata,
+      tags: draft.tags,
+    );
+    item.description = draft.description;
+    item.verification = MetadataVerification(
+      source: draft.source == 'ai' ? 'ai' : 'web',
+      url: draft.externalUrl,
+      fetchedAt: DateTime.now(),
+      verified: false,
+    );
+    await items.save(item);
+    _reload();
+    return item;
+  }
+
+  /// রেটিং বসায়/মোছে (0 বা null = রেটিং নেই)।
+  Future<void> setRating(CollectionItem item, double? rating) async {
+    item.rating = (rating == null || rating <= 0) ? null : rating.clamp(0, 5);
+    item.touch();
+    await items.save(item);
+    _reload();
+  }
+
+  /// যেকোনো category-তে শতাংশ অগ্রগতি; ১০০ হলে শেষ তারিখ বসে।
+  Future<void> setProgressPercent(CollectionItem item, double percent) async {
+    CollectionQuickAdd.applyProgressPercent(item, percent);
+    await items.save(item);
+    _reload();
+  }
+
   Future<CollectionItem?> duplicateItem(String id) async {
     final clone = await items.duplicate(id);
     _reload();
@@ -243,8 +310,8 @@ class CollectionStore extends ChangeNotifier {
     required CollectionItem item,
     required String name,
   }) async {
-    final design = item.cardDesign ??
-        CardDesign(id: const Uuid().v4(), name: item.title);
+    final design =
+        item.cardDesign ?? CardDesign(id: const Uuid().v4(), name: item.title);
     final template = CardTemplate(
       id: const Uuid().v4(),
       name: name.trim().isEmpty ? 'আমার টেমপ্লেট' : name.trim(),
@@ -279,9 +346,7 @@ class CollectionStore extends ChangeNotifier {
       final key = category?.id ?? item.categoryId;
       if (session.kind == 'read' || key == 'book' || key == 'document') {
         item.setMetadata(MetadataKeys.currentPage, position.round());
-      } else if (session.kind == 'watch' ||
-          key == 'series' ||
-          key == 'anime') {
+      } else if (session.kind == 'watch' || key == 'series' || key == 'anime') {
         if (item.metadata.containsKey(MetadataKeys.totalEpisodes)) {
           item.setMetadata(MetadataKeys.watchedEpisodes, position.round());
           item.setMetadata(MetadataKeys.currentEpisode, position.round());
@@ -382,8 +447,9 @@ class CollectionStore extends ChangeNotifier {
   }
 
   Future<void> removeQuote(CollectionItem item, String quoteId) async {
-    item.quotes =
-        item.quotes.where((q) => q.id != quoteId).toList(growable: true);
+    item.quotes = item.quotes
+        .where((q) => q.id != quoteId)
+        .toList(growable: true);
     await items.save(item);
     _reload();
   }

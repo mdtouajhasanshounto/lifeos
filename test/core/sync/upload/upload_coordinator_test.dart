@@ -211,7 +211,9 @@ void main() {
     await coordinator.startBackup();
 
     expect(coordinator.current.phase, SyncUiPhase.blocked);
-    expect(auth.ensureFreshCalls, 1);
+    // Blocked অবস্থা থেকে startBackup আবার চেষ্টা করে (আগে চিরকাল
+    // আটকে থাকত), তাই auth দ্বিতীয়বারও ডাকা হয়; engine ছোঁয়া হয় না।
+    expect(auth.ensureFreshCalls, 2);
     expect(harness.transport.readRefCalls, 0);
     expect(harness.transport.publishCalls, 0);
 

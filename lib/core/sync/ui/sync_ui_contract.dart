@@ -48,6 +48,7 @@ class SyncUiState {
     this.lastSyncAt,
     this.safeMessage,
     this.errorCode,
+    this.diagnosticBn,
   });
 
   final SyncUiPhase phase;
@@ -57,6 +58,9 @@ class SyncUiState {
   final DateTime? lastSyncAt;
   final String? safeMessage;
   final String? errorCode;
+
+  /// ব্যর্থতার ধাপ + কারণের ধরন (নিরাপদ, screenshot-এ দেখা যায়)।
+  final String? diagnosticBn;
 
   bool get isBusy => switch (phase) {
     SyncUiPhase.connecting ||
@@ -72,7 +76,10 @@ class SyncUiState {
       phase == SyncUiPhase.blocked ||
       phase == SyncUiPhase.error;
 
-  bool get canStart => phase == SyncUiPhase.idle || phase == SyncUiPhase.synced;
+  // Error/blocked থেকেও আবার শুরু করা যায় — আগে শুধু idle/synced থেকে
+  // শুরু হতো বলে একবার ব্যর্থ হলে একই bundle-এ sync চিরকাল আটকে
+  // থাকত, পুরোনো error code-ই বারবার দেখাত।
+  bool get canStart => !isBusy;
 
   bool get canCancel => isBusy;
 
@@ -86,6 +93,7 @@ class SyncUiState {
     DateTime? lastSyncAt,
     String? safeMessage,
     String? errorCode,
+    String? diagnosticBn,
   }) => SyncUiState(
     phase: phase ?? this.phase,
     progress: progress ?? this.progress,
@@ -94,6 +102,7 @@ class SyncUiState {
     lastSyncAt: lastSyncAt ?? this.lastSyncAt,
     safeMessage: safeMessage ?? this.safeMessage,
     errorCode: errorCode ?? this.errorCode,
+    diagnosticBn: diagnosticBn ?? this.diagnosticBn,
   );
 
   Map<String, Object?> toSafeMap() => <String, Object?>{
@@ -104,6 +113,7 @@ class SyncUiState {
     'lastSyncAt': lastSyncAt?.toUtc().toIso8601String(),
     'message': safeMessage,
     'errorCode': errorCode,
+    'diagnostic': diagnosticBn,
   };
 }
 

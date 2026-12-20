@@ -312,7 +312,7 @@ class _CategoryEditorScreenState extends State<CategoryEditorScreen> {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         gradient: CollectionPalette.surfaceGradient(tint: color),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: color.withValues(alpha: 0.3)),
       ),
       child: Row(
@@ -322,7 +322,7 @@ class _CategoryEditorScreenState extends State<CategoryEditorScreen> {
             height: 46,
             decoration: BoxDecoration(
               color: color.withValues(alpha: 0.18),
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(12),
               border: Border.all(color: color.withValues(alpha: 0.35)),
             ),
             child: Icon(CollectionIcons.of(_iconKey), color: color, size: 22),

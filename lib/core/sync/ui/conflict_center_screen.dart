@@ -1,78 +1,79 @@
-/// Phase 11 — NEBULA Conflict Center shell (no app route wiring).
+/// দ্বন্দ্ব কেন্দ্র — Backup setup/settings-এর theme ধাঁচে
+/// (Glass/খাতা/Friday/রমজান সব pack, slim কার্ড, বাংলা লেখা)।
 ///
-/// This screen renders typed, secret-free [ConflictCenterItem] rows only. It
-/// never imports Hive, transport, crypto or repository code and can only signal
-/// intent through an injected [ConflictActionPort].
+/// এই পর্দা শুধু typed, secret-free [ConflictCenterItem] সারি দেখায়।
+/// Hive, transport, crypto বা repository code import করে না; intent শুধু
+/// injected [ConflictActionPort] দিয়ে জানায়।
 library;
 
 import 'package:flutter/material.dart';
+import 'package:lifeos/theme/app_theme.dart';
 
 import '../conflict/conflict_resolver.dart';
-import 'nebula/nebula_glass_card.dart';
-import 'nebula/nebula_page.dart';
-import 'nebula/nebula_tokens.dart';
+import 'sync_theme_ui.dart';
 
 class ConflictCenterScreen extends StatelessWidget {
   const ConflictCenterScreen({
     super.key,
     required this.items,
     required this.port,
-    this.config,
     this.onBack,
   });
 
   final List<ConflictCenterItem> items;
   final ConflictActionPort port;
-  final NebulaPerfConfig? config;
   final VoidCallback? onBack;
 
   static const Map<ConflictAction, String> actionLabels =
       <ConflictAction, String>{
-        ConflictAction.keepLocal: 'Keep local',
-        ConflictAction.keepRemote: 'Keep remote',
-        ConflictAction.keepBoth: 'Keep both',
-        ConflictAction.editAndSave: 'Edit & save',
-        ConflictAction.detach: 'Detach',
+        ConflictAction.keepLocal: 'এই ফোনেরটা রাখুন',
+        ConflictAction.keepRemote: 'ব্যাকআপেরটা রাখুন',
+        ConflictAction.keepBoth: 'দুটোই রাখুন',
+        ConflictAction.editAndSave: 'সম্পাদনা করে সংরক্ষণ',
+        ConflictAction.detach: 'আলাদা করুন',
       };
 
   @override
   Widget build(BuildContext context) {
-    final effective = NebulaPerfConfig.fromContext(context, override: config);
+    final c = AppTheme.of(context);
     final pending = items.where((item) => item.requiresDetach).length;
 
-    return NebulaPage(
-      title: 'Conflict Center',
-      subtitle: 'NEBULA · Typed evidence only · $pending detach required',
+    return SyncPage(
+      title: 'দ্বন্দ্ব কেন্দ্র',
+      subtitle: pending > 0
+          ? '${_bn(pending)}টি আলাদা করা দরকার'
+          : 'রেকর্ডের ভেতরের লেখা এখানে দেখানো হয় না',
       onBack: onBack,
-      config: effective,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          NebulaGlassCard(
-            config: effective,
-            accent: NebulaColors.violet,
+          SyncCard(
+            icon: Icons.shield_outlined,
             child: Text(
-              'No record content is shown here. Resolve by explicit action; '
-              'every action is journaled and reversible for 14 days.',
-              style: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(color: NebulaColors.textSecondary),
+              'এখানে রেকর্ডের কোনো লেখা দেখানো হয় না। স্পষ্ট action '
+              'দিয়েই মেলান; প্রতিটি action journal-এ থাকে এবং '
+              '১৪ দিন পর্যন্ত ফিরিয়ে নেওয়া যায়।',
+              style: syncBodyStyle(context),
             ),
           ),
-          const SizedBox(height: NebulaSpacing.lg),
+          const SizedBox(height: 12),
           if (items.isEmpty)
-            NebulaGlassCard(
-              config: effective,
-              accent: NebulaColors.emerald,
+            SyncCard(
+              icon: Icons.check_circle_outline_rounded,
+              accent: c.income,
               child: Text(
-                'No open conflicts.',
-                style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: NebulaColors.textPrimary),
+                'কোনো খোলা দ্বন্দ্ব নেই।',
+                style: TextStyle(
+                  color: c.textPrimary,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             )
           else
             for (final item in items) ...<Widget>[
-              _ConflictRow(item: item, port: port, config: effective),
-              const SizedBox(height: NebulaSpacing.md),
+              _ConflictRow(item: item, port: port),
+              const SizedBox(height: 12),
             ],
         ],
       ),
@@ -81,22 +82,17 @@ class ConflictCenterScreen extends StatelessWidget {
 }
 
 class _ConflictRow extends StatelessWidget {
-  const _ConflictRow({
-    required this.item,
-    required this.port,
-    required this.config,
-  });
+  const _ConflictRow({required this.item, required this.port});
 
   final ConflictCenterItem item;
   final ConflictActionPort port;
-  final NebulaPerfConfig config;
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return NebulaGlassCard(
-      config: config,
-      accent: item.requiresDetach ? NebulaColors.danger : NebulaColors.amber,
+    final c = AppTheme.of(context);
+    final accent = item.requiresDetach ? c.expense : c.mediumPriority;
+    return SyncCard(
+      accent: accent,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -106,44 +102,47 @@ class _ConflictRow extends StatelessWidget {
                 item.requiresDetach
                     ? Icons.link_off_outlined
                     : Icons.merge_type_outlined,
-                color: item.requiresDetach
-                    ? NebulaColors.danger
-                    : NebulaColors.cyan,
+                color: accent,
                 size: 18,
               ),
-              const SizedBox(width: NebulaSpacing.xs),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   item.safeHeadline,
-                  style: textTheme.titleSmall?.copyWith(
-                    color: NebulaColors.textPrimary,
-                    fontWeight: FontWeight.w600,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: c.textPrimary,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: NebulaSpacing.xs),
-          _metaLine('state', item.state),
-          _metaLine('reason', item.reason),
+          const SizedBox(height: 8),
+          _metaLine(context, 'অবস্থা', item.state),
+          _metaLine(context, 'কারণ', item.reason),
           _metaLine(
-            'devices',
+            context,
+            'ডিভাইস',
             '${item.localDeviceTag} ↔ ${item.remoteDeviceTag}',
           ),
-          _metaLine('base', item.baseHash ?? 'missing'),
-          _metaLine('copy', item.copyId ?? 'none'),
+          _metaLine(context, 'ভিত্তি', item.baseHash ?? 'নেই'),
+          _metaLine(context, 'কপি', item.copyId ?? 'নেই'),
           if (item.changedFields.isNotEmpty)
-            _metaLine('fields', item.changedFields.join(', ')),
-          const SizedBox(height: NebulaSpacing.sm),
+            _metaLine(context, 'বদলানো ক্ষেত্র', item.changedFields.join(', ')),
+          const SizedBox(height: 10),
           Wrap(
-            spacing: NebulaSpacing.xs,
-            runSpacing: NebulaSpacing.xs,
+            spacing: 8,
+            runSpacing: 8,
             children: <Widget>[
               for (final action in _actionsFor(item))
                 _ActionChip(
                   label: ConflictCenterScreen.actionLabels[action]!,
+                  icon: _actionIcon(action),
+                  danger: action == ConflictAction.detach,
                   onPressed: () => port.submit(item.conflictId, action),
-                  config: config,
                 ),
             ],
           ),
@@ -152,19 +151,36 @@ class _ConflictRow extends StatelessWidget {
     );
   }
 
-  Widget _metaLine(String label, String value) => Padding(
-    padding: const EdgeInsets.only(top: 2),
-    child: Text(
-      '$label: $value',
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-      style: const TextStyle(
-        color: NebulaColors.textSecondary,
-        fontFamily: 'monospace',
-        fontSize: 11,
+  Widget _metaLine(BuildContext context, String label, String value) {
+    final c = AppTheme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          SizedBox(
+            width: 96,
+            child: Text(
+              label,
+              style: TextStyle(color: c.textSecondary, fontSize: 11.5),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: c.textPrimary,
+                fontFamily: 'monospace',
+                fontSize: 11.5,
+              ),
+            ),
+          ),
+        ],
       ),
-    ),
-  );
+    );
+  }
 
   List<ConflictAction> _actionsFor(ConflictCenterItem item) {
     if (item.requiresDetach) {
@@ -177,34 +193,50 @@ class _ConflictRow extends StatelessWidget {
       ConflictAction.editAndSave,
     ];
   }
+
+  IconData _actionIcon(ConflictAction action) => switch (action) {
+    ConflictAction.keepLocal => Icons.smartphone_outlined,
+    ConflictAction.keepRemote => Icons.cloud_download_outlined,
+    ConflictAction.keepBoth => Icons.copy_all_outlined,
+    ConflictAction.editAndSave => Icons.edit_outlined,
+    ConflictAction.detach => Icons.link_off_outlined,
+  };
 }
 
 class _ActionChip extends StatelessWidget {
   const _ActionChip({
     required this.label,
+    required this.icon,
     required this.onPressed,
-    required this.config,
+    this.danger = false,
   });
 
   final String label;
+  final IconData icon;
   final VoidCallback onPressed;
-  final NebulaPerfConfig config;
+  final bool danger;
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      child: OutlinedButton(
-        onPressed: onPressed,
-        style: OutlinedButton.styleFrom(
-          side: const BorderSide(color: NebulaColors.electricBlue),
-          foregroundColor: NebulaColors.textPrimary,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(NebulaSpacing.pillRadius),
-          ),
-        ),
-        child: Text(label),
+    final c = AppTheme.of(context);
+    final color = danger ? c.expense : c.primary;
+    return OutlinedButton.icon(
+      onPressed: onPressed,
+      icon: Icon(icon, size: 16),
+      label: Text(label, style: const TextStyle(fontSize: 12.5)),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: danger ? c.expense : c.textPrimary,
+        side: BorderSide(color: color.withValues(alpha: 0.55)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        visualDensity: VisualDensity.compact,
       ),
     );
   }
+}
+
+/// সংখ্যা বাংলা অঙ্কে।
+String _bn(int value) {
+  const digits = <String>['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+  return '$value'.split('').map((ch) => digits[int.parse(ch)]).join();
 }

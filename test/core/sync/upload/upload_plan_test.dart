@@ -56,6 +56,40 @@ void main() {
     expect(harness.metadata.markSyncedCalls, 1);
   });
 
+  test('প্রথম backup: sidecar meta না থাকলেও আটকায় না', () async {
+    final snapshot = defaultSnapshot(count: 3);
+    final harness = await buildHarness(snapshot: snapshot);
+    // ইচ্ছা করে seedDefault করা হয়নি — আসল ফোনে প্রথম sync-এ
+    // কোনো record-এরই metadata থাকে না।
+
+    final report = await harness.engine.run();
+
+    expect(report.ok, isTrue);
+    expect(report.generation, 1);
+    expect(report.syncedRecords, 3);
+  });
+
+  test('blocked snapshot-এ আসল issue code যায়, generic নয়', () async {
+    final snapshot = snapshotOf(
+      <String, List<SerializedRecord>>{
+        'notes': [serializedRecord('n000')],
+      },
+      ok: false,
+    );
+    final harness = await buildHarness(snapshot: snapshot);
+
+    await expectLater(
+      harness.engine.run(),
+      throwsA(
+        isA<SyncException>().having(
+          (e) => e.code,
+          'code',
+          SyncErrorCodes.missingId,
+        ),
+      ),
+    );
+  });
+
   test('large plans are split into bounded commits', () async {
     final snapshot = snapshotOf(<String, List<SerializedRecord>>{
       'notes': [for (var i = 0; i < 3; i++) serializedRecord('n$i')],

@@ -1,20 +1,17 @@
+/// ব্যাকআপ রিস্টোর wizard — Backup setup/settings-এর theme ধাঁচে
+/// (Glass/খাতা/Friday/রমজান সব pack, slim কার্ড, বাংলা লেখা)।
+///
+/// Widget-টি standalone: কোনো app route table-এ নেই, global state পড়ে না।
+/// Caller controller inject করে, তাই fixture দিয়েই পরীক্ষা করা যায়।
 library;
 
-/// Phase 14 — NEBULA-scoped restore wizard.
-///
-/// This widget is intentionally standalone: it is not registered in any app
-/// route table and does not read global app state. Callers inject a controller
-/// so the wizard can be exercised with fixtures only.
-
 import 'package:flutter/material.dart';
+import 'package:lifeos/theme/app_theme.dart';
 
 import '../restore/restore_manager.dart';
 import '../restore/restore_plan.dart';
 import '../sync_status.dart';
-import 'nebula/nebula_button.dart';
-import 'nebula/nebula_glass_card.dart';
-import 'nebula/nebula_page.dart';
-import 'nebula/nebula_tokens.dart';
+import 'sync_theme_ui.dart';
 
 /// UI-facing port implemented by the sync module, never by the global app.
 abstract interface class RestoreWizardController {
@@ -33,8 +30,8 @@ abstract interface class RestoreWizardController {
 
 enum RestoreWizardStep { setup, preview, confirm }
 
-/// A three-step wizard: configure scope, inspect a metadata-only preview, then
-/// apply (with a typed `RESTORE` gate for mirror mode).
+/// তিন ধাপের wizard: পরিধি ঠিক করা, metadata-only প্রিভিউ দেখা, তারপর
+/// প্রয়োগ (mirror mode-এ টাইপ করা `RESTORE` gate সহ)।
 class RestoreWizard extends StatefulWidget {
   const RestoreWizard({
     super.key,
@@ -57,11 +54,18 @@ class _RestoreWizardState extends State<RestoreWizard> {
   RestoreWizardStep _step = RestoreWizardStep.setup;
   RestoreMode _mode = RestoreMode.merge;
   final Set<String> _selection = <String>{};
+  final TextEditingController _typedController = TextEditingController();
   RestorePlan? _plan;
   bool _busy = false;
   bool _previewAcknowledged = false;
   String _typed = '';
   String? _error;
+
+  @override
+  void dispose() {
+    _typedController.dispose();
+    super.dispose();
+  }
 
   Future<void> _preview() async {
     setState(() {
@@ -80,6 +84,7 @@ class _RestoreWizardState extends State<RestoreWizard> {
         _step = RestoreWizardStep.preview;
         _previewAcknowledged = false;
         _typed = '';
+        _typedController.clear();
       });
     } on Object catch (error) {
       if (!mounted) return;
@@ -124,26 +129,35 @@ class _RestoreWizardState extends State<RestoreWizard> {
 
   @override
   Widget build(BuildContext context) {
-    return NebulaPage(
-      title: 'Restore backup',
-      subtitle: 'Preview first — nothing is written until you confirm.',
+    final c = AppTheme.of(context);
+    return SyncPage(
+      title: 'ব্যাকআপ রিস্টোর',
+      subtitle: 'আগে প্রিভিউ — নিশ্চিত না করলে কিছু লেখা হয় না',
       onBack: widget.onBack ?? () => Navigator.of(context).maybePop(),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          _stepIndicator(),
-          const SizedBox(height: NebulaSpacing.md),
+          _stepIndicator(context),
+          const SizedBox(height: 14),
           switch (_step) {
-            RestoreWizardStep.setup => _setup(),
-            RestoreWizardStep.preview => _previewView(),
-            RestoreWizardStep.confirm => _confirmView(),
+            RestoreWizardStep.setup => _setup(context),
+            RestoreWizardStep.preview => _previewView(context),
+            RestoreWizardStep.confirm => _confirmView(context),
           },
           if (_error != null) ...<Widget>[
-            const SizedBox(height: NebulaSpacing.sm),
-            Text(
-              _error!,
-              style: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(color: NebulaColors.danger),
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Icon(Icons.error_outline_rounded, size: 17, color: c.expense),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Text(
+                    _error!,
+                    style: TextStyle(color: c.expense, fontSize: 12.5),
+                  ),
+                ),
+              ],
             ),
           ],
         ],
@@ -151,50 +165,86 @@ class _RestoreWizardState extends State<RestoreWizard> {
     );
   }
 
-  Widget _stepIndicator() {
-    final labels = <String>['Scope', 'Preview', 'Confirm'];
+  Widget _stepIndicator(BuildContext context) {
+    final c = AppTheme.of(context);
+    const labels = <String>['পরিধি', 'প্রিভিউ', 'নিশ্চিতকরণ'];
     final current = _step.index;
     return Row(
       children: <Widget>[
         for (var i = 0; i < labels.length; i++) ...<Widget>[
           Expanded(
-            child: Container(
-              height: 4,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(2),
-                color: i <= current
-                    ? NebulaColors.cyan
-                    : NebulaColors.glassDark,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Container(
+                  height: 4,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(2),
+                    color: i <= current
+                        ? c.primary
+                        : c.textSecondary.withValues(alpha: 0.25),
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  labels[i],
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: i <= current ? c.textPrimary : c.textSecondary,
+                    fontSize: 11.5,
+                    fontWeight: i == current
+                        ? FontWeight.w700
+                        : FontWeight.w500,
+                  ),
+                ),
+              ],
             ),
           ),
-          if (i < labels.length - 1) const SizedBox(width: NebulaSpacing.xs),
+          if (i < labels.length - 1) const SizedBox(width: 8),
         ],
       ],
     );
   }
 
-  Widget _setup() {
+  Widget _setup(BuildContext context) {
+    final c = AppTheme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        NebulaGlassCard(
+        SyncCard(
+          title: 'রিস্টোরের ধরন',
+          icon: Icons.tune_rounded,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Text(
-                'Restore mode',
-                style: Theme.of(context).textTheme.titleMedium
-                    ?.copyWith(color: NebulaColors.textPrimary),
-              ),
-              const SizedBox(height: NebulaSpacing.xs),
               Wrap(
-                spacing: NebulaSpacing.xs,
+                spacing: 8,
+                runSpacing: 8,
                 children: <Widget>[
                   for (final mode in RestoreMode.values)
                     ChoiceChip(
                       label: Text(_modeLabel(mode)),
                       selected: _mode == mode,
+                      showCheckmark: false,
+                      labelStyle: TextStyle(
+                        color: _mode == mode ? c.primary : c.textSecondary,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      selectedColor: c.primary.withValues(alpha: 0.16),
+                      backgroundColor: c.surfaceColor.withValues(
+                        alpha: c.notebook ? 0.55 : 0.45,
+                      ),
+                      side: BorderSide(
+                        color: _mode == mode
+                            ? c.primary.withValues(alpha: 0.65)
+                            : c.textSecondary.withValues(alpha: 0.35),
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
                       onSelected: _busy
                           ? null
                           : (selected) {
@@ -203,118 +253,118 @@ class _RestoreWizardState extends State<RestoreWizard> {
                     ),
                 ],
               ),
-              if (_mode.isMirror)
+              const SizedBox(height: 8),
+              Text(
+                switch (_mode) {
+                  RestoreMode.merge =>
+                    'ব্যাকআপের তথ্য এখনকার তথ্যের সঙ্গে মিলিয়ে বসবে; '
+                        'এই ফোনের বাড়তি তথ্য মুছবে না।',
+                  RestoreMode.selective =>
+                    'শুধু নিচে বেছে নেওয়া অংশগুলোই রিস্টোর হবে।',
+                  RestoreMode.replace =>
+                    'ব্যাকআপের অবস্থাই হুবহু বসবে — এই ফোনের বাড়তি তথ্য '
+                        'মুছে যাবে। নিশ্চিত করতে RESTORE লিখতে হবে।',
+                },
+                style: syncBodyStyle(context)
+                    .copyWith(color: _mode.isMirror ? c.highPriority : null),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        SyncCard(
+          title: 'অংশসমূহ',
+          icon: Icons.folder_outlined,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              if (_mode != RestoreMode.selective)
                 Padding(
-                  padding: const EdgeInsets.only(top: NebulaSpacing.xs),
+                  padding: const EdgeInsets.only(bottom: 4),
                   child: Text(
-                    'Replace mirrors remote state and needs a typed RESTORE confirmation.',
-                    style: Theme.of(context).textTheme.bodySmall
-                        ?.copyWith(color: NebulaColors.amber),
+                    'সব অংশই রিস্টোর হবে। অংশ বেছে নিতে ওপরে '
+                    '“বেছে বেছে” ধরন নিন।',
+                    style: syncBodyStyle(context),
                   ),
                 ),
-            ],
-          ),
-        ),
-        const SizedBox(height: NebulaSpacing.sm),
-        NebulaGlassCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                'Modules',
-                style: Theme.of(context).textTheme.titleMedium
-                    ?.copyWith(color: NebulaColors.textPrimary),
-              ),
-              const SizedBox(height: NebulaSpacing.xxs),
               for (final parent
                   in RestoreDependencies.allParents.toList()..sort())
-                _moduleTile(parent),
+                _moduleTile(context, parent),
             ],
           ),
         ),
-        const SizedBox(height: NebulaSpacing.md),
-        Align(
-          child: NebulaMagneticButton(
-            label: 'Build preview',
-            icon: Icons.visibility_outlined,
-            loading: _busy,
-            onPressed: _busy ? null : _preview,
-          ),
+        const SizedBox(height: 14),
+        SyncButton(
+          label: 'প্রিভিউ বানান',
+          icon: Icons.visibility_outlined,
+          loading: _busy,
+          onPressed: _busy ? null : _preview,
         ),
       ],
     );
   }
 
-  Widget _moduleTile(String module) {
+  Widget _moduleTile(BuildContext context, String module) {
     final expanded = RestoreDependencies.expand(<String>{module});
     final selected = expanded.every(_selection.contains);
     final disabled = _mode != RestoreMode.selective || _busy;
-    return CheckboxListTile(
-      dense: true,
-      contentPadding: EdgeInsets.zero,
+    final dependent = expanded.length - 1;
+    return SyncCheckRow(
       value: selected,
-      onChanged: disabled || _busy
-          ? null
-          : (value) => _toggle(module, value ?? false),
-      title: Text(
-        module,
-        style: Theme.of(context).textTheme.bodyMedium
-            ?.copyWith(color: NebulaColors.textPrimary),
-      ),
-      subtitle: expanded.length > 1
-          ? Text(
-              'includes ${expanded.length - 1} dependent module(s)',
-              style: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(color: NebulaColors.textSecondary),
-            )
-          : null,
-      activeColor: NebulaColors.cyan,
+      onChanged: disabled ? null : (value) => _toggle(module, value ?? false),
+      label: dependent > 0
+          ? '${_moduleLabel(module)} (সঙ্গে আরও ${_bn(dependent)}টি '
+                'নির্ভরশীল অংশ)'
+          : _moduleLabel(module),
     );
   }
 
-  Widget _previewView() {
+  Widget _previewView(BuildContext context) {
+    final c = AppTheme.of(context);
     final plan = _plan;
     if (plan == null) return const SizedBox.shrink();
     final safe = plan.toSafeMap();
+    final rows = <(String, String)>[
+      ('ধরন', _modeLabel(plan.mode)),
+      ('নতুন যোগ হবে', _bn(safe['insert'])),
+      ('হালনাগাদ হবে', _bn(safe['update'])),
+      ('দ্বন্দ্ব (আলাদা কপি থাকবে)', _bn(safe['conflict'])),
+      ('শুধু এই ফোনে আছে', _bn(safe['localOnly'])),
+      ('মুছে যাবে (মিরর)', _bn(safe['mirrorDelete'])),
+      ('মিডিয়া ফাইল', _bn(safe['mediaFiles'])),
+      ('মিডিয়ার আকার', _bytes(safe['mediaBytes'])),
+      ('নিরাপত্তা স্ন্যাপশট (আনুমানিক)', _bytes(safe['snapshotEstimate'])),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        NebulaGlassCard(
+        SyncCard(
+          title: 'প্রিভিউ সারসংক্ষেপ',
+          icon: Icons.fact_check_outlined,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Text(
-                'Preview summary',
-                style: Theme.of(context).textTheme.titleMedium
-                    ?.copyWith(color: NebulaColors.textPrimary),
-              ),
-              const SizedBox(height: NebulaSpacing.xs),
-              for (final key in <String>[
-                'mode',
-                'insert',
-                'update',
-                'conflict',
-                'localOnly',
-                'mirrorDelete',
-                'mediaFiles',
-                'mediaBytes',
-                'snapshotEstimate',
-              ])
+              for (final (label, value) in rows)
                 Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  padding: const EdgeInsets.symmetric(vertical: 3),
                   child: Row(
                     children: <Widget>[
                       Expanded(
                         child: Text(
-                          key,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: NebulaColors.textSecondary),
+                          label,
+                          style: TextStyle(
+                            color: c.textSecondary,
+                            fontSize: 12.5,
+                          ),
                         ),
                       ),
+                      const SizedBox(width: 12),
                       Text(
-                        '${safe[key]}',
-                        style: Theme.of(context).textTheme.bodySmall
-                            ?.copyWith(color: NebulaColors.textPrimary),
+                        value,
+                        style: TextStyle(
+                          color: c.textPrimary,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ],
                   ),
@@ -322,32 +372,37 @@ class _RestoreWizardState extends State<RestoreWizard> {
             ],
           ),
         ),
-        const SizedBox(height: NebulaSpacing.md),
+        const SizedBox(height: 14),
         Row(
-          mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
-            NebulaMagneticButton(
-              label: 'Back',
-              minimumWidth: 120,
-              onPressed: _busy
-                  ? null
-                  : () => setState(() => _step = RestoreWizardStep.setup),
+            Expanded(
+              child: SyncButton(
+                label: 'পেছনে',
+                icon: Icons.arrow_back_rounded,
+                primary: false,
+                onPressed: _busy
+                    ? null
+                    : () => setState(() => _step = RestoreWizardStep.setup),
+              ),
             ),
-            const SizedBox(width: NebulaSpacing.sm),
-            NebulaMagneticButton(
-              label: _mode.isMirror ? 'Continue' : 'Restore',
-              icon: _mode.isMirror ? Icons.arrow_forward : Icons.restore,
-              loading: _busy,
-              minimumWidth: 140,
-              onPressed: _busy
-                  ? null
-                  : () {
-                      if (_mode.isMirror) {
-                        setState(() => _step = RestoreWizardStep.confirm);
-                      } else {
-                        _apply();
-                      }
-                    },
+            const SizedBox(width: 10),
+            Expanded(
+              child: SyncButton(
+                label: _mode.isMirror ? 'এগিয়ে যান' : 'রিস্টোর করুন',
+                icon: _mode.isMirror
+                    ? Icons.arrow_forward_rounded
+                    : Icons.restore_rounded,
+                loading: _busy,
+                onPressed: _busy
+                    ? null
+                    : () {
+                        if (_mode.isMirror) {
+                          setState(() => _step = RestoreWizardStep.confirm);
+                        } else {
+                          _apply();
+                        }
+                      },
+              ),
             ),
           ],
         ),
@@ -355,7 +410,8 @@ class _RestoreWizardState extends State<RestoreWizard> {
     );
   }
 
-  Widget _confirmView() {
+  Widget _confirmView(BuildContext context) {
+    final c = AppTheme.of(context);
     final ready =
         _typed == TypedRestoreKeyGate.requiredPhrase &&
         _previewAcknowledged &&
@@ -363,71 +419,97 @@ class _RestoreWizardState extends State<RestoreWizard> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        NebulaGlassCard(
-          accent: NebulaColors.danger,
+        SyncCard(
+          title: 'বিপজ্জনক: পুরোপুরি বদলে ফেলা',
+          icon: Icons.warning_amber_rounded,
+          accent: c.expense,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               Text(
-                'Destructive replace',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: NebulaColors.danger,
-                  fontWeight: FontWeight.w700,
-                ),
+                'ব্যাকআপের অবস্থা হুবহু বসাতে RESTORE লিখুন। কিছু লেখার '
+                'আগে যাচাই করা নিরাপত্তা স্ন্যাপশট নেওয়া হবে।',
+                style: syncBodyStyle(context),
               ),
-              const SizedBox(height: NebulaSpacing.xs),
-              Text(
-                'Type RESTORE to mirror the backup. A verified safety snapshot is captured before any write.',
-                style: Theme.of(context).textTheme.bodySmall
-                    ?.copyWith(color: NebulaColors.textSecondary),
-              ),
-              const SizedBox(height: NebulaSpacing.sm),
+              const SizedBox(height: 12),
+              // SyncField-এর ধাঁচেই, তবে টাইপ করা লেখা state-এ ওঠে।
               TextField(
+                controller: _typedController,
                 enabled: !_busy,
                 onChanged: (value) => setState(() => _typed = value.trim()),
                 obscureText: false,
                 autocorrect: false,
                 enableSuggestions: false,
-                decoration: const InputDecoration(
-                  labelText: 'Confirmation phrase',
-                  border: OutlineInputBorder(),
+                style: TextStyle(color: c.textPrimary, fontSize: 14),
+                decoration: InputDecoration(
+                  labelText: 'নিশ্চিত করতে RESTORE লিখুন',
+                  labelStyle: TextStyle(color: c.textSecondary, fontSize: 13),
+                  prefixIcon: Icon(
+                    Icons.keyboard_outlined,
+                    size: 19,
+                    color: c.expense,
+                  ),
+                  filled: true,
+                  fillColor: c.surfaceColor.withValues(
+                    alpha: c.notebook ? 0.55 : 0.45,
+                  ),
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 12,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: BorderSide(
+                      color: c.textSecondary.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: BorderSide(
+                      color: c.textSecondary.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: BorderSide(color: c.expense, width: 1.4),
+                  ),
                 ),
               ),
-              CheckboxListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
+              const SizedBox(height: 4),
+              SyncCheckRow(
                 value: _previewAcknowledged,
                 onChanged: _busy
                     ? null
                     : (value) =>
                           setState(() => _previewAcknowledged = value ?? false),
-                title: const Text('I reviewed the preview and snapshot size.'),
-                activeColor: NebulaColors.cyan,
+                label: 'আমি প্রিভিউ ও স্ন্যাপশটের আকার দেখেছি।',
               ),
             ],
           ),
         ),
-        const SizedBox(height: NebulaSpacing.md),
+        const SizedBox(height: 14),
         Row(
-          mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
-            NebulaMagneticButton(
-              label: 'Back',
-              minimumWidth: 120,
-              onPressed: _busy
-                  ? null
-                  : () => setState(() => _step = RestoreWizardStep.preview),
-            ),
-            const SizedBox(width: NebulaSpacing.sm),
-            NebulaMagneticButton(
-              label: 'Replace',
-              icon: Icons.warning_amber_rounded,
-              loading: _busy,
-              gradient: const LinearGradient(
-                colors: <Color>[NebulaColors.danger, NebulaColors.violet],
+            Expanded(
+              child: SyncButton(
+                label: 'পেছনে',
+                icon: Icons.arrow_back_rounded,
+                primary: false,
+                onPressed: _busy
+                    ? null
+                    : () => setState(() => _step = RestoreWizardStep.preview),
               ),
-              minimumWidth: 140,
-              onPressed: ready ? _apply : null,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: SyncButton(
+                label: 'বদলে ফেলুন',
+                icon: Icons.warning_amber_rounded,
+                loading: _busy,
+                color: c.expense,
+                onPressed: ready ? _apply : null,
+              ),
             ),
           ],
         ),
@@ -436,12 +518,43 @@ class _RestoreWizardState extends State<RestoreWizard> {
   }
 
   String _modeLabel(RestoreMode mode) => switch (mode) {
-    RestoreMode.merge => 'Merge (default)',
-    RestoreMode.selective => 'Selective',
-    RestoreMode.replace => 'Replace',
+    RestoreMode.merge => 'মেলানো (সাধারণ)',
+    RestoreMode.selective => 'বেছে বেছে',
+    RestoreMode.replace => 'পুরোপুরি বদলানো',
+  };
+
+  String _moduleLabel(String module) => switch (module) {
+    'tasks' => 'কাজ',
+    'notes' => 'নোট',
+    'collections' => 'কালেকশন',
+    'habits' => 'অভ্যাস',
+    'inbox' => 'ইনবক্স',
+    'deen_personal' => 'দ্বীন (ব্যক্তিগত)',
+    'settings' => 'সেটিংস',
+    'money' => 'অর্থ',
+    'history' => 'ইতিহাস',
+    _ => module,
   };
 
   String _safeError(Object error) => error is SyncException
       ? error.message
-      : 'Restore could not be completed. No changes were published.';
+      : 'রিস্টোর সম্পন্ন হয়নি। কোনো বদল প্রকাশ করা হয়নি।';
+}
+
+/// সংখ্যা বাংলা অঙ্কে।
+String _bn(Object? value) {
+  const digits = <String>['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+  return '$value'.split('').map((ch) {
+    final i = int.tryParse(ch);
+    return i == null ? ch : digits[i];
+  }).join();
+}
+
+String _bytes(Object? value) {
+  final bytes = value is num ? value.toDouble() : 0.0;
+  if (bytes < 1024) return '${_bn(bytes.round())} বাইট';
+  if (bytes < 1024 * 1024) {
+    return '${_bn((bytes / 1024).toStringAsFixed(1))} KB';
+  }
+  return '${_bn((bytes / (1024 * 1024)).toStringAsFixed(1))} MB';
 }

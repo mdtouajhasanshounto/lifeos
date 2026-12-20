@@ -256,7 +256,7 @@ class _HardWordsScreenState extends State<HardWordsScreen> {
     final hidden = _hidden.contains(it.hardKey);
     return GlassCard(
       padding: const EdgeInsets.all(14),
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

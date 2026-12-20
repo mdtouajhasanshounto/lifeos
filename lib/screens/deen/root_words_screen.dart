@@ -68,14 +68,14 @@ class _RootWordsScreenState extends State<RootWordsScreen> {
   Widget _rootCard(AppColors c, RootItem r, int idx) {
     final open = _open.contains(idx);
     return Container(
-      decoration: BoxDecoration(color: c.cardColor, borderRadius: BorderRadius.circular(18)),
+      decoration: BoxDecoration(color: c.cardColor, borderRadius: BorderRadius.circular(12)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Material(
             color: Colors.transparent,
             child: InkWell(
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(12),
               onTap: () => setState(() {
                 if (open) {
                   _open.remove(idx);
@@ -91,7 +91,7 @@ class _RootWordsScreenState extends State<RootWordsScreen> {
                       width: 56,
                       height: 56,
                       alignment: Alignment.center,
-                      decoration: BoxDecoration(color: c.secondary.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(14)),
+                      decoration: BoxDecoration(color: c.secondary.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(12)),
                       child: Text(r.root, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: c.secondary)),
                     ),
                     const SizedBox(width: 12),

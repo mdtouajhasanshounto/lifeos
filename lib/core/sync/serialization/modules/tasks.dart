@@ -30,6 +30,13 @@ const Set<String> taskAllowlist = {
   'recurrence',
   'history',
   'expenseSaved',
+  'listId',
+  'status',
+  'tags',
+  'updatedAt',
+  'seriesId',
+  'dependencyIds',
+  'templateId',
 };
 
 const Set<String> _profileAllowlist = {
@@ -57,6 +64,111 @@ const Map<String, String> _coverExcluded = {
   'imagePath': PrivacyPolicy.reasonLocalPath,
 };
 
+const Set<String> _taskListAllowlist = {
+  'id',
+  'name',
+  'description',
+  'parentListId',
+  'order',
+  'archived',
+  'createdAt',
+  'updatedAt',
+  'schema',
+};
+
+const Set<String> _goalAllowlist = {
+  'id',
+  'title',
+  'description',
+  'parentGoalId',
+  'status',
+  'targetDate',
+  'milestones',
+  'color',
+  'icon',
+  'createdAt',
+  'updatedAt',
+  'schema',
+};
+
+const Set<String> _projectAllowlist = {
+  'id',
+  'name',
+  'description',
+  'goalId',
+  'status',
+  'startAt',
+  'targetDate',
+  'listIds',
+  'milestones',
+  'color',
+  'icon',
+  'createdAt',
+  'updatedAt',
+  'schema',
+};
+
+const Set<String> _focusSessionAllowlist = {
+  'id',
+  'taskId',
+  'startedAt',
+  'endedAt',
+  'minutes',
+  'mode',
+  'state',
+  'phase',
+  'cycle',
+  'accumulatedSeconds',
+  'createdAt',
+  'updatedAt',
+  'schema',
+};
+
+const Set<String> _activityAllowlist = {
+  'id',
+  'taskId',
+  'at',
+  'action',
+  'detail',
+  'actor',
+  'schema',
+};
+
+const Set<String> _aiPlanDraftAllowlist = {
+  'id',
+  'taskId',
+  'source',
+  'status',
+  'summary',
+  'createdAt',
+  'updatedAt',
+  'approvedAt',
+  'schema',
+};
+
+const Map<String, String> _aiPlanDraftExcluded = {
+  // Free-form AI output is not synced until its schema is validated and
+  // scrubbed for local paths/secrets in a later phase.
+  'preview': PrivacyPolicy.reasonAIPreview,
+};
+
+const Set<String> _reminderAllowlist = {
+  'id',
+  'taskId',
+  'scheduledAt',
+  'status',
+  // Phase 5 reminder metadata. The OS notification id is derived locally
+  // from the record id and is deliberately never synced.
+  'title',
+  'description',
+  'enabled',
+  'kind',
+  'offsetMinutes',
+  'createdAt',
+  'updatedAt',
+  'schema',
+};
+
 /// Task map used by `tasks`, `task_trash.tasks` and version history.
 Map<String, Object?>? taskDataFrom(Object raw) {
   final task = asModel<Task>(raw);
@@ -64,6 +176,7 @@ Map<String, Object?>? taskDataFrom(Object raw) {
     if (raw is! Map) return null;
     return projectMap(raw, allowlist: taskAllowlist).data;
   }
+  final updatedAt = task.updatedAt ?? task.createdAt;
   return <String, Object?>{
     'id': task.id,
     'title': task.title,
@@ -85,6 +198,14 @@ Map<String, Object?>? taskDataFrom(Object raw) {
     if (task.recurrence != null) 'recurrence': pruneNested(task.recurrence),
     if (task.history != null) 'history': pruneNested(task.history),
     'expenseSaved': task.expenseSaved,
+    if (task.listId != null) 'listId': task.listId,
+    if (task.status != null) 'status': task.status,
+    if (task.tags != null) 'tags': pruneNested(task.tags),
+    'updatedAt': updatedAt,
+    if (task.seriesId != null) 'seriesId': task.seriesId,
+    if (task.dependencyIds != null)
+      'dependencyIds': pruneNested(task.dependencyIds),
+    if (task.templateId != null) 'templateId': task.templateId,
   };
 }
 
@@ -97,10 +218,20 @@ RecordOutcome _encodeTask(Object key, Object raw) {
     );
   }
   final parentId = data['parentId'];
+  final listId = data['listId'];
+  final templateId = data['templateId'];
+  final seriesId = data['seriesId'];
+  final dependencyIds = data['dependencyIds'];
   return RecordDraft(
     data: data,
     updatedAt: updatedAtOf(raw) ?? _fallbackUpdatedAt(data),
-    links: <String, Object?>{if (parentId is String) 'parentId': parentId},
+    links: <String, Object?>{
+      if (parentId is String) 'parentId': parentId,
+      if (listId is String) 'listId': listId,
+      if (templateId is String) 'templateId': templateId,
+      if (seriesId is String) 'seriesId': seriesId,
+      if (dependencyIds is List) 'dependencyIds': dependencyIds,
+    },
   );
 }
 
@@ -161,6 +292,41 @@ RecordOutcome _encodeCover(Object key, Object raw) {
     data: projection.data,
     updatedAt: updatedAtOf(raw),
     links: <String, Object?>{'parentId': key.toString()},
+    excluded: projection.excluded,
+  );
+}
+
+RecordOutcome _encodeTaskflowEntity(
+  Object key,
+  Object raw, {
+  required Set<String> allowlist,
+  required List<String> linkFields,
+  Map<String, String> excludedReasons = const <String, String>{},
+}) {
+  if (raw is! Map) {
+    return const RecordBlocked(
+      SyncErrorCodes.unsupportedValue,
+      'Expected a map-shaped Taskflow value.',
+    );
+  }
+  final projection = projectMap(
+    raw,
+    allowlist: allowlist,
+    excludedReasons: excludedReasons,
+  );
+  final links = <String, Object?>{};
+  for (final field in linkFields) {
+    final value = projection.data[field];
+    if (value is String && value.isNotEmpty) {
+      links[field] = value;
+    } else if (value is List && value.isNotEmpty) {
+      links[field] = List<Object?>.from(value);
+    }
+  }
+  return RecordDraft(
+    data: projection.data,
+    updatedAt: updatedAtOf(raw),
+    links: links,
     excluded: projection.excluded,
   );
 }
@@ -382,5 +548,105 @@ final List<BoxSpec> taskSpecs = <BoxSpec>[
       'covers',
     },
     encoder: _encodeTrash,
+  ),
+  BoxSpec(
+    box: 'task_lists',
+    module: 'tasks',
+    schemaVersion: 1,
+    privacyPolicyId: 'tasks.v1',
+    idStrategy: IdStrategy.embedded,
+    allowlist: _taskListAllowlist,
+    encoder: (key, raw) => _encodeTaskflowEntity(
+      key,
+      raw,
+      allowlist: _taskListAllowlist,
+      linkFields: const ['parentListId'],
+    ),
+  ),
+  BoxSpec(
+    box: 'goals',
+    module: 'tasks',
+    schemaVersion: 1,
+    privacyPolicyId: 'tasks.v1',
+    idStrategy: IdStrategy.embedded,
+    allowlist: _goalAllowlist,
+    encoder: (key, raw) => _encodeTaskflowEntity(
+      key,
+      raw,
+      allowlist: _goalAllowlist,
+      linkFields: const ['parentGoalId'],
+    ),
+  ),
+  BoxSpec(
+    box: 'projects',
+    module: 'tasks',
+    schemaVersion: 1,
+    privacyPolicyId: 'tasks.v1',
+    idStrategy: IdStrategy.embedded,
+    allowlist: _projectAllowlist,
+    encoder: (key, raw) => _encodeTaskflowEntity(
+      key,
+      raw,
+      allowlist: _projectAllowlist,
+      linkFields: const ['goalId'],
+    ),
+  ),
+  BoxSpec(
+    box: 'focus_sessions',
+    module: 'tasks',
+    schemaVersion: 1,
+    privacyPolicyId: 'tasks.v1',
+    idStrategy: IdStrategy.embedded,
+    allowlist: _focusSessionAllowlist,
+    encoder: (key, raw) => _encodeTaskflowEntity(
+      key,
+      raw,
+      allowlist: _focusSessionAllowlist,
+      linkFields: const ['taskId'],
+    ),
+  ),
+  BoxSpec(
+    box: 'activity_events',
+    module: 'tasks',
+    schemaVersion: 1,
+    privacyPolicyId: 'tasks.v1',
+    idStrategy: IdStrategy.embedded,
+    allowlist: _activityAllowlist,
+    encoder: (key, raw) => _encodeTaskflowEntity(
+      key,
+      raw,
+      allowlist: _activityAllowlist,
+      linkFields: const ['taskId'],
+    ),
+  ),
+  BoxSpec(
+    box: 'ai_plan_drafts',
+    module: 'tasks',
+    schemaVersion: 1,
+    privacyPolicyId: 'tasks.v1',
+    idStrategy: IdStrategy.embedded,
+    allowlist: _aiPlanDraftAllowlist,
+    excludedFields: _aiPlanDraftExcluded,
+    encoder: (key, raw) => _encodeTaskflowEntity(
+      key,
+      raw,
+      allowlist: _aiPlanDraftAllowlist,
+      linkFields: const ['taskId'],
+      excludedReasons: _aiPlanDraftExcluded,
+    ),
+  ),
+  BoxSpec(
+    box: 'reminder_records',
+    module: 'tasks',
+    schemaVersion: 1,
+    privacyPolicyId: 'tasks.v1',
+    idStrategy: IdStrategy.embedded,
+    allowlist: _reminderAllowlist,
+    encoder: (key, raw) => _encodeTaskflowEntity(
+      key,
+      raw,
+      allowlist: _reminderAllowlist,
+      linkFields: const ['taskId'],
+    ),
   ),
 ];

@@ -2,4 +2,6 @@
 <resources>
     <string name="app_lock_desc">LifeOS App Lock detects the app you open and shows your private PIN screen to lock protected apps.</string>
     <string name="app_icon_placeholder">A</string>
+    <string name="lifeos_widget_description">নামাজের countdown, আজকের কাজ ও তাসবিহ</string>
+    <string name="phonex_widget_description">আজ ফোন কতক্ষণ চলেছে, বেশি ব্যবহারের অ্যাপ</string>
 </resources>

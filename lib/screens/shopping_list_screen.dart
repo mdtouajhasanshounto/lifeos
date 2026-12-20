@@ -13,7 +13,8 @@ import 'package:lifeos/widgets/command_sheet.dart';
 /// 🛒 Smart Shopping List — বাজার-দর (Hive 'prices') থেকে live আনুমানিক মোট।
 /// আইটেম যোগ → current দর খোঁজা হয়; দর নেই → লেখা-শিক্ষা; সব offline।
 class ShoppingListScreen extends StatefulWidget {
-  const ShoppingListScreen({super.key});
+  final bool embedded;
+  const ShoppingListScreen({super.key, this.embedded = false});
 
   @override
   State<ShoppingListScreen> createState() => _ShoppingListScreenState();
@@ -23,16 +24,15 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
   final _ctrl = TextEditingController();
   final Box _box = Hive.box('shopping_list');
 
-  List<Map> _items() =>
-      _box.values.whereType<Map>().toList()
-        ..sort((a, b) {
-          final ad = a['done'] == true;
-          final bd = b['done'] == true;
-          if (ad != bd) return ad ? 1 : -1;
-          final at = (a['addedAt'] is num) ? (a['addedAt'] as num) : 0;
-          final bt = (b['addedAt'] is num) ? (b['addedAt'] as num) : 0;
-          return at.compareTo(bt);
-        });
+  List<Map> _items() => _box.values.whereType<Map>().toList()
+    ..sort((a, b) {
+      final ad = a['done'] == true;
+      final bd = b['done'] == true;
+      if (ad != bd) return ad ? 1 : -1;
+      final at = (a['addedAt'] is num) ? (a['addedAt'] as num) : 0;
+      final bt = (b['addedAt'] is num) ? (b['addedAt'] as num) : 0;
+      return at.compareTo(bt);
+    });
 
   void _addItem(String raw) {
     final t = raw.trim();
@@ -54,7 +54,8 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
     FocusScope.of(context).unfocus();
   }
 
-  void _toggle(Map m) => _box.putAt(_items().indexOf(m), {...m, 'done': m['done'] != true});
+  void _toggle(Map m) =>
+      _box.putAt(_items().indexOf(m), {...m, 'done': m['done'] != true});
 
   void _remove(Map m) => _box.deleteAt(_items().indexOf(m));
 
@@ -67,32 +68,29 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
   @override
   Widget build(BuildContext context) {
     final c = AppTheme.of(context);
-    return AppBackground(
-      child: SafeArea(
-        child: Column(
-          children: [
-            _header(c),
-            _addRow(c),
-            _quickChips(c),
-            const SizedBox(height: 6),
-            Expanded(
-              child: ValueListenableBuilder(
-                valueListenable: _box.listenable(),
-                builder: (context, _, _) {
-                  final items = _items();
-                  if (items.isEmpty) return _empty(c);
-                  return ValueListenableBuilder(
-                    valueListenable: Hive.box('prices').listenable(),
-                    builder: (context, _, _) => _list(c, _items()),
-                  );
-                },
-              ),
-            ),
-            _totalBar(c),
-          ],
+    final body = Column(
+      children: [
+        if (!widget.embedded) _header(c),
+        _addRow(c),
+        _quickChips(c),
+        const SizedBox(height: 6),
+        Expanded(
+          child: ValueListenableBuilder(
+            valueListenable: _box.listenable(),
+            builder: (context, _, _) {
+              final items = _items();
+              if (items.isEmpty) return _empty(c);
+              return ValueListenableBuilder(
+                valueListenable: Hive.box('prices').listenable(),
+                builder: (context, _, _) => _list(c, _items()),
+              );
+            },
+          ),
         ),
-      ),
+        _totalBar(c),
+      ],
     );
+    return widget.embedded ? body : AppBackground(child: SafeArea(child: body));
   }
 
   Widget _header(AppColors c) {
@@ -136,13 +134,16 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
               decoration: InputDecoration(
                 hintText: 'আইটেম + পরিমাণ... (যেমন: ২ কেজি চাল)',
                 hintStyle: TextStyle(color: c.textSecondary, fontSize: 13),
-                prefixIcon: Icon(Icons.add_shopping_cart_rounded,
-                    size: 18, color: c.glow),
+                prefixIcon: Icon(
+                  Icons.add_shopping_cart_rounded,
+                  size: 18,
+                  color: c.glow,
+                ),
                 filled: true,
                 fillColor: c.cardColor,
                 isDense: true,
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(12),
                   borderSide: BorderSide.none,
                 ),
               ),
@@ -192,17 +193,29 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.shopping_cart_outlined, size: 42, color: c.textSecondary.withValues(alpha: 0.4)),
+            Icon(
+              Icons.shopping_cart_outlined,
+              size: 42,
+              color: c.textSecondary.withValues(alpha: 0.4),
+            ),
             const SizedBox(height: 10),
             Text(
               'তালিকা এখনো খালি',
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: c.textPrimary),
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: c.textPrimary,
+              ),
             ),
             const SizedBox(height: 6),
             Text(
               'উপরে লিখো, অথবা নিচের সাধারণ আইটেমে ট্যাপ করো।\nদাম আগে লিখে রাখলে মোট আপনা-আপনি হিসাব হবে।',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, color: c.textSecondary, height: 1.5),
+              style: TextStyle(
+                fontSize: 12,
+                color: c.textSecondary,
+                height: 1.5,
+              ),
             ),
           ],
         ),
@@ -228,7 +241,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
 
     return GlassCard(
       margin: const EdgeInsets.only(bottom: 8),
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(12),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       accent: done ? c.lowPriority : c.glow,
       child: Row(
@@ -243,7 +256,9 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                 style: TextStyle(
                   fontSize: 22,
                   height: 1,
-                  color: done ? c.primary : c.textSecondary.withValues(alpha: 0.6),
+                  color: done
+                      ? c.primary
+                      : c.textSecondary.withValues(alpha: 0.6),
                 ),
               ),
             ),
@@ -299,7 +314,11 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                       children: [
                         Text(
                           'দর নেই — ⚡ লেখো',
-                          style: TextStyle(fontSize: 11, color: c.glow, decoration: TextDecoration.underline),
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: c.glow,
+                            decoration: TextDecoration.underline,
+                          ),
                         ),
                       ],
                     ),
@@ -309,8 +328,11 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
           ),
           IconButton(
             onPressed: () => _remove(m),
-            icon: Icon(Icons.delete_outline_rounded,
-                size: 18, color: c.textSecondary.withValues(alpha: 0.5)),
+            icon: Icon(
+              Icons.delete_outline_rounded,
+              size: 18,
+              color: c.textSecondary.withValues(alpha: 0.5),
+            ),
           ),
         ],
       ),
@@ -327,24 +349,25 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
         final items = _items();
         if (items.isEmpty) return const SizedBox.shrink();
         final total = items.fold<double>(
-            0,
-            (s, m) =>
-                s +
-                (m['done'] == true
-                    ? 0
-                    : (estimateAmount(
-                              '${m['name']}',
-                              qty: (m['qty'] is num)
-                                  ? (m['qty'] as num).toDouble()
-                                  : 1.0,
-                              unit: '${m['unit'] ?? 'পিস'}',
-                            ) ??
-                            0)));
+          0,
+          (s, m) =>
+              s +
+              (m['done'] == true
+                  ? 0
+                  : (estimateAmount(
+                          '${m['name']}',
+                          qty: (m['qty'] is num)
+                              ? (m['qty'] as num).toDouble()
+                              : 1.0,
+                          unit: '${m['unit'] ?? 'পিস'}',
+                        ) ??
+                        0)),
+        );
         return Container(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
           child: GlassCard(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(12),
             accent: c.expense,
             child: Row(
               children: [

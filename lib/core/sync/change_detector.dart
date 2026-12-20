@@ -101,11 +101,16 @@ class ChangeDetector {
     required Map<String, RecordMeta> metas,
   }) {
     if (!snapshot.ok) {
+      final first = snapshot.blockingIssues.first;
       throw SyncException(
-        SyncErrorCodes.invalidState,
+        first.code,
         'Snapshot has ${snapshot.blockingIssues.length} blocking issues; '
         'upload refused.',
-        details: <String, Object?>{'issues': snapshot.blockingIssues.length},
+        details: <String, Object?>{
+          'issues': snapshot.blockingIssues.length,
+          'box': first.box,
+          if (first.module != null) 'module': first.module,
+        },
       );
     }
 
@@ -125,7 +130,11 @@ class ChangeDetector {
         for (final record in records) {
           scanned++;
           final envelope = record.envelope;
-          if (!serializedIds.add(envelope.id)) {
+          // Id শুধু নিজের box-এর ভেতরে অনন্য — একই key/id অন্য box-এ
+          // থাকা স্বাভাবিক (যেমন দুই box-এই 'settings')। আগে box ছাড়া
+          // global যাচাই হতো বলে আসল data-তে প্রথম sync-ই duplicate
+          // ধরে আটকে যেত।
+          if (!serializedIds.add(metaKey(record.box, envelope.id))) {
             changes.add(
               DetectedChange(
                 box: record.box,
@@ -156,33 +165,13 @@ class ChangeDetector {
     for (final meta in metas.values) {
       if (!meta.deleted) continue;
       tombstones++;
-      if (serializedIds.contains(meta.canonicalId)) {
-        changes.add(
-          DetectedChange(
-            box: meta.box,
-            module: meta.module,
-            id: meta.canonicalId,
-            kind: DetectedChangeKind.blocked,
-            hash: meta.contentHash,
-            reason: 'deleted_and_present',
-          ),
-        );
-        blocked++;
-      } else if (meta.syncStatus != SyncState.synced ||
-          meta.lastSyncedHash != null) {
-        // Tombstone compaction is intentionally outside the first backup.
-        changes.add(
-          DetectedChange(
-            box: meta.box,
-            module: meta.module,
-            id: meta.canonicalId,
-            kind: DetectedChangeKind.blocked,
-            hash: meta.contentHash,
-            reason: 'tombstone_upload_unsupported',
-          ),
-        );
-        blocked++;
-      }
+      // Tombstone কখনোই পুরো backup আটকাবে না। Record আবার থাকলে
+      // (deleted_and_present) বর্তমান record-টাই জেতে; কখনো sync না
+      // হওয়া মুছে-ফেলা record remote-এ জানানোর কিছু নেই; sync হওয়া
+      // record-এর মোছা এখনো propagate হয় না — সেটা পরে, কিন্তু তার
+      // জন্য বাকি সব data-র backup আটকে থাকা চলবে না। আগে এই দুই
+      // অবস্থাই blocked হয়ে invalid_state বার্তায় sync থামিয়ে দিত।
+      continue;
     }
 
     changes.sort((a, b) {

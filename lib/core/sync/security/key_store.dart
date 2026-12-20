@@ -572,6 +572,25 @@ class KeyStore {
     }
   }
 
+  /// True when [masterKey] is the key this [keyring] wraps (keyCheck match).
+  /// Used by the opt-in "remember unlock on this phone" path: the stored
+  /// master key is verified against the keyring before it is ever used, so
+  /// a stale/foreign stored key fails closed instead of corrupting a backup.
+  Future<bool> verifyMasterKey({
+    required Keyring keyring,
+    required List<int> masterKey,
+  }) async {
+    if (masterKey.length != 32) return false;
+    return bytesEqual(
+      await keyCheckBytes(
+        backend: backend,
+        key: masterKey,
+        label: 'lifeos-keycheck',
+      ),
+      keyring.keyCheck,
+    );
+  }
+
   /// Recovery Key path uses HKDF-SHA256, not the memory-hard passphrase KDF.
   Future<List<int>> unwrapWithRecoveryKey({
     required Keyring keyring,

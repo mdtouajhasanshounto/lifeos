@@ -67,4 +67,61 @@ void main() {
     expect(profile.fields, isEmpty);
     expect(profile.tags, isEmpty);
   });
+
+  test('v0 data migrates through v1 to v2 without touching tasks', () async {
+    await harness.seedTask(id: 'v0-task', title: 'ভার্সন শূন্য');
+    final meta = TaskManagerBoxes.box(TaskManagerBoxes.meta);
+    await meta.delete('schema_version');
+    await meta.delete('migrated_at');
+
+    expect(TaskManagerSchema.version, 0);
+    await TaskManagerSchema.migrate();
+
+    expect(TaskManagerSchema.version, 2);
+    expect(meta.get('migrated_at'), isA<String>());
+    expect(harness.tasks.values.single.id, 'v0-task');
+    expect(harness.tasks.values.single.title, 'ভার্সন শূন্য');
+  });
+
+  test('migration is idempotent and keeps task rows intact', () async {
+    await harness.seedTask(id: 'stable-task', title: 'স্থির');
+    await harness.seedTask(id: 'stable-task-2', title: 'স্থির ২');
+
+    await TaskManagerSchema.migrate();
+    await TaskManagerSchema.migrate();
+
+    expect(TaskManagerSchema.version, 2);
+    expect(harness.tasks.values.map((task) => task.id).toSet(), {
+      'stable-task',
+      'stable-task-2',
+    });
+  });
+
+  test('a newer schema version is never downgraded or repaired', () async {
+    await harness.seedTask(id: 'future-task', title: 'ভবিষ্যৎ');
+    final meta = TaskManagerBoxes.box(TaskManagerBoxes.meta);
+    await meta.put('schema_version', 99);
+    await meta.put('migrated_at', 'future-marker');
+
+    await TaskManagerSchema.migrate();
+
+    expect(TaskManagerSchema.version, 99);
+    expect(meta.get('migrated_at'), 'future-marker');
+    expect(harness.tasks.values.single.id, 'future-task');
+  });
+
+  test('all Taskflow boxes are opened and registered', () {
+    for (final name in <String>[
+      TaskManagerBoxes.lists,
+      TaskManagerBoxes.goals,
+      TaskManagerBoxes.projects,
+      TaskManagerBoxes.focusSessions,
+      TaskManagerBoxes.activityEvents,
+      TaskManagerBoxes.aiPlanDrafts,
+      TaskManagerBoxes.reminderRecords,
+    ]) {
+      expect(TaskManagerBoxes.all, contains(name));
+      expect(TaskManagerBoxes.box(name).isOpen, isTrue);
+    }
+  });
 }

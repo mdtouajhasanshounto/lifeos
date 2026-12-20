@@ -86,7 +86,7 @@ class TaskAiAssistant {
   static Future<AiTaskDraft?> draftTask(String input) async {
     final text = input.trim();
     if (text.isEmpty) return null;
-    final raw = await AiEnhancer.completeJson(_system, 'কাজের বর্ণনা:\n$text');
+    final raw = await AiEnhancer.completeJson(_system, 'কাজের বর্ণনা:\n$text', task: 'কাজের AI');
     return parseDraft(raw);
   }
 
@@ -111,6 +111,7 @@ class TaskAiAssistant {
     final raw = await AiEnhancer.completeJson(
       _system,
       'এই কাজটি আরও স্পষ্ট করো (শুধু যা বদলানো দরকার):\n$buffer',
+      task: 'কাজের AI',
     );
     return parseDraft(raw);
   }
@@ -119,6 +120,7 @@ class TaskAiAssistant {
     final raw = await AiEnhancer.completeJson(
       'তুমি সংক্ষেপক। শুধু ২-৩ বাক্যের বাংলা সারসংক্ষেপ দাও, কোনো JSON নয়।',
       'কাজ: ${task.title}\nবর্ণনা: ${task.description ?? ''}\nনোট: ${profile.notes ?? ''}',
+      task: 'সারাংশ',
     );
     final text = raw?.trim();
     if (text == null || text.isEmpty) return null;

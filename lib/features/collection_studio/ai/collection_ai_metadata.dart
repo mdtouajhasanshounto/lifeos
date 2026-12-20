@@ -69,7 +69,7 @@ Rules:
       fieldLines.isEmpty ? '(no custom fields)' : fieldLines,
     ].join('\n');
 
-    final raw = await AiEnhancer.completeJson(_system, prompt);
+    final raw = await AiEnhancer.completeJson(_system, prompt, task: 'Collection তথ্য');
     if (raw == null) return null;
     return _parse(raw, category);
   }

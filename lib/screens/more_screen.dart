@@ -2,22 +2,7 @@ import 'dart:async' show unawaited;
 
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
-import 'package:lifeos/core/sync/auth/token_store.dart'
-    show FlutterSecureStorageBackend;
-import 'package:lifeos/core/sync/sync_repository.dart' show SyncRepository;
-import 'package:lifeos/core/sync/ui/nebula/nebula_page.dart';
-import 'package:lifeos/core/sync/ui/preview_sync_controller.dart';
-import 'package:lifeos/core/sync/ui/sync_settings_screen.dart';
-import 'package:lifeos/core/sync/ui/sync_setup_screen.dart';
-import 'package:lifeos/core/sync/ui/sync_ui_contract.dart';
-import 'package:lifeos/core/sync/wiring/production_sync.dart'
-    show ProductionSyncBundle;
-import 'package:lifeos/core/sync/wiring/sync_config_store.dart'
-    show SyncConfigStore;
-import 'package:lifeos/core/sync/wiring/sync_controller_provider.dart'
-    show SyncControllerProvider;
-import 'package:lifeos/core/sync/wiring/sync_setup_controller.dart'
-    show DefaultProductionBundleFactory, SyncSetupController;
+import 'package:lifeos/core/sync/ui/sync_route.dart' show openBackupSync;
 import 'package:lifeos/models/habit.dart';
 import 'package:lifeos/services/ai_enhancer.dart';
 import 'package:lifeos/services/ai_fix_store.dart';
@@ -126,7 +111,7 @@ class MoreScreen extends StatelessWidget {
                   ),
                   decoration: BoxDecoration(
                     color: t.cardColor,
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(12),
                     border: Border.all(
                       color: selected
                           ? t.glow
@@ -486,7 +471,7 @@ class MoreScreen extends StatelessWidget {
     required VoidCallback onTap,
   }) {
     return InkWell(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(12),
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -542,7 +527,7 @@ class MoreScreen extends StatelessWidget {
             final prov = AiSettings.provider;
             return GlassCard(
               padding: const EdgeInsets.all(16),
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -820,7 +805,7 @@ class MoreScreen extends StatelessWidget {
             final habits = box.values.take(3).toList();
             return GlassCard(
               padding: const EdgeInsets.all(16),
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -907,7 +892,7 @@ class MoreScreen extends StatelessWidget {
         const SizedBox(height: 12),
         GlassCard(
           padding: const EdgeInsets.all(4),
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(12),
           child: _toolTile(
             c,
             icon: Icons.backup_rounded,
@@ -921,63 +906,9 @@ class MoreScreen extends StatelessWidget {
     );
   }
 
-  /// Default path is still the local-only preview. Production is selected
-  /// only after the explicit onboarding flow has written the flag, config,
-  /// keystore credential and wrapped keyring.
-  Future<void> _openSync(BuildContext context) async {
-    final resolution = await _makeProvider().resolve();
-    if (!context.mounted) return;
-
-    if (!resolution.isPreview && resolution.bundle != null) {
-      _pushSyncScreen(
-        context,
-        resolution.controller,
-        bundle: resolution.bundle,
-      );
-      return;
-    }
-
-    Navigator.of(context).push(
-      NebulaPage.route<void>(
-        SyncSetupScreen(
-          onSubmit: (input) async {
-            final bundle = await _makeSetupController().setup(input);
-            if (!context.mounted) return;
-            Navigator.of(context).pop();
-            _pushSyncScreen(context, bundle.controller, bundle: bundle);
-          },
-          onPreview: () => _pushSyncScreen(context, PreviewSyncController()),
-          onBack: () => Navigator.of(context).pop(),
-        ),
-      ),
-    );
-  }
-
-  void _pushSyncScreen(
-    BuildContext context,
-    SyncUiController controller, {
-    ProductionSyncBundle? bundle,
-  }) {
-    Navigator.of(context).push(
-      NebulaPage.route<void>(
-        _SyncRouteScreen(controller: controller, bundle: bundle),
-      ),
-    );
-  }
-
-  SyncControllerProvider _makeProvider() => SyncControllerProvider(
-    configStore: SyncConfigStore(),
-    storage: const FlutterSecureStorageBackend(),
-    repository: SyncRepository.instance,
-    factory: const DefaultProductionBundleFactory(),
-  );
-
-  SyncSetupController _makeSetupController() => SyncSetupController(
-    configStore: SyncConfigStore(),
-    storage: const FlutterSecureStorageBackend(),
-    repository: SyncRepository.instance,
-    factory: const DefaultProductionBundleFactory(),
-  );
+  /// Setup করা থাকলে settings, নইলে খাতা setup (restore সহ) — একটাই
+  /// shared পথ (sync_route.dart), home chip-ও এটাই ব্যবহার করে।
+  Future<void> _openSync(BuildContext context) => openBackupSync(context);
 
   Widget _buildAbout(AppColors c) {
     return Column(
@@ -987,7 +918,7 @@ class MoreScreen extends StatelessWidget {
         const SizedBox(height: 12),
         GlassCard(
           padding: const EdgeInsets.all(16),
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(12),
           child: Column(
             children: [
               Icon(Icons.auto_awesome_rounded, color: c.glow, size: 30),
@@ -1080,14 +1011,14 @@ class _TreeCardState extends State<_TreeCard> {
     final c = widget.c;
     return GlassCard(
       padding: EdgeInsets.zero,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(12),
       child: Column(
         children: [
           Row(
             children: [
               Expanded(
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(12),
                   onTap: widget.onOpen,
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(14, 14, 4, 14),
@@ -1105,7 +1036,7 @@ class _TreeCardState extends State<_TreeCard> {
                                 widget.color.withValues(alpha: 0.4),
                               ],
                             ),
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(12),
                             boxShadow: [
                               BoxShadow(
                                 color: widget.color.withValues(alpha: 0.35),
@@ -1221,39 +1152,6 @@ class _TreeCardState extends State<_TreeCard> {
             ),
         ],
       ),
-    );
-  }
-}
-
-/// Owns exactly one NEBULA sync route so no controller or HTTP client is
-/// leaked when the page is popped. A production bundle owns its controller.
-class _SyncRouteScreen extends StatefulWidget {
-  const _SyncRouteScreen({required this.controller, this.bundle});
-
-  final SyncUiController controller;
-  final ProductionSyncBundle? bundle;
-
-  @override
-  State<_SyncRouteScreen> createState() => _SyncRouteScreenState();
-}
-
-class _SyncRouteScreenState extends State<_SyncRouteScreen> {
-  @override
-  void dispose() {
-    final bundle = widget.bundle;
-    if (bundle != null) {
-      bundle.dispose();
-    } else {
-      widget.controller.dispose();
-    }
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SyncSettingsScreen(
-      controller: widget.controller,
-      onBack: () => Navigator.of(context).pop(),
     );
   }
 }

@@ -8,6 +8,7 @@
 /// - the privacy guard runs on every payload and aborts on forbidden fields.
 library;
 
+import '../hive_box_access.dart';
 import 'package:hive/hive.dart';
 import 'package:lifeos/core/sync/module_registry.dart';
 import 'package:lifeos/core/sync/privacy_policy.dart';
@@ -246,7 +247,7 @@ class BackupSerializer {
         skipped.add(spec.box);
         continue;
       }
-      final box = Hive.box<dynamic>(spec.box);
+      final box = hiveUserBox(spec.box);
       final boxRecords = _serializeBox(spec, box, issues);
       if (boxRecords.isEmpty) continue;
       moduleMeta[spec.module] = spec;

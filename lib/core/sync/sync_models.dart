@@ -185,11 +185,19 @@ abstract final class SyncModules {
     'task_filters': 'tasks',
     'task_versions': 'tasks',
     'task_trash': 'tasks',
+    'task_lists': 'tasks',
+    'goals': 'tasks',
+    'projects': 'tasks',
+    'focus_sessions': 'tasks',
+    'activity_events': 'tasks',
+    'ai_plan_drafts': 'tasks',
+    'reminder_records': 'tasks',
     'notes': 'notes',
     'note_meta': 'notes',
     'notes_media': 'notes',
     'notes_versions': 'notes',
     'ai_trees': 'notes',
+    'bazar': 'notes',
     'habits': 'habits',
     'inbox': 'inbox',
     'deen_settings': 'deen_personal',
@@ -206,6 +214,9 @@ abstract final class SyncModules {
     'collection_templates': 'collections',
     'collection_meta': 'collections',
     'settings': 'settings',
+    'qr_history': 'history',
+    'nova_history': 'history',
+    'life_tools': 'life_tools',
   };
 
   /// Hard exclusions (Doc 03 §5.1). Never scanned by Phase 3.
@@ -214,8 +225,6 @@ abstract final class SyncModules {
     'content_data',
     'content_meta',
     'learned_fixes',
-    'nova_history',
-    'qr_history',
   };
 
   static const List<String> syncableBoxes = [
@@ -233,11 +242,19 @@ abstract final class SyncModules {
     'task_filters',
     'task_versions',
     'task_trash',
+    'task_lists',
+    'goals',
+    'projects',
+    'focus_sessions',
+    'activity_events',
+    'ai_plan_drafts',
+    'reminder_records',
     'notes',
     'note_meta',
     'notes_media',
     'notes_versions',
     'ai_trees',
+    'bazar',
     'habits',
     'inbox',
     'deen_settings',
@@ -254,6 +271,9 @@ abstract final class SyncModules {
     'collection_templates',
     'collection_meta',
     'settings',
+    'qr_history',
+    'nova_history',
+    'life_tools',
   ];
 
   static String moduleForBox(String box) => boxModules[box] ?? box;

@@ -20,6 +20,7 @@ void main() {
     await Hive.openBox('tasbih_session');
     await Hive.openBox('deen_meta');
     await Hive.openBox('memorization');
+    await Hive.openBox('deen_review');
   });
 
   tearDownAll(() async {

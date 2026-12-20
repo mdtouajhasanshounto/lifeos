@@ -5,6 +5,9 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:lifeos/features/task_manager/screens/task_details_screen.dart';
 import 'package:lifeos/features/task_manager/screens/task_edit_center_screen.dart';
 import 'package:lifeos/features/task_manager/screens/task_edit_screen.dart';
+import 'package:lifeos/features/task_manager/screens/taskflow_workspace_screen.dart';
+import 'package:lifeos/features/task_manager/services/task_duplicate_service.dart';
+import 'package:lifeos/features/task_manager/services/task_operations.dart';
 import 'package:lifeos/models/expense.dart';
 import 'package:lifeos/models/task.dart';
 import 'package:lifeos/services/ai_enhancer.dart';
@@ -465,6 +468,7 @@ class _TasksScreenState extends State<TasksScreen> {
                     ),
                   ),
                   const Spacer(),
+                  _workspaceButton(c),
                   IconButton(
                     icon: Icon(
                       Icons.dashboard_customize_rounded,
@@ -585,7 +589,7 @@ class _TasksScreenState extends State<TasksScreen> {
       padding: const EdgeInsets.fromLTRB(10, 6, 12, 6),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
       child: Row(
@@ -790,7 +794,7 @@ class _TasksScreenState extends State<TasksScreen> {
     final card = GlassCard(
       margin: const EdgeInsets.only(right: 16, bottom: 8),
       padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(12),
       accent: t.isCompleted
           ? c.lowPriority
           : (t.deadline != null &&
@@ -802,30 +806,34 @@ class _TasksScreenState extends State<TasksScreen> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => _toggleComplete(t),
-            child: Padding(
-              padding: const EdgeInsets.all(4),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 250),
-                width: 22,
-                height: 22,
-                decoration: BoxDecoration(
-                  color: t.isCompleted ? c.lowPriority : Colors.transparent,
-                  borderRadius: BorderRadius.circular(7),
-                  border: Border.all(
-                    color: t.isCompleted ? c.lowPriority : c.textSecondary,
-                    width: 2,
+          Semantics(
+            button: true,
+            label: t.isCompleted ? 'আবার খোলো' : 'শেষ করো',
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _toggleComplete(t),
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 250),
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: t.isCompleted ? c.lowPriority : Colors.transparent,
+                    borderRadius: BorderRadius.circular(7),
+                    border: Border.all(
+                      color: t.isCompleted ? c.lowPriority : c.textSecondary,
+                      width: 2,
+                    ),
                   ),
+                  child: t.isCompleted
+                      ? const Icon(
+                          Icons.check_rounded,
+                          size: 15,
+                          color: Colors.white,
+                        )
+                      : null,
                 ),
-                child: t.isCompleted
-                    ? const Icon(
-                        Icons.check_rounded,
-                        size: 15,
-                        color: Colors.white,
-                      )
-                    : null,
               ),
             ),
           ),
@@ -1054,7 +1062,7 @@ class _TasksScreenState extends State<TasksScreen> {
       margin: const EdgeInsets.only(right: 16, top: 2, bottom: 8),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.22),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
       ),
       alignment: align,
       padding: const EdgeInsets.symmetric(horizontal: 22),
@@ -1129,26 +1137,22 @@ class _TasksScreenState extends State<TasksScreen> {
     return c.lowPriority;
   }
 
-  void _toggleComplete(Task t) {
+  Future<void> _toggleComplete(Task t) async {
     final completing = !t.isCompleted;
-    setState(() {
-      t.isCompleted = completing;
-      t.completedAt = completing ? DateTime.now() : null;
-    });
-    t.addHistory(
-      completing ? 'শেষ' : 'ফেরানো',
-      completing ? 'কাজটি শেষ হলো ✓' : 'আবার খোলা হলো',
-    );
-    t.save();
-
-    if (completing) {
+    // Completion, status, completedAt, updatedAt, history and the single
+    // recurrence path all live in TaskOperations. The UI must never
+    // pre-mutate `isCompleted` before calling the idempotent engine.
+    final spawned = await TaskOperations.setCompleted(t, completing);
+    if (!mounted) return;
+    if (completing && spawned != null) {
       final rec = t.recurrenceObj;
-      if (rec != null) {
-        _spawnNextInstance(t, rec);
-      }
-      if (t.expectedCost != null && t.expectedCost! > 0 && !t.expenseSaved) {
-        _askSaveExpense(t);
-      }
+      _snack('🔁 পরের সংঘটন বসানো হলো${rec == null ? '' : ' (${rec.label})'}');
+    }
+    if (completing &&
+        t.expectedCost != null &&
+        t.expectedCost! > 0 &&
+        !t.expenseSaved) {
+      await _askSaveExpense(t);
     }
   }
 
@@ -1212,12 +1216,20 @@ class _TasksScreenState extends State<TasksScreen> {
           note: note,
         ),
       );
-      t.addHistory('লিংক', '৳${marketNum(cost)} Money-তে expense হিসেবে');
-      t.save();
+      await TaskOperations.addHistory(
+        t,
+        'লিংক',
+        '৳${marketNum(cost)} Money-তে expense হিসেবে',
+        action: 'expense_linked',
+      );
       _snack('💸 ৳${marketNum(cost)} expense হিসেবে সেভ হলো');
     } else {
-      t.addHistory('লিংক', 'expense হিসেবে সেভ করা হলো না');
-      t.save();
+      await TaskOperations.addHistory(
+        t,
+        'লিংক',
+        'expense হিসেবে সেভ করা হলো না',
+        action: 'expense_link_skipped',
+      );
     }
   }
 
@@ -1227,29 +1239,6 @@ class _TasksScreenState extends State<TasksScreen> {
     if (t.category == 'Study') return 'education';
     if (t.category == 'Home') return 'home';
     return 'other';
-  }
-
-  void _spawnNextInstance(Task t, Recurrence rec) {
-    final now = DateTime.now();
-    final box = Hive.box<Task>('tasks');
-    box.add(
-      Task(
-        id: now.millisecondsSinceEpoch.toString(),
-        title: t.title,
-        description: t.description,
-        priority: t.priority,
-        createdAt: now,
-        deadline: rec.nextOccurrence(from: now, time: t.deadline),
-        category: t.category,
-        parentId: t.parentId,
-        order: t.order,
-        items: t.items,
-        expectedCost: t.expectedCost,
-        location: t.location,
-        recurrence: rec.toMap(),
-      )..addHistory('তৈরি', '🔁 পুনরাবৃত্তি থেকে নতুন সংঘটন'),
-    );
-    _snack('🔁 পরের সংঘটন বসানো হলো (${rec.label})');
   }
 
   // ── Node menu (P3) ─────────────────────────────────────────────────────
@@ -1463,61 +1452,26 @@ class _TasksScreenState extends State<TasksScreen> {
       ),
     );
     if (ok != true || ctrl.text.trim().isEmpty) return;
-    final box = Hive.box<Task>('tasks');
-    final now = DateTime.now();
     setState(() {
       _expanded.add(parent.id);
     });
-    final child = Task(
-      id: now.millisecondsSinceEpoch.toString(),
-      title: ctrl.text.trim(),
-      priority: 1,
-      createdAt: now,
-      parentId: parent.id,
-      order: box.values.where((e) => e.parentId == parent.id).length,
-      category: parent.category,
-    )..addHistory('তৈরি', 'সাব-কাজ হিসেবে যোগ হলো');
-    box.add(child);
+    await TaskOperations.addSubtask(parent, ctrl.text);
   }
 
-  void _duplicate(Task t) {
-    final box = Hive.box<Task>('tasks');
-    final now = DateTime.now();
-    final copy = Task(
-      id: now.millisecondsSinceEpoch.toString(),
-      title: t.title,
-      priority: t.priority,
-      createdAt: now,
-      deadline: t.deadline,
-      category: t.category,
-      parentId: t.parentId,
-      order: t.order,
-      items: t.items,
-      expectedCost: t.expectedCost,
-      recurrence: t.recurrence,
-    )..addHistory('নকল', '"${t.title}" থেকে নকল করা হলো');
-    box.add(copy);
+  Future<void> _duplicate(Task t) async {
+    await TaskDuplicateService.duplicate(t);
+    if (!mounted) return;
     _snack('📋 নকল হলো');
   }
 
-  void _toggleArchive(Task t) {
-    setState(() {
-      t.archived = !t.archived;
-    });
-    t.addHistory(
-      t.archived ? 'আর্কাইভ' : 'ফেরানো',
-      t.archived ? 'আর্কাইভে রাখা হলো 📦' : 'আর্কাইভ থেকে ফেরানো হলো ↩️',
-    );
-    t.save();
+  Future<void> _toggleArchive(Task t) async {
+    await TaskOperations.archive(t, !t.archived);
+    if (!mounted) return;
     _snack(t.archived ? '📦 আর্কাইভে রাখা হলো' : '↩️ ফেরানো হলো');
   }
 
-  void _deleteSubtree(Task t) {
-    final box = Hive.box<Task>('tasks');
-    for (final kid in box.values.where((e) => e.parentId == t.id).toList()) {
-      _deleteSubtree(kid);
-    }
-    t.delete();
+  Future<void> _deleteSubtree(Task t) async {
+    await TaskOperations.deleteSubtree(t);
   }
 
   Future<bool> _confirmDelete(Task t) async {
@@ -1550,7 +1504,7 @@ class _TasksScreenState extends State<TasksScreen> {
       ),
     );
     if (ok == true) {
-      _deleteSubtree(t);
+      await _deleteSubtree(t);
       return true;
     }
     return false;
@@ -1723,6 +1677,44 @@ class _TasksScreenState extends State<TasksScreen> {
     );
   }
 
+  Widget _workspaceButton(AppColors c) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 4),
+      child: Material(
+        color: c.primary.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: _openWorkspace,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.space_dashboard_rounded, size: 15, color: c.primary),
+                const SizedBox(width: 5),
+                Text(
+                  'Taskflow',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: c.primary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openWorkspace() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const TaskflowWorkspaceScreen()),
+    );
+  }
+
   void _openDetails(Task task) {
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => TaskDetailsScreen(taskId: task.id)),
@@ -1764,7 +1756,7 @@ class _TasksScreenState extends State<TasksScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
           decoration: BoxDecoration(
             color: isSelected ? c.primary.withValues(alpha: 0.18) : c.cardColor,
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color: isSelected ? c.primary : Colors.transparent,
             ),

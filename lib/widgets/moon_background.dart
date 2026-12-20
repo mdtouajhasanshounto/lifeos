@@ -9,6 +9,8 @@ class MoonBackground extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppTheme.of(context);
+    // কালো বিন্দু pack-এ লাল চাঁদ নয় — শুধু কালো + বিন্দু-জালি।
+    if (c.dot) return const SizedBox.shrink();
     return Positioned.fill(
       child: IgnorePointer(
         child: RepaintBoundary(
@@ -31,15 +33,18 @@ class _MoonPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     // নরম আলো — উপরের ডানে
     final halo = Paint()
-      ..shader = RadialGradient(
-        colors: [
-          glow.withValues(alpha: light ? 0.10 : 0.16),
-          Colors.transparent,
-        ],
-      ).createShader(Rect.fromCircle(
-        center: Offset(size.width * 0.82, size.height * 0.16),
-        radius: size.width * 0.5,
-      ));
+      ..shader =
+          RadialGradient(
+            colors: [
+              glow.withValues(alpha: light ? 0.10 : 0.16),
+              Colors.transparent,
+            ],
+          ).createShader(
+            Rect.fromCircle(
+              center: Offset(size.width * 0.82, size.height * 0.16),
+              radius: size.width * 0.5,
+            ),
+          );
     canvas.drawRect(Offset.zero & size, halo);
 
     // চাঁদ (শুধু আলোকরশ্মি প্রতিফলন — সরল বৃত্ত)
@@ -48,8 +53,7 @@ class _MoonPainter extends CustomPainter {
     canvas.drawCircle(
       center,
       r * 2.1,
-      Paint()
-        ..color = glow.withValues(alpha: light ? 0.05 : 0.09),
+      Paint()..color = glow.withValues(alpha: light ? 0.05 : 0.09),
     );
     canvas.drawCircle(
       center,
@@ -61,7 +65,12 @@ class _MoonPainter extends CustomPainter {
     canvas.drawCircle(
       center,
       r * 0.78,
-      Paint()..color = Color.lerp(glow, Colors.white, 0.6)!.withValues(alpha: light ? 0.75 : 0.9),
+      Paint()
+        ..color = Color.lerp(
+          glow,
+          Colors.white,
+          0.6,
+        )!.withValues(alpha: light ? 0.75 : 0.9),
     );
 
     // কয়েকটা স্থির তারা (fixed seed, কোনো randomness প্রতি build-এ নেই)

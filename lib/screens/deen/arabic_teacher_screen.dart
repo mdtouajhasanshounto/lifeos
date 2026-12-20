@@ -217,7 +217,7 @@ class _ArabicTeacherScreenState extends State<ArabicTeacherScreen> {
                     ),
                     decoration: BoxDecoration(
                       color: c.cardColor,
-                      borderRadius: BorderRadius.circular(26),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                     child: Row(
                       children: [
@@ -328,7 +328,7 @@ class _ArabicTeacherScreenState extends State<ArabicTeacherScreen> {
         width: double.maxFinite,
         decoration: BoxDecoration(
           color: c.cardColor,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(12),
         ),
         padding: const EdgeInsets.all(12),
         child: Column(

@@ -15,6 +15,14 @@ class TaskManagerBoxes {
   static const filters = 'task_filters';
   static const meta = 'task_meta';
 
+  static const lists = 'task_lists';
+  static const goals = 'goals';
+  static const projects = 'projects';
+  static const focusSessions = 'focus_sessions';
+  static const activityEvents = 'activity_events';
+  static const aiPlanDrafts = 'ai_plan_drafts';
+  static const reminderRecords = 'reminder_records';
+
   static const all = <String>[
     profiles,
     covers,
@@ -23,6 +31,13 @@ class TaskManagerBoxes {
     templates,
     filters,
     meta,
+    lists,
+    goals,
+    projects,
+    focusSessions,
+    activityEvents,
+    aiPlanDrafts,
+    reminderRecords,
   ];
 
   static Future<void> openAll() async {

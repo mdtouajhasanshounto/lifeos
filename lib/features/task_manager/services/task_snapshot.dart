@@ -27,6 +27,13 @@ class TaskSnapshot {
     'recurrence': t.recurrence,
     'history': t.history,
     'expenseSaved': t.expenseSaved,
+    'listId': t.listId,
+    'status': t.status,
+    'tags': t.tags,
+    'updatedAt': t.updatedAt?.toIso8601String(),
+    'seriesId': t.seriesId,
+    'dependencyIds': t.dependencyIds,
+    'templateId': t.templateId,
   };
 
   static Task fromMap(dynamic src) {
@@ -54,6 +61,13 @@ class TaskSnapshot {
       recurrence: _mapOrNull(m['recurrence']),
       history: _listOfMaps(m['history']),
       expenseSaved: m['expenseSaved'] == true,
+      listId: m['listId'] as String?,
+      status: m['status'] as String?,
+      tags: _listOfStrings(m['tags']),
+      updatedAt: _date(m['updatedAt']),
+      seriesId: m['seriesId'] as String?,
+      dependencyIds: _listOfStrings(m['dependencyIds']),
+      templateId: m['templateId'] as String?,
     );
   }
 
@@ -76,5 +90,14 @@ class TaskSnapshot {
         .whereType<Map>()
         .map((e) => e.map((k, value) => MapEntry(k.toString(), value)))
         .toList();
+  }
+
+  static List<String>? _listOfStrings(dynamic v) {
+    if (v is! List) return null;
+    final out = <String>[];
+    for (final item in v) {
+      if (item is String) out.add(item);
+    }
+    return out;
   }
 }

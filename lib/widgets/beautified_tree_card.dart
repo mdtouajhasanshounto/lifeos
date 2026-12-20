@@ -94,7 +94,7 @@ class _BeautifiedTreeCardState extends State<BeautifiedTreeCard>
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
         decoration: BoxDecoration(
           color: c.cardColor.withValues(alpha: 0.55),
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(color: c.glow.withValues(alpha: 0.18)),
           boxShadow: [
             BoxShadow(
@@ -245,7 +245,7 @@ class _BeautifiedTreeCardState extends State<BeautifiedTreeCard>
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
                 color: c.glow.withValues(alpha: 0.18),
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(12),
               ),
               child: Text(
                 '✨ ${_tree.fixCount}',
@@ -271,7 +271,7 @@ class _BeautifiedTreeCardState extends State<BeautifiedTreeCard>
                         ? c.secondary
                         : c.textSecondary)
                     .withValues(alpha: 0.18),
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(12),
               ),
               child: Text(
                 widget.aiSource == 'gemini' ? '🌐 Gemini' : '🤖 offline',

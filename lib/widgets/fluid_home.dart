@@ -1,10 +1,10 @@
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:lifeos/models/task.dart';
 import 'package:lifeos/models/expense.dart';
 import 'package:lifeos/models/note.dart';
-import 'package:lifeos/models/habit.dart';
 import 'package:lifeos/models/inbox_item.dart';
 import 'package:lifeos/services/money_intel.dart';
 import 'package:lifeos/services/text_normalizer.dart';
@@ -12,9 +12,7 @@ import 'package:lifeos/theme/app_theme.dart';
 import 'package:lifeos/screens/screenshot_inbox_screen.dart';
 import 'package:lifeos/screens/clipboard_inbox_screen.dart';
 import 'package:lifeos/screens/qr_scanner_screen.dart';
-import 'package:lifeos/screens/habits_screen.dart';
 import 'package:lifeos/screens/debts_screen.dart';
-import 'package:lifeos/nova/nova_screen.dart';
 
 /// 🌊 Fluid Home — module "বাবল" ধীরে ভাসে; tap → pulse + যাবে জায়গায়।
 /// একটাই AnimationController + Transform → ৬০fps-এ সস্তা। Layoutে setState নেই।
@@ -35,7 +33,6 @@ class _FluidHomeState extends State<FluidHome>
   )..repeat();
 
   int? _pulse;
-  bool _showWsBubble = true;
 
   Future<void> _bang(int id, VoidCallback open) async {
     if (mounted) setState(() => _pulse = id);
@@ -71,19 +68,6 @@ class _FluidHomeState extends State<FluidHome>
                   color: c.textSecondary,
                 ),
               ),
-              const Spacer(),
-              IconButton(
-                onPressed: () => setState(() => _showWsBubble = !_showWsBubble),
-                visualDensity: VisualDensity.compact,
-                tooltip: 'Workspace বুদবুদ',
-                icon: Icon(
-                  _showWsBubble
-                      ? Icons.account_tree_rounded
-                      : Icons.account_tree_outlined,
-                  size: 16,
-                  color: c.glow.withValues(alpha: 0.8),
-                ),
-              ),
             ],
           ),
         ),
@@ -95,43 +79,69 @@ class _FluidHomeState extends State<FluidHome>
 
   Widget _buildBoard(AppColors c) {
     final notes = Hive.box<Note>('notes').length;
-    final pending =
-        Hive.box<Task>('tasks').values.where((t) => !t.isCompleted).length;
-    final todaySpend =
-        MoneyIntel.daySpend(Hive.box<Expense>('expenses'), DateTime.now());
+    final pending = Hive.box<Task>('tasks').values
+        .where((t) => !t.isCompleted)
+        .length;
+    final todaySpend = MoneyIntel.daySpend(
+      Hive.box<Expense>('expenses'),
+      DateTime.now(),
+    );
     final inbox = Hive.box<InboxItem>('inbox').length;
     final clip = Hive.box('clipboard').length;
     final qr = Hive.box('qr_history').length;
-    final habits = Hive.box<Habit>('habits').length;
     final debts = Hive.box('debts').length;
 
     final entries = <_FB>[
-      _FB(Icons.sticky_note_2_rounded, c.primary, 'নোট', notes.toString(),
-          () => widget.onOpenTab(2)),
-      _FB(Icons.balance_rounded, c.income, 'দেনা-পাওনা', debts.toString(),
-          () => _open(const DebtsScreen())),
-      _FB(Icons.fact_check_rounded, c.glow, 'কাজ', pending.toString(),
-          () => widget.onOpenTab(1)),
-      _FB(Icons.account_balance_wallet_rounded, c.income, 'অর্থ',
-          _shortMoney(todaySpend), () => widget.onOpenTab(3)),
-      _FB(Icons.image_search_rounded, c.mediumPriority, 'স্ক্রিনশট',
-          inbox.toString(), () => _open(const ScreenshotInboxScreen())),
-      _FB(Icons.content_paste_rounded, c.secondary, 'ক্লিপবোর্ড',
-          clip.toString(), () => _open(const ClipboardInboxScreen())),
-      _FB(Icons.qr_code_2_rounded, c.glow, 'QR', qr.toString(),
-          () => _open(const QrScannerScreen())),
-      _FB(Icons.loop_rounded, c.lowPriority, 'অভ্যাস', habits.toString(),
-          () => _open(const HabitsScreen())),
-      _FB(Icons.calculate_rounded, c.primary, 'NOVA', '🧮',
-          () => _open(const NovaScreen())),
+      _FB(
+        Icons.sticky_note_2_rounded,
+        c.primary,
+        'নোট',
+        notes.toString(),
+        () => widget.onOpenTab(2),
+      ),
+      _FB(
+        Icons.balance_rounded,
+        c.income,
+        'দেনা-পাওনা',
+        debts.toString(),
+        () => _open(const DebtsScreen()),
+      ),
+      _FB(
+        Icons.fact_check_rounded,
+        c.glow,
+        'কাজ',
+        pending.toString(),
+        () => widget.onOpenTab(1),
+      ),
+      _FB(
+        Icons.account_balance_wallet_rounded,
+        c.income,
+        'অর্থ',
+        _shortMoney(todaySpend),
+        () => widget.onOpenTab(3),
+      ),
+      _FB(
+        Icons.image_search_rounded,
+        c.mediumPriority,
+        'স্ক্রিনশট',
+        inbox.toString(),
+        () => _open(const ScreenshotInboxScreen()),
+      ),
+      _FB(
+        Icons.content_paste_rounded,
+        c.secondary,
+        'ক্লিপবোর্ড',
+        clip.toString(),
+        () => _open(const ClipboardInboxScreen()),
+      ),
+      _FB(
+        Icons.qr_code_2_rounded,
+        c.glow,
+        'QR',
+        qr.toString(),
+        () => _open(const QrScannerScreen()),
+      ),
     ];
-    if (_showWsBubble) {
-      entries.insert(
-        0,
-        _FB(Icons.settings_rounded, c.mediumPriority, 'আরও', '⚙',
-            () => widget.onOpenTab(4)),
-      );
-    }
 
     return LayoutBuilder(
       builder: (context, cons) {
@@ -169,7 +179,11 @@ class _FluidHomeState extends State<FluidHome>
                                   duration: const Duration(milliseconds: 240),
                                   curve: Curves.easeOutBack,
                                   child: _bubble(
-                                      c, s, () => _bang(i, entries[i].onTap), entries[i]),
+                                    c,
+                                    s,
+                                    () => _bang(i, entries[i].onTap),
+                                    entries[i],
+                                  ),
                                 ),
                               ),
                             ),
@@ -212,7 +226,10 @@ class _FluidHomeState extends State<FluidHome>
               e.color.withValues(alpha: 0.08),
             ],
           ),
-          border: Border.all(color: e.color.withValues(alpha: 0.55), width: 1.2),
+          border: Border.all(
+            color: e.color.withValues(alpha: 0.55),
+            width: 1.2,
+          ),
           boxShadow: [
             BoxShadow(
               color: e.color.withValues(alpha: 0.28),
@@ -263,8 +280,10 @@ class _FluidHomeState extends State<FluidHome>
 
   String _shortMoney(double v) {
     if (v <= 0) return '৳0';
-    if (v >= 100000) return '৳${TextNormalizer.banglaDigits((v / 100000).round().toString())}L';
-    if (v >= 1000) return '৳${TextNormalizer.banglaDigits((v / 1000).round().toString())}k';
+    if (v >= 100000)
+      return '৳${TextNormalizer.banglaDigits((v / 100000).round().toString())}L';
+    if (v >= 1000)
+      return '৳${TextNormalizer.banglaDigits((v / 1000).round().toString())}k';
     return MoneyIntel.fmt(v);
   }
 
@@ -301,7 +320,9 @@ class _WavePainter extends CustomPainter {
     final path1 = Path()..moveTo(0, size.height);
     for (var x = 0.0; x <= size.width; x += 8) {
       path1.lineTo(
-          x, size.height * 0.55 + 6 * math.sin(x / size.width * 4 * 3.14159265));
+        x,
+        size.height * 0.55 + 6 * math.sin(x / size.width * 4 * 3.14159265),
+      );
     }
     path1.lineTo(size.width, size.height);
     path1.close();
@@ -312,8 +333,10 @@ class _WavePainter extends CustomPainter {
       ..color = secondary.withValues(alpha: 0.06);
     final path2 = Path()..moveTo(0, size.height);
     for (var x = 0.0; x <= size.width; x += 8) {
-      path2.lineTo(x,
-          size.height * 0.72 + 4 * math.cos(x / size.width * 6 * 3.14159265));
+      path2.lineTo(
+        x,
+        size.height * 0.72 + 4 * math.cos(x / size.width * 6 * 3.14159265),
+      );
     }
     path2.lineTo(size.width, size.height);
     path2.close();

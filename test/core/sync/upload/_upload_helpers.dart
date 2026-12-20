@@ -183,10 +183,47 @@ class MemoryRemoteTransport implements RemoteTransport {
   }
 
   @override
-  Future<RemoteTreeSnapshot> readTree(String sha) => throw const SyncException(
-    SyncErrorCodes.invalidState,
-    'Not used by upload fixtures.',
-  );
+  Future<RemoteTreeSnapshot> readTree(String sha) async =>
+      RemoteTreeSnapshot(
+        sha: sha,
+        truncated: false,
+        entries: <RemoteTreeEntrySnapshot>[
+          for (final entry in blobsByPath.entries)
+            RemoteTreeEntrySnapshot(
+              path: entry.key,
+              mode: '100644',
+              type: 'blob',
+              sha: entry.key,
+              size: entry.value.length,
+            ),
+        ],
+      );
+
+  @override
+  Future<RemoteBlobSnapshot> readBlobByPath(
+    String path, {
+    required String expectedSha256,
+    RemoteRequestPriority priority = RemoteRequestPriority.metadata,
+  }) async {
+    log.add('readBlobByPath');
+    final bytes = blobsByPath[path] ?? blobsBySha[expectedSha256];
+    if (bytes == null) {
+      throw TransportNotFoundException(RemoteOperation.readBlob, 404);
+    }
+    if (!corruptReadBlobs) {
+      return RemoteBlobSnapshot(
+        sha: expectedSha256,
+        bytes: bytes,
+        encoding: 'base64',
+      );
+    }
+    final tampered = Uint8List.fromList(bytes)..[0] = bytes[0] ^ 0xff;
+    return RemoteBlobSnapshot(
+      sha: expectedSha256,
+      bytes: tampered,
+      encoding: 'base64',
+    );
+  }
 
   @override
   Future<RemotePublishResult> publish(RemotePublishRequest request) async {

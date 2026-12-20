@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifeos/core/sync/conflict/conflict_resolver.dart';
 import 'package:lifeos/core/sync/ui/conflict_center_screen.dart';
-import 'package:lifeos/core/sync/ui/nebula/nebula_tokens.dart';
+import 'package:lifeos/theme/app_theme.dart';
 
 class FakeConflictPort implements ConflictActionPort {
   final List<({String id, ConflictAction action})> calls =
@@ -38,37 +38,38 @@ ConflictCenterItem item({
   requiresDetach: requiresDetach,
 );
 
+Widget _app(Widget home) =>
+    MaterialApp(theme: AppTheme.build(AppColors.glass), home: home);
+
 void main() {
   testWidgets('renders typed conflict data and routes actions to the port', (
     tester,
   ) async {
     final port = FakeConflictPort();
-    final config = const NebulaPerfConfig.lowEnd().copyWith(
-      enableHaptics: false,
-    );
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: ConflictCenterScreen(
+      _app(
+        ConflictCenterScreen(
           items: <ConflictCenterItem>[item(copyId: 'copy-1')],
           port: port,
-          config: config,
         ),
       ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Conflict Center'), findsOneWidget);
+    expect(find.text('দ্বন্দ্ব কেন্দ্র'), findsOneWidget);
     expect(find.textContaining('notes · same-field'), findsOneWidget);
-    expect(find.text('state: open'), findsOneWidget);
-    expect(find.text('fields: title, tags'), findsOneWidget);
-    expect(find.text('Keep local'), findsOneWidget);
-    expect(find.text('Keep remote'), findsOneWidget);
-    expect(find.text('Keep both'), findsOneWidget);
-    expect(find.text('Edit & save'), findsOneWidget);
+    expect(find.text('অবস্থা'), findsOneWidget);
+    expect(find.text('open'), findsOneWidget);
+    expect(find.text('বদলানো ক্ষেত্র'), findsOneWidget);
+    expect(find.text('title, tags'), findsOneWidget);
+    expect(find.text('এই ফোনেরটা রাখুন'), findsOneWidget);
+    expect(find.text('ব্যাকআপেরটা রাখুন'), findsOneWidget);
+    expect(find.text('দুটোই রাখুন'), findsOneWidget);
+    expect(find.text('সম্পাদনা করে সংরক্ষণ'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Keep both'));
-    await tester.tap(find.text('Keep both'));
+    await tester.ensureVisible(find.text('দুটোই রাখুন'));
+    await tester.tap(find.text('দুটোই রাখুন'));
     await tester.pumpAndSettle();
     expect(port.calls, hasLength(1));
     expect(port.calls.single.id, 'conflict-1');
@@ -80,13 +81,10 @@ void main() {
     tester,
   ) async {
     final port = FakeConflictPort();
-    final config = const NebulaPerfConfig.lowEnd().copyWith(
-      enableHaptics: false,
-    );
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: ConflictCenterScreen(
+      _app(
+        ConflictCenterScreen(
           items: <ConflictCenterItem>[
             item(
               id: 'conflict-2',
@@ -95,34 +93,32 @@ void main() {
             ),
           ],
           port: port,
-          config: config,
         ),
       ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Detach'), findsOneWidget);
-    expect(find.text('Keep local'), findsNothing);
-    expect(find.textContaining('1 detach required'), findsOneWidget);
+    expect(find.text('আলাদা করুন'), findsOneWidget);
+    expect(find.text('এই ফোনেরটা রাখুন'), findsNothing);
+    expect(find.textContaining('১টি আলাদা করা দরকার'), findsOneWidget);
 
-    await tester.tap(find.text('Detach'));
+    await tester.tap(find.text('আলাদা করুন'));
     await tester.pumpAndSettle();
     expect(port.calls.single.action, ConflictAction.detach);
   });
 
   testWidgets('empty state is safe and secret-free', (tester) async {
     await tester.pumpWidget(
-      MaterialApp(
-        home: ConflictCenterScreen(
+      _app(
+        ConflictCenterScreen(
           items: const <ConflictCenterItem>[],
           port: FakeConflictPort(),
-          config: const NebulaPerfConfig.lowEnd(),
         ),
       ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('No open conflicts.'), findsOneWidget);
+    expect(find.text('কোনো খোলা দ্বন্দ্ব নেই।'), findsOneWidget);
     expect(find.textContaining('Exception'), findsNothing);
   });
 }

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
@@ -96,6 +97,41 @@ class CollectionImageStore {
         '${dir.path}${Platform.pathSeparator}${const Uuid().v4()}.$ext',
       );
       await source.copy(target.path);
+      return target.path;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// লিংক থেকে cover ছবি ডাউনলোড করে নিজের জায়গায় রাখে।
+  ///
+  /// ব্যর্থ হলে null — আইটেম ছবি ছাড়াই তৈরি হবে, আটকাবে না।
+  /// বড়/অ-ছবি উত্তর বাদ দেওয়া হয় যাতে ভুল ফাইল cover না হয়।
+  static Future<String?> importFromUrl(String? url) async {
+    if (url == null || url.isEmpty) return null;
+    try {
+      final response = await http
+          .get(Uri.parse(url))
+          .timeout(const Duration(seconds: 15));
+      if (response.statusCode < 200 || response.statusCode >= 400) {
+        return null;
+      }
+      final bytes = response.bodyBytes;
+      if (bytes.isEmpty || bytes.length > 8 * 1024 * 1024) return null;
+      final type = response.headers['content-type'] ?? '';
+      final ext = type.contains('png')
+          ? 'png'
+          : type.contains('webp')
+          ? 'webp'
+          : (type.contains('image')
+                ? 'jpg'
+                : _extensionOf(Uri.tryParse(url)?.path ?? url));
+      if (ext == null) return null;
+      final dir = await coversDirectory();
+      final target = File(
+        '${dir.path}${Platform.pathSeparator}${const Uuid().v4()}.$ext',
+      );
+      await target.writeAsBytes(bytes, flush: true);
       return target.path;
     } catch (_) {
       return null;

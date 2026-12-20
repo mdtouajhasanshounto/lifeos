@@ -114,7 +114,7 @@ class _CalcTabState extends State<CalcTab> {
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   gradient: LinearGradient(colors: [c.primary, c.glow]),
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(12),
                   boxShadow: [BoxShadow(color: c.glow.withValues(alpha: 0.35), blurRadius: 14, offset: const Offset(0, 4))],
                 ),
                 child: Text('=  হিসাব', style: TextStyle(color: Colors.black, fontSize: 17, fontWeight: FontWeight.w800)),
@@ -232,7 +232,7 @@ class _CalcTabState extends State<CalcTab> {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
         decoration: BoxDecoration(
           color: selected ? c.primary : c.cardColor.withValues(alpha: 0.7),
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(12),
         ),
         child: Text(t, style: TextStyle(color: selected ? Colors.black : c.textPrimary, fontSize: 12.5, fontWeight: FontWeight.w700)),
       ),
@@ -246,7 +246,7 @@ class _CalcTabState extends State<CalcTab> {
         onTap: onTap,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-          decoration: BoxDecoration(color: c.cardColor.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(16), border: Border.all(color: c.primary.withValues(alpha: 0.35))),
+          decoration: BoxDecoration(color: c.cardColor.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(12), border: Border.all(color: c.primary.withValues(alpha: 0.35))),
           child: Text(t, style: TextStyle(color: c.primary, fontSize: 13, fontWeight: FontWeight.w700)),
         ),
       ),
@@ -262,7 +262,7 @@ Widget _actionChipWidget(BuildContext context, IconData icon, String label, Void
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
         color: c.glow.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: c.glow.withValues(alpha: 0.4)),
       ),
       child: Row(

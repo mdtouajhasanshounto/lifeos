@@ -26,7 +26,7 @@ class TaskCoverView extends StatelessWidget {
     required this.task,
     required this.config,
     this.height = 168,
-    this.borderRadius = const BorderRadius.all(Radius.circular(20)),
+    this.borderRadius = const BorderRadius.all(Radius.circular(12)),
     this.showTitle = true,
     this.subtitle,
     this.trailing,
@@ -134,7 +134,7 @@ class TaskCoverView extends StatelessWidget {
                   ),
                   decoration: BoxDecoration(
                     color: Colors.black.withValues(alpha: 0.28),
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: BorderRadius.circular(12),
                     border: Border.all(
                       color: Colors.white.withValues(alpha: 0.18),
                     ),

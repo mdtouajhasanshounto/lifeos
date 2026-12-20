@@ -323,7 +323,7 @@ class CardRenderer extends StatelessWidget {
         return Align(
           alignment: Alignment.center,
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(99),
+            borderRadius: BorderRadius.circular(10),
             child: LinearProgressIndicator(
               value: (value / max).clamp(0, 1),
               minHeight: math.max(2, layer.height),

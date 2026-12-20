@@ -163,7 +163,7 @@ class _JoinLabScreenState extends State<JoinLabScreen> {
                           const SizedBox(height: 14),
                           GlassCard(
                             padding: const EdgeInsets.all(12),
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(12),
                             child: Text(
                               'যুক্ত রূপ স্ক্রিনে আরবি ফন্টে সঠিক আকৃতি পায় — যেমন ব+ত = بت। শুধু অক্ষর জোড়া দেওয়াতেই অ্যাপ নিজে শুদ্ধ বাঁশি-আকৃতির জোড়া দেখায়।',
                               style: TextStyle(
@@ -229,7 +229,7 @@ class _JoinLabScreenState extends State<JoinLabScreen> {
     final pct = total > 0 ? known / total : 0.0;
     return GlassCard(
       padding: const EdgeInsets.all(16),
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -317,9 +317,9 @@ class _JoinLabScreenState extends State<JoinLabScreen> {
         final hard = DeenStore.isHard(k);
         return Material(
           color: c.cardColor,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
           child: InkWell(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(12),
             onTap: () => _showNonJoiner(c, l),
             child: Padding(
               padding: const EdgeInsets.all(8),
@@ -379,9 +379,9 @@ class _JoinLabScreenState extends State<JoinLabScreen> {
     final hard = DeenStore.isHard(item.markKey);
     return Material(
       color: c.cardColor,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(12),
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         onTap: () => _showJoinDetail(c, item),
         child: Padding(
           padding: const EdgeInsets.all(8),
@@ -486,7 +486,7 @@ class _JoinLabScreenState extends State<JoinLabScreen> {
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: c.glow.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(18),
+                    borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
                     l.letter,
@@ -702,7 +702,7 @@ class _JoinLabScreenState extends State<JoinLabScreen> {
               padding: const EdgeInsets.symmetric(vertical: 16),
               decoration: BoxDecoration(
                 color: c.glow.withValues(alpha: 0.10),
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(12),
               ),
               child: Text(
                 item.word,
@@ -854,9 +854,9 @@ class _JoinLabScreenState extends State<JoinLabScreen> {
   Widget _quizCard(AppColors c) {
     return Material(
       color: c.cardColor,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(12),
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         onTap: () => _startQuiz(c),
         child: Padding(
           padding: const EdgeInsets.all(14),
@@ -867,7 +867,7 @@ class _JoinLabScreenState extends State<JoinLabScreen> {
                 height: 46,
                 decoration: BoxDecoration(
                   color: c.primary.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: const Center(
                   child: Text('🧪', style: TextStyle(fontSize: 22)),
@@ -1052,7 +1052,7 @@ class _JoinQuizSheetState extends State<_JoinQuizSheet> {
           padding: const EdgeInsets.symmetric(vertical: 14),
           decoration: BoxDecoration(
             color: c.glow.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(12),
           ),
           child: Text(
             q.prompt,

@@ -333,7 +333,7 @@ class _ArabicJourneyScreenState extends State<ArabicJourneyScreen> {
                           if (_weak.isEmpty)
                             GlassCard(
                               padding: const EdgeInsets.all(16),
-                              borderRadius: BorderRadius.circular(16),
+                              borderRadius: BorderRadius.circular(12),
                               child: Text(
                                 '🎉 কোনো কঠিন নেই! পড়ার সময় কোনো কিছু আটকালে ⚠️ দাও — এখানে এসে বারবার দেখবে।',
                                 style: TextStyle(
@@ -377,7 +377,7 @@ class _ArabicJourneyScreenState extends State<ArabicJourneyScreen> {
   ) {
     return GlassCard(
       padding: const EdgeInsets.all(16),
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -472,7 +472,7 @@ class _ArabicJourneyScreenState extends State<ArabicJourneyScreen> {
         const SizedBox(height: 8),
         GlassCard(
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(12),
           child: Column(
             children: [
               _amalRow(
@@ -704,11 +704,11 @@ class _ArabicJourneyScreenState extends State<ArabicJourneyScreen> {
     final pct = cat.total == 0 ? 0.0 : cat.known / cat.total;
     return GlassCard(
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(12),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
           onTap: _catTarget(cat.label),
           child: Row(
         children: [
@@ -801,7 +801,7 @@ class _ArabicJourneyScreenState extends State<ArabicJourneyScreen> {
   Widget _weakCard(AppColors c, WeakItem w) {
     return GlassCard(
       padding: const EdgeInsets.all(13),
-      borderRadius: BorderRadius.circular(15),
+      borderRadius: BorderRadius.circular(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

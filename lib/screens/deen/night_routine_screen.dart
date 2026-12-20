@@ -210,7 +210,7 @@ class _NightRoutineScreenState extends State<NightRoutineScreen> {
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: c.lowPriority.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(12),
             ),
             child: Text(
               '🌙 আজকের রুটিনের সব ধাপ শেষ হয়েছে। অনুশীলন সম্পন্ন — বাকি আখিরাতের উপর ভরসা।',
@@ -225,7 +225,7 @@ class _NightRoutineScreenState extends State<NightRoutineScreen> {
           ),
         GlassCard(
           padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -337,9 +337,9 @@ class _NightRoutineScreenState extends State<NightRoutineScreen> {
         Expanded(
           child: Material(
             color: isDone ? c.lowPriority : c.glow,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(12),
             child: InkWell(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(12),
               onTap: () {
                 DeenStore.toggleNightStep(s.duaId);
                 if (!isDone && !last) {
@@ -415,9 +415,9 @@ class _NightRoutineScreenState extends State<NightRoutineScreen> {
           : isDone
           ? c.lowPriority.withValues(alpha: 0.08)
           : c.cardColor,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(12),
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         onTap: () => setState(() => _i = idx),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),

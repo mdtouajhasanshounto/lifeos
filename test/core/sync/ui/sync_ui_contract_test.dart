@@ -50,6 +50,9 @@ void main() {
       expect(SyncUiState(phase: SyncUiPhase.blocked).canConnect, isTrue);
       expect(SyncUiState(phase: SyncUiPhase.error).canConnect, isTrue);
       expect(SyncUiState(phase: SyncUiPhase.synced).canStart, isTrue);
+      // ব্যর্থতার পর আবার চেষ্টা করা যায় — নইলে sync আটকে থাকে।
+      expect(SyncUiState(phase: SyncUiPhase.error).canStart, isTrue);
+      expect(SyncUiState(phase: SyncUiPhase.blocked).canStart, isTrue);
     });
 
     test('progress is clamped and copyWith preserves safe fields', () {

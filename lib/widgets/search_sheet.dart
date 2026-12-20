@@ -62,7 +62,7 @@ class _SearchSheetState extends State<SearchSheet> {
                     filled: true,
                     fillColor: c.cardColor,
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(12),
                       borderSide: BorderSide.none,
                     ),
                   ),
@@ -102,7 +102,7 @@ class _SearchSheetState extends State<SearchSheet> {
         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
         decoration: BoxDecoration(
           color: c.primary.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(color: c.primary.withValues(alpha: 0.3)),
         ),
         child: Text(label,

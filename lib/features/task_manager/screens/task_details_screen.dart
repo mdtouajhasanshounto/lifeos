@@ -12,6 +12,7 @@ import '../models/task_profile.dart';
 import '../repositories/task_cover_repository.dart';
 import '../repositories/task_profile_repository.dart';
 import '../repositories/task_version_repository.dart';
+import '../services/task_copy_text.dart';
 import '../services/task_operations.dart';
 import '../widgets/task_cover_view.dart';
 import '../widgets/task_ui.dart';
@@ -59,6 +60,29 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
               onPressed: () => Navigator.of(context).maybePop(),
             ),
             title: const Text('কাজের বিস্তারিত'),
+            actions: [
+              if (task != null)
+                IconButton(
+                  tooltip: 'বিস্তারিত কপি',
+                  icon: Icon(
+                    Icons.content_copy_rounded,
+                    color: c.textPrimary,
+                  ),
+                  onPressed: () async {
+                    await copyTaskText(
+                      taskDetailText(
+                        task,
+                        children: TaskOperations.childrenOf(task.id),
+                      ),
+                    );
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('📋 বিস্তারিত কপি হয়েছে')),
+                      );
+                    }
+                  },
+                ),
+            ],
           ),
           body: OceanBackground(
             child: task == null
@@ -142,7 +166,7 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
           TaskSectionCard(
             title: 'বর্ণনা',
             emoji: '📝',
-            child: Text(
+            child: SelectableText(
               task.description!,
               style: TextStyle(
                 fontSize: 13,
@@ -390,7 +414,7 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: c.cardColor.withValues(alpha: 0.45),
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(10),
             border: Border.all(color: c.textSecondary.withValues(alpha: 0.12)),
           ),
           child: Row(
@@ -669,7 +693,7 @@ class _FocusSessionSheetState extends State<_FocusSessionSheet> {
     return Container(
       decoration: BoxDecoration(
         color: c.surfaceColor,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
       ),
       padding: EdgeInsets.fromLTRB(
         20,

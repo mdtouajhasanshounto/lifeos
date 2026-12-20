@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:lifeos/services/screenshot_qr_logic.dart';
 import 'package:lifeos/theme/app_theme.dart';
 
-enum QrType { url, wifi, phone, email, location, event, contact, text }
+enum QrType { url, wifi, phone, email, location, event, contact, payment, text }
 
 /// A structured interpretation of a raw QR payload.
 class QrScan {
@@ -28,6 +29,8 @@ class QrScan {
         return 'ইভেন্ট';
       case QrType.contact:
         return 'কন্টাক্ট';
+      case QrType.payment:
+        return 'টাকা পাঠানো';
       case QrType.text:
         return 'টেক্সট';
     }
@@ -42,17 +45,14 @@ class QrScan {
       final f = <String, String>{};
       for (final part in body.split(';')) {
         final eq = part.indexOf(':');
-        if (eq > 0) f[part.substring(0, eq).toUpperCase()] = part.substring(eq + 1);
+        if (eq > 0)
+          f[part.substring(0, eq).toUpperCase()] = part.substring(eq + 1);
       }
-      return QrScan(
-        QrType.wifi,
-        v,
-        {
-          'SSID': f['S'] ?? '',
-          'Password': f['P'] ?? '',
-          'Security': f['T'] ?? 'nopass',
-        },
-      );
+      return QrScan(QrType.wifi, v, {
+        'SSID': f['S'] ?? '',
+        'Password': f['P'] ?? '',
+        'Security': f['T'] ?? 'nopass',
+      });
     }
     // Phone
     final tel = RegExp(r'^TEL:([^;]+)', caseSensitive: false).firstMatch(v);
@@ -60,14 +60,23 @@ class QrScan {
       return QrScan(QrType.phone, v, {'Number': tel.group(1)!});
     }
     // Email
-    final mail = RegExp(r'^MATMSG:TO:([^;]+)', caseSensitive: false).firstMatch(v);
+    final mail = RegExp(
+      r'^MATMSG:TO:([^;]+)',
+      caseSensitive: false,
+    ).firstMatch(v);
     if (mail != null) {
       return QrScan(QrType.email, v, {'Email': mail.group(1)!});
     }
     // Geo
-    final geo = RegExp(r'^GEO:([\d.\-]+),([\d.\-]+)', caseSensitive: false).firstMatch(v);
+    final geo = RegExp(
+      r'^GEO:([\d.\-]+),([\d.\-]+)',
+      caseSensitive: false,
+    ).firstMatch(v);
     if (geo != null) {
-      return QrScan(QrType.location, v, {'Latitude': geo.group(1)!, 'Longitude': geo.group(2)!});
+      return QrScan(QrType.location, v, {
+        'Latitude': geo.group(1)!,
+        'Longitude': geo.group(2)!,
+      });
     }
     // MECARD
     final mecard = RegExp(r'^MECARD:(.*)$', caseSensitive: false).firstMatch(v);
@@ -75,12 +84,19 @@ class QrScan {
       return QrScan(QrType.contact, v, _contactFromRaw(mecard.group(1)!));
     }
     // vCard
-    if (v.toUpperCase().contains('BEGIN:VCARD') || v.toUpperCase().startsWith('VCARD')) {
+    if (v.toUpperCase().contains('BEGIN:VCARD') ||
+        v.toUpperCase().startsWith('VCARD')) {
       return QrScan(QrType.contact, v, _contactFromVcf(v));
     }
     // Event
-    if (v.toUpperCase().contains('BEGIN:VEVENT') || v.toUpperCase().contains('BEGIN:VEVENT')) {
+    if (v.toUpperCase().contains('BEGIN:VEVENT') ||
+        v.toUpperCase().contains('BEGIN:VEVENT')) {
       return QrScan(QrType.event, v, _eventFromRaw(v));
+    }
+    // বিকাশ/নগদ নম্বর
+    final pay = QrPayload.paymentOf(v);
+    if (pay != null) {
+      return QrScan(QrType.payment, v, {'Service': pay.$1, 'Number': pay.$2});
     }
     // URL
     if (v.startsWith('http://') || v.startsWith('https://')) {
@@ -164,8 +180,10 @@ class QrScan {
   }
 
   static String _fmtIcs(String v) {
-    if (v.length == 6) return '${v.substring(0, 2)}:${v.substring(2, 4)}:${v.substring(4, 6)}';
-    if (v.length == 8) return '${v.substring(0, 4)}-${v.substring(4, 6)}-${v.substring(6, 8)}';
+    if (v.length == 6)
+      return '${v.substring(0, 2)}:${v.substring(2, 4)}:${v.substring(4, 6)}';
+    if (v.length == 8)
+      return '${v.substring(0, 4)}-${v.substring(4, 6)}-${v.substring(6, 8)}';
     return v;
   }
 
@@ -189,7 +207,12 @@ class QrTypeCard extends StatelessWidget {
   final bool showSensitive;
   final ValueChanged<String> onOpenUrl;
 
-  const QrTypeCard({super.key, required this.scan, this.showSensitive = false, required this.onOpenUrl});
+  const QrTypeCard({
+    super.key,
+    required this.scan,
+    this.showSensitive = false,
+    required this.onOpenUrl,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -201,7 +224,7 @@ class QrTypeCard extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: c.cardColor.withValues(alpha: 0.7),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: c.primary.withValues(alpha: 0.25)),
       ),
       child: Column(
@@ -211,11 +234,19 @@ class QrTypeCard extends StatelessWidget {
             children: [
               Icon(_iconFor(scan.type), size: 18, color: c.primary),
               const SizedBox(width: 8),
-              Text(scan.typeLabel, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: c.primary)),
+              Text(
+                scan.typeLabel,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: c.primary,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 10),
-          for (final e in entries) _field(context, c, e.key, e.value, hiddenKeys.contains(e.key)),
+          for (final e in entries)
+            _field(context, c, e.key, e.value, hiddenKeys.contains(e.key)),
           if (scan.type == QrType.url)
             Padding(
               padding: const EdgeInsets.only(top: 6),
@@ -230,7 +261,13 @@ class QrTypeCard extends StatelessWidget {
     );
   }
 
-  Widget _field(BuildContext context, AppColors c, String key, String value, bool sensitive) {
+  Widget _field(
+    BuildContext context,
+    AppColors c,
+    String key,
+    String value,
+    bool sensitive,
+  ) {
     final icon = Icon(Icons.copy_rounded, size: 14, color: c.textSecondary);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
@@ -238,7 +275,14 @@ class QrTypeCard extends StatelessWidget {
         children: [
           SizedBox(
             width: 74,
-            child: Text(key, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: c.textSecondary)),
+            child: Text(
+              key,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: c.textSecondary,
+              ),
+            ),
           ),
           Expanded(
             child: GestureDetector(
@@ -246,7 +290,12 @@ class QrTypeCard extends StatelessWidget {
                 Clipboard.setData(ClipboardData(text: value));
                 ScaffoldMessenger.of(context)
                   ..hideCurrentSnackBar()
-                  ..showSnackBar(const SnackBar(content: Text('কপি হয়েছে'), backgroundColor: Colors.green));
+                  ..showSnackBar(
+                    const SnackBar(
+                      content: Text('কপি হয়েছে'),
+                      backgroundColor: Colors.green,
+                    ),
+                  );
               },
               child: Text(
                 sensitive && !showSensitive ? '••••••••' : value,
@@ -264,7 +313,12 @@ class QrTypeCard extends StatelessWidget {
               Clipboard.setData(ClipboardData(text: value));
               ScaffoldMessenger.of(context)
                 ..hideCurrentSnackBar()
-                ..showSnackBar(const SnackBar(content: Text('কপি হয়েছে'), backgroundColor: Colors.green));
+                ..showSnackBar(
+                  const SnackBar(
+                    content: Text('কপি হয়েছে'),
+                    backgroundColor: Colors.green,
+                  ),
+                );
             },
             child: icon,
           ),
@@ -289,6 +343,8 @@ class QrTypeCard extends StatelessWidget {
         return Icons.event_rounded;
       case QrType.contact:
         return Icons.contact_page_rounded;
+      case QrType.payment:
+        return Icons.payments_rounded;
       case QrType.text:
         return Icons.notes_rounded;
     }

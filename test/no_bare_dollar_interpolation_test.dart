@@ -12,10 +12,6 @@ import 'package:flutter_test/flutter_test.dart';
 /// যেসব জায়গায় ইন্টারপোলেট করা আইডেন্টিফায়ার আসলেই String, সেগুলো
 /// নিচে কারণসহ তালিকাভুক্ত — নতুন কোনো জায়গা এলে টেস্ট লাল হবে।
 const _knownStringInterpolations = <String, String>{
-  'lib/nova/nova_engine.dart:219': "name হলো String প্যারামিটার",
-  'lib/nova/nova_engine.dart:231': "name হলো String প্যারামিটার",
-  'lib/nova/nova_engine.dart:238': "name হলো String প্যারামিটার",
-  'lib/nova/nova_mods_calc.dart:102': 'f হলো String',
   'lib/services/text_normalizer.dart:148': 'esc হলো String (রেগেক্স)',
   'lib/widgets/screenshot_review_sheet.dart:119':
       'photo ও stamp দুটোই String',

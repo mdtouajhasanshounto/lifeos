@@ -1,16 +1,21 @@
 import 'dart:async';
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:lifeos/models/expense.dart';
 import 'package:lifeos/models/inbox_item.dart';
 import 'package:lifeos/models/note.dart';
+import 'package:lifeos/models/task.dart';
 import 'package:lifeos/services/ai_enhancer.dart';
 import 'package:lifeos/services/tree_text_parser.dart';
 import 'package:lifeos/services/ocr_service.dart';
 import 'package:lifeos/services/screenshot_parser.dart';
+import 'package:lifeos/services/screenshot_qr_logic.dart';
 import 'package:lifeos/services/detect_text.dart';
 import 'package:lifeos/services/shared_inbox.dart';
 import 'package:lifeos/theme/app_theme.dart';
@@ -18,7 +23,11 @@ import 'package:lifeos/widgets/app_background.dart';
 import 'package:lifeos/widgets/beautified_tree_card.dart';
 import 'package:lifeos/widgets/entrance_item.dart';
 import 'package:lifeos/widgets/screenshot_review_sheet.dart';
+import 'package:lifeos/widgets/slim_glass_card.dart';
 
+/// Screenshot Inbox — screenshot/share এলেই auto জমা, OCR লেখা থেকে
+/// শিরোনাম ও ধরন (রসিদ/চ্যাট/লেখা/অন্য), grid কার্ড, খোঁজা, এক চাপে
+/// খরচ/নোট/কাজ।
 class ScreenshotInboxScreen extends StatefulWidget {
   const ScreenshotInboxScreen({super.key});
 
@@ -30,7 +39,9 @@ class _ScreenshotInboxScreenState extends State<ScreenshotInboxScreen> {
   Timer? _timer;
   bool _processing = false;
   final _picker = ImagePicker();
-  bool _isNudgedByShare = false;
+  bool _draining = false;
+  String _query = '';
+  ShotKind? _filter;
 
   @override
   void initState() {
@@ -46,8 +57,8 @@ class _ScreenshotInboxScreenState extends State<ScreenshotInboxScreen> {
   }
 
   Future<void> _drainShared() async {
-    if (_isNudgedByShare) return;
-    _isNudgedByShare = true;
+    if (_draining) return;
+    _draining = true;
     try {
       final inbox = Hive.box<InboxItem>('inbox');
       while (true) {
@@ -60,67 +71,58 @@ class _ScreenshotInboxScreenState extends State<ScreenshotInboxScreen> {
             'text': (share['text'] as String? ?? ''),
             'type': TextInsight.typeOf(share['text'] as String? ?? ''),
             'at': now.toIso8601String(),
-            'sensitive': TextInsight.isSensitive(share['text'] as String? ?? ''),
+            'sensitive': TextInsight.isSensitive(
+              share['text'] as String? ?? '',
+            ),
             'starred': false,
           });
         } else if (share['type'] == 'image' && share['path'] != null) {
-          inbox.add(InboxItem(
-            id: DateTime.now().millisecondsSinceEpoch.toString(),
-            path: share['path'] as String?,
-            receivedAt: DateTime.now(),
-          ));
+          inbox.add(
+            InboxItem(
+              id: DateTime.now().millisecondsSinceEpoch.toString(),
+              path: share['path'] as String?,
+              receivedAt: DateTime.now(),
+            ),
+          );
         }
       }
       _maybeAutoProcess();
     } finally {
-      _isNudgedByShare = false;
+      _draining = false;
     }
   }
 
   void _maybeAutoProcess() {
     if (_processing) return;
-    final bpin = Hive.box<InboxItem>('inbox')
-        .values
+    final pending = Hive.box<InboxItem>('inbox').values
         .where((e) => !e.processed)
         .toList();
-    if (bpin.isEmpty) return;
-    _process(bpin.first);
+    if (pending.isEmpty) return;
+    _process(pending.first);
   }
 
   Future<void> _pickFromGallery() async {
     final file = await _picker.pickImage(source: ImageSource.gallery);
     if (file == null) return;
-    final item = InboxItem(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      path: file.path,
-      receivedAt: DateTime.now(),
+    await Hive.box<InboxItem>('inbox').add(
+      InboxItem(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        path: file.path,
+        receivedAt: DateTime.now(),
+      ),
     );
-    await Hive.box<InboxItem>('inbox').add(item);
     _maybeAutoProcess();
   }
 
   Future<void> _process(InboxItem item) async {
     _processing = true;
     try {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              item.path != null ? 'OCR পড়ছে...' : 'বিশ্লেষণ হচ্ছে...',
-              style: const TextStyle(color: Colors.white),
-            ),
-            duration: const Duration(seconds: 2),
-            backgroundColor: Colors.black87,
-          ),
-        );
-      }
-      String text;
-      if (item.path != null) {
-        text = await OcrService.extractText(item.path!);
-      } else {
-        text = item.text ?? '';
-      }
+      _toast(item.path != null ? 'OCR পড়ছে...' : 'বিশ্লেষণ হচ্ছে...');
+      final text = item.path != null
+          ? await OcrService.extractText(item.path!)
+          : (item.text ?? '');
       item.ocrText = text;
+      item.kind = ScreenshotClassify.of(text).kind.name;
       await item.save();
       if (!mounted) return;
       final result = ScreenshotParser.parse(text);
@@ -131,16 +133,9 @@ class _ScreenshotInboxScreenState extends State<ScreenshotInboxScreen> {
         builder: (_) => ScreenshotReviewSheet(item: item, result: result),
       );
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('OCR ব্যর্থ: $e', style: const TextStyle(color: Colors.white)),
-            backgroundColor: Colors.black87,
-          ),
-        );
-      }
+      _toast('OCR ব্যর্থ: $e', isError: true);
       item
-        ..kind = 'error'
+        ..kind = ShotKind.other.name
         ..processed = true
         ..save();
     } finally {
@@ -157,113 +152,170 @@ class _ScreenshotInboxScreenState extends State<ScreenshotInboxScreen> {
     _maybeAutoProcess();
   }
 
-  Future<void> _showDetails(InboxItem item) async {
-    final c = AppTheme.of(context);
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: c.surfaceColor,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+  ShotInfo _info(InboxItem item) =>
+      ScreenshotClassify.of(item.ocrText ?? item.text ?? '');
+
+  void _toast(String msg, {bool isError = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(msg, style: const TextStyle(color: Colors.white)),
+          backgroundColor: isError ? Colors.black87 : Colors.green,
+          duration: const Duration(seconds: 2),
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (item.path != null && File(item.path!).existsSync()) ...[
-              ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: Image.file(File(item.path!), height: 160, width: double.infinity, fit: BoxFit.cover),
-              ),
-              const SizedBox(height: 14),
-            ],
-            Text('OCR টেক্সট', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c.textSecondary)),
-            const SizedBox(height: 8),
-            Container(
-              width: double.infinity,
-              constraints: const BoxConstraints(maxHeight: 220),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(color: c.cardColor, borderRadius: BorderRadius.circular(14)),
-              child: SingleChildScrollView(
-                child: SelectableText(
-                  item.ocrText ?? item.text ?? '—',
-                  style: TextStyle(fontSize: 13, color: c.textPrimary),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                FilledButton.tonalIcon(
-                  onPressed: () {
-                    Navigator.pop(context);
-                    _aiRewrite(item);
-                  },
-                  style: FilledButton.styleFrom(
-                    backgroundColor: c.glow.withValues(alpha: 0.14),
-                    foregroundColor: c.glow,
-                  ),
-                  icon: const Icon(Icons.edit_note_rounded, size: 18),
-                  label: const Text('✨ AI লেখা'),
-                ),
-                const SizedBox(width: 10),
-                FilledButton.tonalIcon(
-                  onPressed: () {
-                    Navigator.pop(context);
-                    _aiAnalyze(item);
-                  },
-                  style: FilledButton.styleFrom(
-                    backgroundColor: c.primary.withValues(alpha: 0.14),
-                    foregroundColor: c.primary,
-                  ),
-                  icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-                  label: const Text('AI গাছ'),
-                ),
-                const SizedBox(width: 10),
-                FilledButton.tonalIcon(
-                  onPressed: () {
-                    Navigator.pop(context);
-                    _addNote(item);
-                  },
-                  style: FilledButton.styleFrom(
-                    backgroundColor: c.secondary.withValues(alpha: 0.14),
-                    foregroundColor: c.secondary,
-                  ),
-                  icon: const Icon(Icons.note_add_rounded, size: 18),
-                  label: const Text('নোটে যোগ'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                TextButton.icon(
-                  onPressed: () {
-                    Navigator.pop(context);
-                    _reprocess(item);
-                  },
-                  icon: Icon(Icons.refresh_rounded, color: c.primary),
-                  label: Text('আবার প্রসেস', style: TextStyle(color: c.primary)),
-                ),
-                const SizedBox(width: 12),
-                IconButton.filled(
-                  onPressed: () {
-                    item.delete();
-                    Navigator.pop(context);
-                  },
-                  style: IconButton.styleFrom(backgroundColor: c.expense),
-                  icon: const Icon(Icons.delete_rounded, color: Colors.white),
-                ),
-              ],
-            ),
-          ],
+      );
+  }
+
+  // ── এক চাপের কাজ ──────────────────────────────────────────────────────
+
+  void _makeExpense(InboxItem item) {
+    final info = _info(item);
+    if (info.amount == null) {
+      _toast('টাকার পরিমাণ পাওয়া যায়নি', isError: true);
+      return;
+    }
+    Hive.box<Expense>('expenses').add(
+      Expense(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        title: info.title,
+        amount: info.amount!,
+        category: info.category ?? 'other',
+        date: info.date ?? DateTime.now(),
+        isIncome: false,
+        note: 'Screenshot থেকে',
+      ),
+    );
+    item
+      ..processed = true
+      ..save();
+    _toast('✅ খরচ যোগ হলো: ${info.amount!.toStringAsFixed(0)} টাকা');
+  }
+
+  void _addNote(InboxItem item) {
+    final text = (item.ocrText ?? item.text ?? '').trim();
+    if (text.isEmpty) {
+      _toast('কোনো লেখা নেই — আগে আবার প্রসেস করো', isError: true);
+      return;
+    }
+    final now = DateTime.now();
+    Hive.box<Note>('notes').add(
+      Note(
+        id: now.millisecondsSinceEpoch.toString(),
+        title: _info(item).title,
+        content: text,
+        category: 'Screenshot',
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    item
+      ..processed = true
+      ..save();
+    _toast('✅ নোটে যোগ হলো');
+  }
+
+  void _makeTask(InboxItem item) {
+    Hive.box<Task>('tasks').add(
+      Task(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        title: _info(item).title,
+        createdAt: DateTime.now(),
+        priority: 1,
+      ),
+    );
+    item
+      ..processed = true
+      ..save();
+    _toast('✅ কাজ তৈরি হলো');
+  }
+
+  Future<void> _share(InboxItem item) async {
+    final text = (item.ocrText ?? item.text ?? '').trim();
+    if (item.path != null && File(item.path!).existsSync()) {
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(item.path!)],
+          text: text.isEmpty ? null : text,
+        ),
+      );
+    } else if (text.isNotEmpty) {
+      await SharePlus.instance.share(ShareParams(text: text));
+    }
+  }
+
+  void _delete(InboxItem item) {
+    final copy = InboxItem(
+      id: item.id,
+      path: item.path,
+      text: item.text,
+      receivedAt: item.receivedAt,
+      ocrText: item.ocrText,
+      kind: item.kind,
+      processed: item.processed,
+    );
+    item.delete();
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: const Text('মুছে ফেলা হলো'),
+          action: SnackBarAction(
+            label: 'ফেরত আনো',
+            onPressed: () => Hive.box<InboxItem>('inbox').add(copy),
+          ),
+        ),
+      );
+  }
+
+  Future<void> _cleanupOld(List<InboxItem> items) async {
+    final cutoff = DateTime.now().subtract(const Duration(days: 30));
+    final old = items.where((e) => e.receivedAt.isBefore(cutoff)).toList();
+    if (old.isEmpty) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('পুরনো screenshot মুছব?'),
+        content: Text(
+          '৩০ দিনের বেশি পুরনো ${old.length}টা screenshot মুছে যাবে।',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('না'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('হ্যাঁ'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    for (final e in old) {
+      await e.delete();
+    }
+    _toast('✅ ${old.length}টা পুরনো screenshot মোছা হলো');
+  }
+
+  // ── Details পর্দা ─────────────────────────────────────────────────────
+
+  void _showDetails(InboxItem item) {
+    final info = _info(item);
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => _ShotDetailsPage(
+          item: item,
+          info: info,
+          onExpense: () => _makeExpense(item),
+          onNote: () => _addNote(item),
+          onTask: () => _makeTask(item),
+          onShare: () => _share(item),
+          onReprocess: () => _reprocess(item),
+          onAiRewrite: () => _aiRewrite(item),
+          onAiTree: () => _aiAnalyze(item),
+          onDelete: () => _delete(item),
         ),
       ),
     );
@@ -272,7 +324,7 @@ class _ScreenshotInboxScreenState extends State<ScreenshotInboxScreen> {
   Future<void> _aiRewrite(InboxItem item) async {
     final text = (item.ocrText ?? item.text ?? '').trim();
     if (text.isEmpty) {
-      _toast('কোনো টেক্সট নেই — আগে আবার প্রসেস করো', isError: true);
+      _toast('কোনো লেখা নেই', isError: true);
       return;
     }
     final saved = await showModalBottomSheet<bool>(
@@ -281,15 +333,13 @@ class _ScreenshotInboxScreenState extends State<ScreenshotInboxScreen> {
       backgroundColor: Colors.transparent,
       builder: (_) => _AiRewriteSheet(item: item, text: text),
     );
-    if (saved == true && mounted) {
-      _toast('✅ OCR-এর জায়গায় AI লেখা সেভ হলো');
-    }
+    if (saved == true && mounted) _toast('✅ AI লেখা সেভ হলো');
   }
 
   Future<void> _aiAnalyze(InboxItem item) async {
     final text = (item.ocrText ?? item.text ?? '').trim();
     if (text.isEmpty) {
-      _toast('কোনো টেক্সট নেই — আগে আবার প্রসেস করো', isError: true);
+      _toast('কোনো লেখা নেই', isError: true);
       return;
     }
     showModalBottomSheet(
@@ -300,111 +350,171 @@ class _ScreenshotInboxScreenState extends State<ScreenshotInboxScreen> {
     );
   }
 
-  Future<void> _addNote(InboxItem item) async {
-    final text = (item.ocrText ?? item.text ?? '').trim();
-    if (text.isEmpty) {
-      _toast('কোনো টেক্সট নেই — আগে আবার প্রসেস করো', isError: true);
-      return;
-    }
-    final now = DateTime.now();
-    final first = text
-        .split('\n')
-        .firstWhere((l) => l.trim().isNotEmpty, orElse: () => 'Screenshot নোট')
-        .trim();
-    Hive.box<Note>('notes').add(Note(
-      id: now.millisecondsSinceEpoch.toString(),
-      title: first.length > 42 ? '${first.substring(0, 42)}…' : first,
-      content: text,
-      category: 'Screenshot',
-      createdAt: now,
-      updatedAt: now,
-    ));
-    item
-      ..processed = true
-      ..save();
-    _toast('✅ নোটে যোগ হলো');
+  // ── UI ────────────────────────────────────────────────────────────────
+
+  Color _kindColor(AppColors c, ShotKind k) => switch (k) {
+    ShotKind.receipt => c.expense,
+    ShotKind.chat => c.primary,
+    ShotKind.text => c.secondary,
+    ShotKind.other => c.textSecondary,
+  };
+
+  Widget _chip(AppColors c, String label, bool selected, VoidCallback onTap) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 7),
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+          decoration: BoxDecoration(
+            color: selected
+                ? c.primary.withValues(alpha: 0.22)
+                : c.cardColor.withValues(alpha: 0.6),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: selected
+                  ? c.primary.withValues(alpha: 0.6)
+                  : c.textSecondary.withValues(alpha: 0.2),
+            ),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+              color: selected ? c.primary : c.textSecondary,
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
-  void _toast(String msg, {bool isError = false}) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: Text(msg, style: const TextStyle(color: Colors.white)),
-        backgroundColor: isError ? Colors.black87 : Colors.green,
-        duration: const Duration(seconds: 2),
-      ));
-  }
-
-  Widget _buildCard(BuildContext context, AppColors c, InboxItem item, int index) {
-    final isNew = !item.processed;
-    final kind = item.kind != null ? ScreenshotKind.values.byName(item.kind!) : null;
+  Widget _gridCard(AppColors c, InboxItem item, int index) {
+    final info = _info(item);
+    final accent = _kindColor(c, info.kind);
+    final hasImage = item.path != null && File(item.path!).existsSync();
     return EntranceItem(
       order: index,
       child: GestureDetector(
-        onTap: isNew ? () => _reprocess(item) : () => _showDetails(item),
-        child: Container(
-          margin: const EdgeInsets.only(bottom: 12),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: c.cardColor.withValues(alpha: 0.85),
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Row(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: item.path != null && File(item.path!).existsSync()
-                    ? Image.file(File(item.path!), width: 52, height: 52, fit: BoxFit.cover)
-                    : Container(
-                        width: 52, height: 52, color: c.primary.withValues(alpha: 0.12),
-                        child: Icon(Icons.notes_rounded, color: c.primary),
-                      ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
+        onTap: () => item.processed ? _showDetails(item) : _reprocess(item),
+        onLongPress: () => _delete(item),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: Container(
+            decoration: BoxDecoration(
+              color: c.notebook
+                  ? c.cardColor
+                  : c.cardColor.withValues(alpha: 0.75),
+              border: Border.all(color: accent.withValues(alpha: 0.35)),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Stack(
+              children: [
+                Positioned(
+                  right: -6,
+                  top: -10,
+                  child: Text(
+                    index.isEven ? '🌸' : '🦋',
+                    style: TextStyle(
+                      fontSize: 34,
+                      color: accent.withValues(alpha: 0.10),
+                    ),
+                  ),
+                ),
+                Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        if (kind != null) ...[
-                          Text('${ScreenshotParser.kindEmoji(kind)} ', style: const TextStyle(fontSize: 14)),
+                    if (hasImage)
+                      Image.file(
+                        File(item.path!),
+                        height: 84,
+                        width: double.infinity,
+                        fit: BoxFit.cover,
+                        cacheWidth: 480,
+                      )
+                    else
+                      Container(
+                        height: 84,
+                        width: double.infinity,
+                        color: accent.withValues(alpha: 0.12),
+                        child: Icon(
+                          Icons.notes_rounded,
+                          size: 34,
+                          color: accent,
+                        ),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Text(
+                                info.kind.emoji,
+                                style: const TextStyle(fontSize: 13),
+                              ),
+                              const SizedBox(width: 5),
+                              Expanded(
+                                child: Text(
+                                  info.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: c.textPrimary,
+                                  ),
+                                ),
+                              ),
+                              if (!item.processed)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: c.mediumPriority.withValues(
+                                      alpha: 0.18,
+                                    ),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    'নতুন',
+                                    style: TextStyle(
+                                      fontSize: 9.5,
+                                      color: c.mediumPriority,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 3),
                           Text(
-                            ScreenshotParser.kindLabel(kind),
-                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c.primary),
+                            [
+                              info.kind.label,
+                              if (info.amount != null)
+                                '${info.amount!.toStringAsFixed(0)} টাকা',
+                              DateFormat('d MMM, h:mm a')
+                                  .format(item.receivedAt),
+                            ].join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              color: c.textSecondary,
+                            ),
                           ),
                         ],
-                        const Spacer(),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: isNew ? c.mediumPriority.withValues(alpha: 0.15) : c.textSecondary.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            isNew ? 'নতুন' : 'সংরক্ষিত',
-                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: isNew ? c.mediumPriority : c.textSecondary),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      (item.ocrText ?? item.text ?? '—').replaceAll('\n', ' '),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: c.textSecondary),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      DateFormat('MMM d, h:mm a', 'bn').format(item.receivedAt),
-                      style: TextStyle(fontSize: 10, color: c.textSecondary.withValues(alpha: 0.6)),
+                      ),
                     ),
                   ],
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -419,68 +529,399 @@ class _ScreenshotInboxScreenState extends State<ScreenshotInboxScreen> {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
               child: Row(
                 children: [
-                  Text('Screenshot Inbox', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: c.textPrimary)),
-                  const Spacer(),
+                  IconButton(
+                    onPressed: () => Navigator.maybePop(context),
+                    style: IconButton.styleFrom(
+                      backgroundColor: c.cardColor.withValues(alpha: 0.6),
+                    ),
+                    icon: Icon(Icons.arrow_back_rounded, color: c.textPrimary),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Screenshot Inbox',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            color: c.textPrimary,
+                          ),
+                        ),
+                        Text(
+                          'screenshot/share এলেই এখানে জমা হয়',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: c.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                   IconButton.filled(
                     onPressed: _pickFromGallery,
                     style: IconButton.styleFrom(backgroundColor: c.primary),
-                    icon: const Icon(Icons.photo_library_rounded, color: Colors.white),
+                    icon: const Icon(
+                      Icons.photo_library_rounded,
+                      color: Colors.white,
+                    ),
                   ),
                 ],
               ),
             ),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: c.cardColor.withValues(alpha: 0.5),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.share_rounded, size: 18, color: c.primary),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'যেকোনো app থেকে screenshot/টেক্সট Share → LifeOS করুন। এখানেই দেখা যাবে।',
-                        style: TextStyle(fontSize: 12, color: c.textSecondary),
-                      ),
-                    ),
-                  ],
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: TextField(
+                onChanged: (v) =>
+                    setState(() => _query = v.trim().toLowerCase()),
+                style: TextStyle(color: c.textPrimary, fontSize: 13),
+                decoration: InputDecoration(
+                  hintText: '🔍 লেখা দিয়ে খুঁজুন…',
+                  hintStyle: TextStyle(color: c.textSecondary, fontSize: 12.5),
+                  filled: true,
+                  fillColor: c.cardColor.withValues(alpha: 0.6),
+                  isDense: true,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: BorderSide.none,
+                  ),
                 ),
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 32,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                children: [
+                  _chip(
+                    c,
+                    'সব',
+                    _filter == null,
+                    () => setState(() => _filter = null),
+                  ),
+                  for (final k in ShotKind.values)
+                    _chip(
+                      c,
+                      '${k.emoji} ${k.label}',
+                      _filter == k,
+                      () => setState(() => _filter = _filter == k ? null : k),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
             Expanded(
               child: ValueListenableBuilder(
                 valueListenable: Hive.box<InboxItem>('inbox').listenable(),
                 builder: (context, Box<InboxItem> box, _) {
-                  final items = box.values.toList()..sort((a, b) => b.receivedAt.compareTo(a.receivedAt));
+                  var items = box.values.toList()
+                    ..sort((a, b) => b.receivedAt.compareTo(a.receivedAt));
+                  final old = ScreenshotClassify.oldCount(
+                    items.map((e) => e.receivedAt).toList(),
+                  );
+                  if (_filter != null) {
+                    items = items
+                        .where((e) => _info(e).kind == _filter)
+                        .toList();
+                  }
+                  if (_query.isNotEmpty) {
+                    items = items
+                        .where(
+                          (e) =>
+                              (e.ocrText ?? e.text ?? '')
+                                  .toLowerCase()
+                                  .contains(_query) ||
+                              _info(e).title.toLowerCase().contains(_query),
+                        )
+                        .toList();
+                  }
                   if (items.isEmpty) {
                     return Center(
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Icons.image_search_rounded, size: 64, color: c.textSecondary.withValues(alpha: 0.3)),
-                          const SizedBox(height: 14),
-                          Text('এখনো কিছু নেই', style: TextStyle(fontSize: 16, color: c.textSecondary)),
-                          const SizedBox(height: 6),
-                          Text('ধরো: বিলের screenshot → খরচ, ত্রুটির screenshot → নোট', style: TextStyle(fontSize: 12, color: c.textSecondary.withValues(alpha: 0.6))),
+                          Icon(
+                            Icons.image_search_rounded,
+                            size: 56,
+                            color: c.textSecondary.withValues(alpha: 0.3),
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            'এখনো কিছু নেই',
+                            style: TextStyle(
+                              fontSize: 15,
+                              color: c.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            'যেকোনো app থেকে screenshot Share → LifeOS করুন',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: c.textSecondary.withValues(alpha: 0.65),
+                            ),
+                          ),
                         ],
                       ),
                     );
                   }
-                  return ListView.builder(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    physics: const BouncingScrollPhysics(),
-                    itemCount: items.length,
-                    itemBuilder: (context, index) => _buildCard(context, c, items[index], index),
+                  return Column(
+                    children: [
+                      if (old >= 5)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                          child: SlimGlassCard(
+                            icon: Icons.cleaning_services_rounded,
+                            title: 'পুরনো screenshot পরিষ্কার করুন',
+                            subtitle: '৩০ দিনের বেশি পুরনো $oldটা আছে',
+                            accent: c.mediumPriority,
+                            decor: CardDecor.leaf,
+                            onTap: () => _cleanupOld(box.values.toList()),
+                          ),
+                        ),
+                      Expanded(
+                        child: GridView.builder(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                          physics: const BouncingScrollPhysics(),
+                          gridDelegate:
+                              const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 2,
+                                crossAxisSpacing: 10,
+                                mainAxisSpacing: 10,
+                                childAspectRatio: 0.92,
+                              ),
+                          itemCount: items.length,
+                          itemBuilder: (context, i) =>
+                              _gridCard(c, items[i], i),
+                        ),
+                      ),
+                    ],
                   );
                 },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// বড় ছবি + পুরো OCR লেখা (select করে copy) + এক চাপের কাজ।
+class _ShotDetailsPage extends StatelessWidget {
+  final InboxItem item;
+  final ShotInfo info;
+  final VoidCallback onExpense,
+      onNote,
+      onTask,
+      onShare,
+      onReprocess,
+      onAiRewrite,
+      onAiTree,
+      onDelete;
+  const _ShotDetailsPage({
+    required this.item,
+    required this.info,
+    required this.onExpense,
+    required this.onNote,
+    required this.onTask,
+    required this.onShare,
+    required this.onReprocess,
+    required this.onAiRewrite,
+    required this.onAiTree,
+    required this.onDelete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppTheme.of(context);
+    final text = (item.ocrText ?? item.text ?? '').trim();
+    Widget action(
+      IconData icon,
+      String label,
+      VoidCallback onTap, {
+      Color? color,
+    }) {
+      return GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          decoration: BoxDecoration(
+            color: (color ?? c.primary).withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: (color ?? c.primary).withValues(alpha: 0.4),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 16, color: color ?? c.primary),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: color ?? c.primary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return AppBackground(
+      child: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: Row(
+                children: [
+                  IconButton(
+                    onPressed: () => Navigator.pop(context),
+                    style: IconButton.styleFrom(
+                      backgroundColor: c.cardColor.withValues(alpha: 0.6),
+                    ),
+                    icon: Icon(Icons.arrow_back_rounded, color: c.textPrimary),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${info.kind.emoji} ${info.title}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: c.textPrimary,
+                          ),
+                        ),
+                        Text(
+                          [
+                            info.kind.label,
+                            if (info.amount != null)
+                              '${info.amount!.toStringAsFixed(0)} টাকা',
+                            DateFormat('d MMM yyyy, h:mm a')
+                                .format(item.receivedAt),
+                          ].join(' · '),
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: c.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () {
+                      Navigator.pop(context);
+                      onDelete();
+                    },
+                    icon: Icon(Icons.delete_rounded, color: c.expense),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                physics: const BouncingScrollPhysics(),
+                children: [
+                  if (item.path != null && File(item.path!).existsSync())
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: InteractiveViewer(
+                        child: Image.file(
+                          File(item.path!),
+                          width: double.infinity,
+                          fit: BoxFit.contain,
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      if (info.amount != null)
+                        action(
+                          Icons.payments_rounded,
+                          'খরচ বানান',
+                          onExpense,
+                          color: c.expense,
+                        ),
+                      action(Icons.note_add_rounded, 'নোটে রাখুন', onNote),
+                      action(Icons.event_note_rounded, 'কাজ বানান', onTask),
+                      action(Icons.share_rounded, 'Share', onShare),
+                      action(Icons.copy_all_rounded, 'সব copy', () {
+                        Clipboard.setData(ClipboardData(text: text));
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('কপি হয়েছে'),
+                            backgroundColor: Colors.green,
+                          ),
+                        );
+                      }),
+                      action(
+                        Icons.edit_note_rounded,
+                        'AI লেখা',
+                        onAiRewrite,
+                        color: c.glow,
+                      ),
+                      action(
+                        Icons.auto_awesome_rounded,
+                        'AI গাছ',
+                        onAiTree,
+                        color: c.glow,
+                      ),
+                      action(Icons.refresh_rounded, 'আবার প্রসেস', () {
+                        Navigator.pop(context);
+                        onReprocess();
+                      }),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    'OCR লেখা — ধরে রেখে select করে copy করুন',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: c.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 7),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: c.cardColor.withValues(alpha: 0.7),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: c.textSecondary.withValues(alpha: 0.2),
+                      ),
+                    ),
+                    child: SelectableText(
+                      text.isEmpty ? '—' : text,
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.55,
+                        color: c.textPrimary,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -512,8 +953,10 @@ class _AiTreeSheetState extends State<_AiTreeSheet> {
   Future<void> _run() async {
     setState(() => _error = null);
     try {
-      final r = await AiEnhancer.enhance(widget.text, allowOnline: true)
-          .timeout(const Duration(seconds: 25));
+      final r = await AiEnhancer.enhance(
+        widget.text,
+        allowOnline: true,
+      ).timeout(const Duration(seconds: 25));
       if (!mounted) return;
       setState(() {
         _tree = r.tree;
@@ -533,7 +976,7 @@ class _AiTreeSheetState extends State<_AiTreeSheet> {
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
       decoration: BoxDecoration(
         color: c.surfaceColor,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -542,8 +985,14 @@ class _AiTreeSheetState extends State<_AiTreeSheet> {
             children: [
               Icon(Icons.auto_awesome_rounded, size: 18, color: c.glow),
               const SizedBox(width: 8),
-              Text('AI গাছ',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: c.textPrimary)),
+              Text(
+                'AI গাছ',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: c.textPrimary,
+                ),
+              ),
               const Spacer(),
               IconButton(
                 onPressed: () => Navigator.pop(context),
@@ -566,10 +1015,16 @@ class _AiTreeSheetState extends State<_AiTreeSheet> {
           children: [
             Icon(Icons.cloud_off_rounded, size: 34, color: c.textSecondary),
             const SizedBox(height: 10),
-            Text('AI গাছ বানানো গেল না', style: TextStyle(fontSize: 14, color: c.textSecondary)),
+            Text(
+              'AI গাছ বানানো গেল না',
+              style: TextStyle(fontSize: 14, color: c.textSecondary),
+            ),
             const SizedBox(height: 4),
-            Text(_error!, textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 11, color: c.expense)),
+            Text(
+              _error!,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 11, color: c.expense),
+            ),
             const SizedBox(height: 12),
             FilledButton.tonalIcon(
               onPressed: _run,
@@ -626,8 +1081,10 @@ class _AiRewriteSheetState extends State<_AiRewriteSheet> {
   Future<void> _run() async {
     setState(() => _error = null);
     try {
-      final r = await AiEnhancer.enhance(widget.text, allowOnline: true)
-          .timeout(const Duration(seconds: 25));
+      final r = await AiEnhancer.enhance(
+        widget.text,
+        allowOnline: true,
+      ).timeout(const Duration(seconds: 25));
       if (!mounted) return;
       setState(() {
         _tree = r.tree;
@@ -658,8 +1115,12 @@ class _AiRewriteSheetState extends State<_AiRewriteSheet> {
     if (mounted) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(
-            content: Text('কপি হয়েছে'), backgroundColor: Colors.green));
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('কপি হয়েছে'),
+            backgroundColor: Colors.green,
+          ),
+        );
     }
   }
 
@@ -681,7 +1142,7 @@ class _AiRewriteSheetState extends State<_AiRewriteSheet> {
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
       decoration: BoxDecoration(
         color: c.surfaceColor,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -690,11 +1151,14 @@ class _AiRewriteSheetState extends State<_AiRewriteSheet> {
             children: [
               Icon(Icons.edit_note_rounded, size: 18, color: c.glow),
               const SizedBox(width: 8),
-              Text('✨ AI লেখা',
-                  style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color: c.textPrimary)),
+              Text(
+                '✨ AI লেখা',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: c.textPrimary,
+                ),
+              ),
               const Spacer(),
               if (_tree != null)
                 IconButton(
@@ -709,8 +1173,10 @@ class _AiRewriteSheetState extends State<_AiRewriteSheet> {
             ],
           ),
           const SizedBox(height: 4),
-          Text('লেখাটা ধরে-রেখে সিলেক্ট করে কপি করতে পারো',
-              style: TextStyle(fontSize: 11, color: c.textSecondary)),
+          Text(
+            'লেখাটা ধরে-রেখে সিলেক্ট করে কপি করতে পারো',
+            style: TextStyle(fontSize: 11, color: c.textSecondary),
+          ),
           const SizedBox(height: 8),
           Expanded(child: _body(c)),
         ],
@@ -726,12 +1192,16 @@ class _AiRewriteSheetState extends State<_AiRewriteSheet> {
           children: [
             Icon(Icons.cloud_off_rounded, size: 34, color: c.textSecondary),
             const SizedBox(height: 10),
-            Text('AI লেখা বানানো গেল না',
-                style: TextStyle(fontSize: 14, color: c.textSecondary)),
+            Text(
+              'AI লেখা বানানো গেল না',
+              style: TextStyle(fontSize: 14, color: c.textSecondary),
+            ),
             const SizedBox(height: 4),
-            Text(_error!,
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 11, color: c.expense)),
+            Text(
+              _error!,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 11, color: c.expense),
+            ),
             const SizedBox(height: 12),
             FilledButton.tonalIcon(
               onPressed: _run,
@@ -759,7 +1229,7 @@ class _AiRewriteSheetState extends State<_AiRewriteSheet> {
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: c.cardColor.withValues(alpha: 0.85),
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(10),
             border: Border.all(color: c.glow.withValues(alpha: 0.25)),
           ),
           child: SelectableText(
@@ -787,13 +1257,15 @@ class _AiRewriteSheetState extends State<_AiRewriteSheet> {
               foregroundColor: Colors.black,
               padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14)),
+                borderRadius: BorderRadius.circular(10),
+              ),
             ),
             onPressed: _save,
             icon: const Icon(Icons.save_rounded, size: 18),
-            label: Text('AI লেখা দিয়ে সেভ করুন',
-                style: TextStyle(
-                    fontSize: 13.5, fontWeight: FontWeight.w700)),
+            label: Text(
+              'AI লেখা দিয়ে সেভ করুন',
+              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+            ),
           ),
         ),
       ],

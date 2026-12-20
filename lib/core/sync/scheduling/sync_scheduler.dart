@@ -352,7 +352,7 @@ class SyncScheduler {
       await stateStore.write(
         state.copyWith(
           lastCode: network.isOnline
-              ? SyncErrorCodes.invalidState
+              ? SyncErrorCodes.policyBlocked
               : SyncErrorCodes.transportNetwork,
           lastTrigger: trigger.name,
         ),
@@ -362,7 +362,7 @@ class SyncScheduler {
         trigger: trigger,
         completedAt: clock.now(),
         code: network.isOnline
-            ? SyncErrorCodes.invalidState
+            ? SyncErrorCodes.policyBlocked
             : SyncErrorCodes.transportNetwork,
       );
     }
@@ -370,6 +370,29 @@ class SyncScheduler {
     await stateStore.write(state);
     try {
       final result = await cycle.runCycle(trigger: trigger);
+      if (result.outcome == SyncCycleOutcome.failed) {
+        // ব্যর্থ cycle-এর আসল error code হারানো যাবে না — state-এ রেখে
+        // backoff বসানো হয়, যাতে UI সঠিক বাংলা বার্তা দেখাতে পারে।
+        final code = result.code ?? SyncErrorCodes.invalidState;
+        final failures = state.consecutiveFailures + 1;
+        await stateStore.write(
+          state.copyWith(
+            consecutiveFailures: failures > policy.maxConsecutiveFailures
+                ? policy.maxConsecutiveFailures
+                : failures,
+            nextEligibleAt: clock.now().add(_backoff(failures)),
+            lastCode: code,
+            lastRunAt: clock.now(),
+            cycleInProgress: false,
+          ),
+        );
+        return SyncCycleResult(
+          outcome: SyncCycleOutcome.failed,
+          trigger: trigger,
+          completedAt: clock.now(),
+          code: code,
+        );
+      }
       await stateStore.write(
         state.copyWith(
           consecutiveFailures: 0,
@@ -382,18 +405,11 @@ class SyncScheduler {
               : state.appOpenCycleDone,
         ),
       );
-      return result.outcome == SyncCycleOutcome.failed
-          ? SyncCycleResult(
-              outcome: SyncCycleOutcome.failed,
-              trigger: trigger,
-              completedAt: clock.now(),
-              code: result.code ?? SyncErrorCodes.invalidState,
-            )
-          : SyncCycleResult(
-              outcome: SyncCycleOutcome.ran,
-              trigger: trigger,
-              completedAt: clock.now(),
-            );
+      return SyncCycleResult(
+        outcome: SyncCycleOutcome.ran,
+        trigger: trigger,
+        completedAt: clock.now(),
+      );
     } on SyncException catch (error) {
       final failures = state.consecutiveFailures + 1;
       final delay = _backoff(failures);
@@ -419,7 +435,7 @@ class SyncScheduler {
         state.copyWith(
           consecutiveFailures: 1,
           nextEligibleAt: clock.now().add(policy.baseBackoff),
-          lastCode: SyncErrorCodes.invalidState,
+          lastCode: SyncErrorCodes.unexpected,
           cycleInProgress: false,
         ),
       );
@@ -427,7 +443,7 @@ class SyncScheduler {
         outcome: SyncCycleOutcome.failed,
         trigger: trigger,
         completedAt: clock.now(),
-        code: SyncErrorCodes.invalidState,
+        code: SyncErrorCodes.unexpected,
       );
     }
   }

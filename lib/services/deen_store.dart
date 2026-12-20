@@ -167,6 +167,17 @@ class DeenStore {
   static double get lat =>
       (_settings.get('lat', defaultValue: 23.8103) as num).toDouble();
 
+  /// GPS থেকে পাওয়া জায়গার নাম (যেমন "মাগুরা"), না থাকলে null।
+  static String? get placeName => _settings.get('placeName') as String?;
+
+  static void savePlaceName(String? name) {
+    if (name == null || name.isEmpty) {
+      _settings.delete('placeName');
+    } else {
+      _settings.put('placeName', name);
+    }
+  }
+
   static double get lng =>
       (_settings.get('lng', defaultValue: 90.4125) as num).toDouble();
 
@@ -210,7 +221,9 @@ class DeenStore {
     } else {
       map[k] = minutes.clamp(0, 1439);
     }
-    _settings.put('customTimes', {for (final e in map.entries) e.key.name: e.value});
+    _settings.put('customTimes', {
+      for (final e in map.entries) e.key.name: e.value,
+    });
   }
 
   // ─── Notification settings ───────────────────────────────────────────
@@ -221,6 +234,46 @@ class DeenStore {
     final raw = _settings.get('notifToggles', defaultValue: {});
     if (raw is Map && raw[prayer] is bool) return raw[prayer] as bool;
     return true;
+  }
+
+  // ─── Prayer alarm / auto-silent settings ─────────────────────────────
+  /// true = full-screen alarm, false = heads-up notification only.
+  static bool get alarmFullScreen =>
+      _settings.get('alarmFullScreen', defaultValue: true) as bool;
+
+  static bool get alarmWaqt =>
+      _settings.get('alarmWaqt', defaultValue: true) as bool;
+
+  static bool get alarmForbidden =>
+      _settings.get('alarmForbidden', defaultValue: true) as bool;
+
+  static bool get alarmRamadan =>
+      _settings.get('alarmRamadan', defaultValue: true) as bool;
+
+  /// off | vibrate | silent
+  static String get autoSilentMode =>
+      _settings.get('autoSilentMode', defaultValue: 'off') as String;
+
+  /// 0 = whole waqt; otherwise minutes from waqt start.
+  static int get autoSilentMinutes =>
+      (_settings.get('autoSilentMinutes', defaultValue: 30) as num).toInt();
+
+  static void saveAlarmSettings({
+    required bool fullScreen,
+    required bool waqt,
+    required bool forbidden,
+    required bool ramadan,
+    required String autoSilentMode,
+    required int autoSilentMinutes,
+  }) {
+    _settings.putAll({
+      'alarmFullScreen': fullScreen,
+      'alarmWaqt': waqt,
+      'alarmForbidden': forbidden,
+      'alarmRamadan': ramadan,
+      'autoSilentMode': autoSilentMode,
+      'autoSilentMinutes': autoSilentMinutes,
+    });
   }
 
   static void saveNotifSettings({
@@ -295,6 +348,20 @@ class DeenStore {
       list.add((key: dayKey(d), date: d, log: dayLog(dayKey(d))));
     }
     return list;
+  }
+
+  /// টানা কত দিন অন্তত একটি ওয়াক্ত চিহ্নিত আছে (আজ না থাকলে গতকাল থেকে)।
+  static int salahStreak(DateTime now) {
+    var day = DateTime(now.year, now.month, now.day);
+    bool anyDone(DateTime d) => dayLog(dayKey(d)).values.any((e) => e.done);
+    if (!anyDone(day)) day = day.subtract(const Duration(days: 1));
+    var streak = 0;
+    while (anyDone(day)) {
+      streak++;
+      day = day.subtract(const Duration(days: 1));
+      if (streak > 3650) break;
+    }
+    return streak;
   }
 
   // ─── Post-prayer flow (amal_log) ──────────────────────────────────────
@@ -444,6 +511,23 @@ class DeenStore {
     _meta.put('bookmarks', list);
   }
 
+  // ─── সম্প্রতি পড়া (দুআ/হাদিস) + আরবি font পছন্দ ─────────────────────
+  static List<String> recentLibrary(String kind) => List<String>.from(
+    _meta.get('recent_$kind', defaultValue: <String>[]) as List,
+  );
+
+  static void markRecentLibrary(String kind, String id) {
+    final list = recentLibrary(kind)..remove(id);
+    list.insert(0, id);
+    _meta.put('recent_$kind', list.take(12).toList());
+  }
+
+  /// 'Amiri' | 'ScheherazadeNew'
+  static String get arabicFont =>
+      _meta.get('arabicFont', defaultValue: 'Amiri') as String;
+
+  static void saveArabicFont(String family) => _meta.put('arabicFont', family);
+
   // ─── আজকের আমল (amal_log: adhkar/quran/memorized) ────────────────────
   static Map<String, dynamic> _todayAmalMap() {
     final day = _amal.get(dayKey(DateTime.now()));
@@ -556,6 +640,7 @@ class DeenStore {
         nextReview: DateTime.now().add(Duration(days: days)),
         streak: e.streak + 1,
         wrong: e.wrong,
+        lastReview: DateTime.now(),
       ).toMap(),
     );
   }
@@ -569,11 +654,28 @@ class DeenStore {
         nextReview: DateTime.now().add(const Duration(hours: 4)),
         streak: 0,
         wrong: e.wrong + 1,
+        lastReview: DateTime.now(),
       ).toMap(),
     );
   }
 
   static void memorizationRemove(String id) => _memorization.delete(id);
+
+  /// আয়াত ধরে সব শেষ হলে সরাসরি ধাপ ৫ (মুখস্থ শেষ) বসানো।
+  static void memorizationComplete(String id) {
+    final e = memorizationGet(id);
+    _memorization.put(
+      id,
+      MemorizationEntry(
+        level: 5,
+        nextReview: DateTime.now()
+            .add(Duration(days: reviewIntervalsDays[4])),
+        streak: (e?.streak ?? 0) + 1,
+        wrong: e?.wrong ?? 0,
+        lastReview: DateTime.now(),
+      ).toMap(),
+    );
+  }
 
   static Map<String, MemorizationEntry> memorizationAll() {
     final out = <String, MemorizationEntry>{};

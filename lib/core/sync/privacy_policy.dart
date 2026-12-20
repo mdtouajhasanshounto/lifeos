@@ -34,22 +34,27 @@ abstract final class PrivacyPolicy {
 
   /// Boxes that never enter a backup (Doc 03 §5.1, Doc 07 §11.1).
   ///
-  /// `learned_fixes` and `nova_history` stay here until an explicit opt-in
-  /// flag exists (Phase 6+); default is off.
+  /// - `clipboard`: অন্য অ্যাপ থেকে কপি করা লেখা — গোপনীয়, ব্যবহারকারীর
+  ///   নিজের তৈরি data নয়।
+  /// - `content_data`/`content_meta`: ডাউনলোড করা Deen কনটেন্টের cache —
+  ///   নতুন ফোনে আবার ডাউনলোড হয়, backup-এ রাখার দরকার নেই।
+  /// - `learned_fixes`: অফলাইন AI-র শেখা সংশোধন — ডিভাইস-ভিত্তিক cache,
+  ///   নতুন ফোনে আবার শেখে।
+  ///
+  /// `qr_history`/`nova_history` ব্যবহারকারীর নিজের data, তাই এখন
+  /// allowlist দিয়ে sync হয় (serialization/modules/history.dart)।
   static const Set<String> excludedBoxes = {
     'clipboard',
     'content_data',
     'content_meta',
     'learned_fixes',
-    'nova_history',
-    'qr_history',
   };
 
   /// Boxes that belong to a module but are deferred to a later phase. They are
   /// reported (never silently dropped) and must not poison sibling records.
-  static const Map<String, String> deferredBoxes = {
-    'notes_media': 'media_deferred_phase_12',
-  };
+  /// `notes_media` metadata এখন sync হয় (local path ছাড়া), তাই deferred
+  /// তালিকা খালি।
+  static const Map<String, String> deferredBoxes = {};
 
   /// Reason codes used by module serializers. Stable strings (no user data).
   static const String reasonPreciseLocation = 'precise_location_excluded';
@@ -58,6 +63,7 @@ abstract final class PrivacyPolicy {
   static const String reasonClipboard = 'clipboard_text_excluded';
   static const String reasonLocalPath = 'local_path_excluded';
   static const String reasonAttachment = 'attachment_path_excluded';
+  static const String reasonAIPreview = 'ai_plan_preview_deferred';
   static const String reasonUnprocessedInbox = 'inbox_item_unprocessed';
   static const String reasonClipboardTree = 'clipboard_tree_excluded';
   static const String reasonUnknownField = 'field_not_in_allowlist';

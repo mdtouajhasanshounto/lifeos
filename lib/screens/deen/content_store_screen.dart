@@ -97,7 +97,7 @@ class _ContentStoreScreenState extends State<ContentStoreScreen> {
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
                               color: c.cardColor,
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: BorderRadius.circular(12),
                             ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -175,7 +175,7 @@ class _ContentStoreScreenState extends State<ContentStoreScreen> {
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
                             color: c.cardColor,
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(12),
                           ),
                           child: Row(
                             children: [
@@ -225,7 +225,7 @@ class _ContentStoreScreenState extends State<ContentStoreScreen> {
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
                           color: c.secondary.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
                           'রিপো: ${ContentRepository.repoBase}',

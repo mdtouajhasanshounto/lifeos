@@ -240,7 +240,7 @@ class _ArabicHomeScreenState extends State<ArabicHomeScreen> {
                 const SizedBox(height: 14),
                 GlassCard(
                   padding: const EdgeInsets.all(12),
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(12),
                   child: Text(
                     'আরবি পড়া শিখলে নিজেই কুরআন পড়তে পারবে — কোনো শিক্ষক ছাড়াই। প্রতিদিন সামান্য, ধাপে ধাপে।',
                     style: TextStyle(
@@ -268,7 +268,7 @@ class _ArabicHomeScreenState extends State<ArabicHomeScreen> {
         final pct = (known / total).clamp(0.0, 1.0);
         return GlassCard(
           padding: const EdgeInsets.all(16),
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -337,9 +337,9 @@ class _ArabicHomeScreenState extends State<ArabicHomeScreen> {
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
         color: c.cardColor,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(12),
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.all(14),
@@ -350,7 +350,7 @@ class _ArabicHomeScreenState extends State<ArabicHomeScreen> {
                   height: 46,
                   decoration: BoxDecoration(
                     color: color.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(12),
                   ),
                   child: Center(
                     child: Text(emoji, style: const TextStyle(fontSize: 22)),

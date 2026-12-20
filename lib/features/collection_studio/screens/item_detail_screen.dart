@@ -11,7 +11,12 @@ import '../models/collection_category.dart';
 import '../models/collection_item.dart';
 import '../models/metadata_keys.dart';
 import '../providers/collection_store.dart';
+
+import 'package:lifeos/theme/app_theme.dart';
+import 'package:lifeos/widgets/app_background.dart';
+
 import '../services/card_export_service.dart';
+import '../services/collection_quick_add.dart';
 import '../utils/collection_palette.dart';
 import '../widgets/card_renderer.dart';
 import '../widgets/status_chip.dart';
@@ -47,22 +52,28 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
         final item = _store.itemById(widget.itemId);
         if (item == null) {
           return Scaffold(
-            backgroundColor: CollectionPalette.background,
-            appBar: AppBar(backgroundColor: CollectionPalette.surface),
-            body: const Center(
+            backgroundColor: Colors.transparent,
+            appBar: AppBar(backgroundColor: Colors.transparent, elevation: 0),
+            body: Center(
               child: Text(
                 'আইটেমটি পাওয়া যায়নি (সম্ভবত মুছে ফেলা হয়েছে)।',
-                style: TextStyle(color: Colors.white70, fontSize: 12),
+                style: TextStyle(
+                  color: AppTheme.of(context).textSecondary,
+                  fontSize: 12,
+                ),
               ),
             ),
           );
         }
         final category = _store.categoryById(item.categoryId);
         final accent = category?.color ?? CollectionPalette.primary;
+        final c = AppTheme.of(context);
         return Scaffold(
-          backgroundColor: CollectionPalette.background,
+          backgroundColor: Colors.transparent,
           appBar: AppBar(
-            backgroundColor: CollectionPalette.surface,
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            foregroundColor: c.textPrimary,
             title: Text(
               item.title,
               maxLines: 1,
@@ -88,71 +99,79 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                 onSelected: (value) => _onMenu(value, item),
                 itemBuilder: (_) => const [
                   PopupMenuItem(value: 'duplicate', child: Text('কপি করুন')),
-                  PopupMenuItem(value: 'template', child: Text('টেমপ্লেট হিসেবে রাখুন')),
+                  PopupMenuItem(
+                    value: 'template',
+                    child: Text('টেমপ্লেট হিসেবে রাখুন'),
+                  ),
                   PopupMenuItem(value: 'delete', child: Text('মুছে ফেলুন')),
                 ],
               ),
             ],
           ),
-          body: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 30),
-            children: [
-              _preview(item, category, accent),
-              const SizedBox(height: 14),
-              _statusRow(item, accent),
-              const SizedBox(height: 14),
-              _actionRow(item, category),
-              const SizedBox(height: 18),
-              _progressSection(item, category, accent),
-              const SizedBox(height: 18),
-              _metadataSection(item, category),
-              const SizedBox(height: 18),
-              _textSection(
-                item,
-                title: 'বিবরণ',
-                value: item.description,
-                icon: Icons.notes_rounded,
-                onEdit: (value) async {
-                  item.description = value.isEmpty ? null : value;
-                  await _store.saveItem(item);
-                },
-              ),
-              _textSection(
-                item,
-                title: 'রিভিউ',
-                value: item.review,
-                icon: Icons.rate_review_outlined,
-                onEdit: (value) async {
-                  item.review = value.isEmpty ? null : value;
-                  await _store.saveItem(item);
-                },
-              ),
-              _textSection(
-                item,
-                title: 'নোট',
-                value: item.notes,
-                icon: Icons.sticky_note_2_outlined,
-                onEdit: (value) async {
-                  item.notes = value.isEmpty ? null : value;
-                  await _store.saveItem(item);
-                },
-              ),
-              const SizedBox(height: 6),
-              _quotesSection(item),
-              const SizedBox(height: 14),
-              _tagsSection(item),
-              const SizedBox(height: 20),
-              _historySection(item),
-              const SizedBox(height: 16),
-              Text(
-                'তৈরি ${DateFormat('d MMM yyyy').format(item.createdAt)} • '
-                'সর্বশেষ পরিবর্তন ${DateFormat('d MMM yyyy').format(item.updatedAt)}',
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.3),
-                  fontSize: 10,
+          body: AppBackground(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 30),
+              children: [
+                _preview(item, category, accent),
+                const SizedBox(height: 14),
+                _statusRow(item, accent),
+                const SizedBox(height: 14),
+                _ratingProgress(item, accent),
+                const SizedBox(height: 14),
+                _actionRow(item, category),
+                const SizedBox(height: 18),
+                _progressSection(item, category, accent),
+                const SizedBox(height: 18),
+                _metadataSection(item, category),
+                const SizedBox(height: 18),
+                _textSection(
+                  item,
+                  title: 'বিবরণ',
+                  value: item.description,
+                  icon: Icons.notes_rounded,
+                  onEdit: (value) async {
+                    item.description = value.isEmpty ? null : value;
+                    await _store.saveItem(item);
+                  },
                 ),
-              ),
-            ],
+                _textSection(
+                  item,
+                  title: 'রিভিউ',
+                  value: item.review,
+                  icon: Icons.rate_review_outlined,
+                  onEdit: (value) async {
+                    item.review = value.isEmpty ? null : value;
+                    await _store.saveItem(item);
+                  },
+                ),
+                _textSection(
+                  item,
+                  title: 'নোট',
+                  value: item.notes,
+                  icon: Icons.sticky_note_2_outlined,
+                  onEdit: (value) async {
+                    item.notes = value.isEmpty ? null : value;
+                    await _store.saveItem(item);
+                  },
+                ),
+                const SizedBox(height: 6),
+                _quotesSection(item),
+                const SizedBox(height: 14),
+                _tagsSection(item),
+                const SizedBox(height: 20),
+                _historySection(item),
+                SizedBox(height: 16),
+                Text(
+                  'তৈরি ${DateFormat('d MMM yyyy').format(item.createdAt)} • '
+                  'সর্বশেষ পরিবর্তন ${DateFormat('d MMM yyyy').format(item.updatedAt)}',
+                  style: TextStyle(
+                    color: AppTheme.of(context).textPrimary
+                        .withValues(alpha: 0.3),
+                    fontSize: 10,
+                  ),
+                ),
+              ],
+            ),
           ),
         );
       },
@@ -179,7 +198,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
             child: RepaintBoundary(
               key: _cardKey,
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(10),
                 child: CardRenderer(
                   design: design,
                   item: item,
@@ -198,7 +217,8 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                 Text(
                   item.subtitle!,
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.7),
+                    color: AppTheme.of(context).textPrimary
+                        .withValues(alpha: 0.7),
                     fontSize: 12,
                   ),
                 ),
@@ -249,12 +269,12 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
               TextButton.icon(
                 onPressed: () => _openEditor(item),
                 icon: const Icon(Icons.layers_rounded, size: 15),
-                label: const Text(
+                label: Text(
                   'কার্ড ডিজাইন সম্পাদনা',
                   style: TextStyle(fontSize: 11),
                 ),
                 style: TextButton.styleFrom(
-                  foregroundColor: Colors.white60,
+                  foregroundColor: AppTheme.of(context).textSecondary,
                   minimumSize: const Size(0, 32),
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                 ),
@@ -357,12 +377,12 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
           GestureDetector(
             onTap: () => _store.setStatus(item, status),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+              padding: EdgeInsets.symmetric(horizontal: 11, vertical: 6),
               decoration: BoxDecoration(
                 color: item.status == status
                     ? accent.withValues(alpha: 0.2)
-                    : Colors.white.withValues(alpha: 0.04),
-                borderRadius: BorderRadius.circular(99),
+                    : AppTheme.of(context).textPrimary.withValues(alpha: 0.04),
+                borderRadius: BorderRadius.circular(9),
                 border: Border.all(
                   color: item.status == status
                       ? accent.withValues(alpha: 0.6)
@@ -380,6 +400,115 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
             ),
           ),
       ],
+    );
+  }
+
+  /// রেটিং (তারায় চাপ), অগ্রগতি % (slider) আর শেষ তারিখ — সব category-তে।
+  Widget _ratingProgress(CollectionItem item, Color accent) {
+    final c = AppTheme.of(context);
+    final percent = CollectionQuickAdd.progressPercentOf(item);
+    final rating = item.rating ?? 0;
+    return Container(
+      padding: EdgeInsets.fromLTRB(12, 10, 12, 6),
+      decoration: BoxDecoration(
+        color: c.notebook
+            ? c.cardColor
+            : AppTheme.of(context).textPrimary
+                  .withValues(alpha: c.isLight ? 0.45 : 0.05),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: c.notebook
+              ? (c.inkColor ?? c.textPrimary).withValues(alpha: 0.35)
+              : AppTheme.of(context).textPrimary.withValues(alpha: 0.12),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                'আমার রেটিং',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: c.textPrimary,
+                ),
+              ),
+              const SizedBox(width: 8),
+              for (var star = 1; star <= 5; star++)
+                GestureDetector(
+                  onTap: () => _store.setRating(
+                    item,
+                    rating == star ? null : star.toDouble(),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 1.5),
+                    child: Icon(
+                      rating >= star
+                          ? Icons.star_rounded
+                          : Icons.star_border_rounded,
+                      size: 23,
+                      color: const Color(0xFFFFC400),
+                    ),
+                  ),
+                ),
+              if (rating > 0)
+                Text(
+                  ' ${rating.toStringAsFixed(1)}/৫',
+                  style: TextStyle(fontSize: 11, color: c.textSecondary),
+                ),
+              const Spacer(),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: item.favorite ? 'প্রিয় থেকে সরান' : 'প্রিয় করুন',
+                onPressed: () => _store.toggleFavorite(item.id),
+                icon: Icon(
+                  item.favorite
+                      ? Icons.favorite_rounded
+                      : Icons.favorite_border_rounded,
+                  size: 20,
+                  color: item.favorite
+                      ? const Color(0xFFFF5470)
+                      : c.textSecondary,
+                ),
+              ),
+            ],
+          ),
+          Row(
+            children: [
+              Text(
+                'অগ্রগতি $percent%',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: c.textPrimary,
+                ),
+              ),
+              Expanded(
+                child: Slider(
+                  value: percent.toDouble(),
+                  max: 100,
+                  divisions: 20,
+                  activeColor: percent >= 100
+                      ? const Color(0xFF4CAF50)
+                      : accent,
+                  label: '$percent%',
+                  onChanged: (value) => _store.setProgressPercent(item, value),
+                ),
+              ),
+            ],
+          ),
+          if (item.completionDate != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(
+                'শেষ হয়েছে: ${DateFormat('d MMM yyyy').format(item.completionDate!)}',
+                style: TextStyle(fontSize: 11, color: c.textSecondary),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -444,11 +573,11 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(icon, size: 15, color: color),
-            const SizedBox(width: 6),
+            SizedBox(width: 6),
             Text(
               label,
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: AppTheme.of(context).textPrimary,
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
               ),
@@ -466,10 +595,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
         if (clone != null && mounted) {
           Navigator.of(context).pushReplacement(
             MaterialPageRoute(
-              builder: (_) => ItemDetailScreen(
-                store: _store,
-                itemId: clone.id,
-              ),
+              builder: (_) => ItemDetailScreen(store: _store, itemId: clone.id),
             ),
           );
         }
@@ -489,7 +615,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
             backgroundColor: CollectionPalette.surfaceHigh,
             title: const Text('মুছে ফেলবেন?', style: TextStyle(fontSize: 15)),
             content: Text(
-              '“${item.title}” স্থায়ীভাবে মুছে যাবে।',
+              '“${item.title}” মুছে যাবে। পরে ফেরত আনার সুযোগ থাকবে।',
               style: const TextStyle(fontSize: 12),
             ),
             actions: [
@@ -509,7 +635,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
         );
         if (confirmed == true) {
           await _store.deleteItem(item.id);
-          if (mounted) Navigator.of(context).pop();
+          if (mounted) Navigator.of(context).pop(item);
         }
     }
   }
@@ -525,7 +651,8 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
   ) {
     final key = category?.id ?? item.categoryId;
     final label = item.progressLabel(key);
-    final hasProgress = label != null ||
+    final hasProgress =
+        label != null ||
         item.metadataNumber(MetadataKeys.totalPages) != null ||
         item.metadataNumber(MetadataKeys.totalEpisodes) != null ||
         item.metadataNumber(MetadataKeys.progressPercent) != null;
@@ -537,17 +664,15 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
               child: Text(
                 'অগ্রগতি ট্র্যাক করতে মোট পৃষ্ঠা/পর্ব/পার্সেন্ট যোগ করুন।',
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.5),
+                  color: AppTheme.of(context).textPrimary
+                      .withValues(alpha: 0.5),
                   fontSize: 11.5,
                 ),
               ),
             ),
             TextButton(
               onPressed: () => _openEditor(item),
-              child: const Text(
-                'যোগ করুন',
-                style: TextStyle(fontSize: 11),
-              ),
+              child: const Text('যোগ করুন', style: TextStyle(fontSize: 11)),
             ),
           ],
         ),
@@ -564,7 +689,8 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
               Text(
                 'অগ্রগতি',
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.7),
+                  color: AppTheme.of(context).textPrimary
+                      .withValues(alpha: 0.7),
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
                 ),
@@ -580,22 +706,23 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          SizedBox(height: 8),
           ClipRRect(
-            borderRadius: BorderRadius.circular(99),
+            borderRadius: BorderRadius.circular(9),
             child: LinearProgressIndicator(
               value: ratio,
               minHeight: 6,
-              backgroundColor: Colors.white.withValues(alpha: 0.07),
+              backgroundColor: AppTheme.of(context).textPrimary
+                  .withValues(alpha: 0.07),
               color: accent,
             ),
           ),
           if (label != null) ...[
-            const SizedBox(height: 6),
+            SizedBox(height: 6),
             Text(
               label,
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.5),
+                color: AppTheme.of(context).textPrimary.withValues(alpha: 0.5),
                 fontSize: 10.5,
               ),
             ),
@@ -620,14 +747,15 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
         children: [
           _stepper(
             label: 'দেখা পর্ব',
-            value: item.metadataNumber(MetadataKeys.watchedEpisodes)?.toInt() ??
-                0,
+            value:
+                item.metadataNumber(MetadataKeys.watchedEpisodes)?.toInt() ?? 0,
             onChanged: (value) =>
                 _store.updateProgress(item, watchedEpisodes: value),
           ),
           _stepper(
             label: 'চলমান সিজন',
-            value: item.metadataNumber(MetadataKeys.currentSeason)?.toInt() ?? 1,
+            value:
+                item.metadataNumber(MetadataKeys.currentSeason)?.toInt() ?? 1,
             onChanged: (value) =>
                 _store.updateProgress(item, currentSeason: value),
           ),
@@ -656,13 +784,16 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
     int max = 100000,
   }) {
     return Padding(
-      padding: const EdgeInsets.only(top: 4),
+      padding: EdgeInsets.only(top: 4),
       child: Row(
         children: [
           Expanded(
             child: Text(
               label,
-              style: const TextStyle(color: Colors.white54, fontSize: 11),
+              style: TextStyle(
+                color: AppTheme.of(context).textSecondary,
+                fontSize: 11,
+              ),
             ),
           ),
           _roundButton(
@@ -674,8 +805,8 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
             child: Text(
               '$value',
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: AppTheme.of(context).textPrimary,
                 fontSize: 13,
                 fontWeight: FontWeight.w800,
               ),
@@ -683,7 +814,9 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
           ),
           _roundButton(
             icon: Icons.add_rounded,
-            onTap: value >= max ? null : () => onChanged((value + 1).toDouble()),
+            onTap: value >= max
+                ? null
+                : () => onChanged((value + 1).toDouble()),
           ),
         ],
       ),
@@ -698,7 +831,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
         width: 28,
         height: 28,
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.06),
+          color: AppTheme.of(context).textPrimary.withValues(alpha: 0.06),
           borderRadius: BorderRadius.circular(8),
         ),
         child: Icon(
@@ -736,40 +869,49 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
+            Text(
               'সেশন যোগ করুন',
               style: TextStyle(
-                color: Colors.white,
+                color: AppTheme.of(context).textPrimary,
                 fontSize: 14,
                 fontWeight: FontWeight.w800,
               ),
             ),
-            const SizedBox(height: 12),
+            SizedBox(height: 12),
             TextField(
               controller: position,
               keyboardType: TextInputType.number,
-              style: const TextStyle(color: Colors.white, fontSize: 12),
+              style: TextStyle(
+                color: AppTheme.of(context).textPrimary,
+                fontSize: 12,
+              ),
               decoration: _decoration(
                 kind == 'read'
                     ? 'পৃষ্ঠা নম্বর (পরে)'
                     : kind == 'play'
-                        ? 'অগ্রগতি % (পরে)'
-                        : 'পর্ব নম্বর (পরে)',
+                    ? 'অগ্রগতি % (পরে)'
+                    : 'পর্ব নম্বর (পরে)',
               ),
             ),
-            const SizedBox(height: 10),
+            SizedBox(height: 10),
             TextField(
               controller: amount,
               keyboardType: TextInputType.number,
-              style: const TextStyle(color: Colors.white, fontSize: 12),
+              style: TextStyle(
+                color: AppTheme.of(context).textPrimary,
+                fontSize: 12,
+              ),
               decoration: _decoration(
                 kind == 'read' ? 'পৃষ্ঠা পড়া হয়েছে' : 'মিনিট',
               ),
             ),
-            const SizedBox(height: 10),
+            SizedBox(height: 10),
             TextField(
               controller: note,
-              style: const TextStyle(color: Colors.white, fontSize: 12),
+              style: TextStyle(
+                color: AppTheme.of(context).textPrimary,
+                fontSize: 12,
+              ),
               decoration: _decoration('নোট (ঐচ্ছিক)'),
             ),
             const SizedBox(height: 14),
@@ -839,8 +981,8 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                 width: 100,
                 child: Text(
                   field.label,
-                  style: const TextStyle(
-                    color: Colors.white54,
+                  style: TextStyle(
+                    color: AppTheme.of(context).textSecondary,
                     fontSize: 11,
                   ),
                 ),
@@ -848,8 +990,8 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
               Expanded(
                 child: Text(
                   value is List ? value.join(', ') : '$value',
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: AppTheme.of(context).textPrimary,
                     fontSize: 11.5,
                     height: 1.4,
                   ),
@@ -873,10 +1015,10 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                 color: CollectionPalette.accent,
               ),
               const SizedBox(width: 6),
-              const Text(
+              Text(
                 'তথ্য',
                 style: TextStyle(
-                  color: Colors.white70,
+                  color: AppTheme.of(context).textSecondary,
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
                 ),
@@ -915,11 +1057,11 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
             Row(
               children: [
                 Icon(icon, size: 15, color: CollectionPalette.accent),
-                const SizedBox(width: 6),
+                SizedBox(width: 6),
                 Text(
                   title,
-                  style: const TextStyle(
-                    color: Colors.white70,
+                  style: TextStyle(
+                    color: AppTheme.of(context).textSecondary,
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
                   ),
@@ -934,24 +1076,24 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                     );
                     if (result != null) await onEdit(result.trim());
                   },
-                  child: const Padding(
+                  child: Padding(
                     padding: EdgeInsets.all(4),
                     child: Icon(
                       Icons.edit_rounded,
                       size: 14,
-                      color: Colors.white38,
+                      color: AppTheme.of(context).textSecondary,
                     ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 4),
+            SizedBox(height: 4),
             Text(
               (value ?? '').trim().isEmpty ? 'এখনো কিছু লেখা হয়নি' : value!,
               style: TextStyle(
                 color: (value ?? '').trim().isEmpty
                     ? Colors.white30
-                    : Colors.white.withValues(alpha: 0.8),
+                    : AppTheme.of(context).textPrimary.withValues(alpha: 0.8),
                 fontSize: 11.5,
                 height: 1.55,
               ),
@@ -975,10 +1117,10 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                 color: CollectionPalette.gold,
               ),
               const SizedBox(width: 6),
-              const Text(
+              Text(
                 'উদ্ধৃতি',
                 style: TextStyle(
-                  color: Colors.white70,
+                  color: AppTheme.of(context).textSecondary,
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
                 ),
@@ -995,10 +1137,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                   await _store.addQuote(item, text: text.trim());
                 },
                 icon: const Icon(Icons.add_rounded, size: 15),
-                label: const Text(
-                  'যোগ',
-                  style: TextStyle(fontSize: 10.5),
-                ),
+                label: const Text('যোগ', style: TextStyle(fontSize: 10.5)),
                 style: TextButton.styleFrom(
                   minimumSize: const Size(0, 28),
                   foregroundColor: CollectionPalette.gold,
@@ -1007,11 +1146,14 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
             ],
           ),
           if (item.quotes.isEmpty)
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(top: 4),
               child: Text(
                 'বই/কোর্সের প্রিয় লাইন এখানে রাখুন।',
-                style: TextStyle(color: Colors.white30, fontSize: 10.5),
+                style: TextStyle(
+                  color: AppTheme.of(context).textSecondary,
+                  fontSize: 10.5,
+                ),
               ),
             )
           else
@@ -1032,8 +1174,8 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                     Expanded(
                       child: Text(
                         quote.text,
-                        style: const TextStyle(
-                          color: Colors.white70,
+                        style: TextStyle(
+                          color: AppTheme.of(context).textSecondary,
                           fontSize: 11.5,
                           height: 1.5,
                           fontStyle: FontStyle.italic,
@@ -1042,12 +1184,12 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                     ),
                     InkWell(
                       onTap: () => _store.removeQuote(item, quote.id),
-                      child: const Padding(
+                      child: Padding(
                         padding: EdgeInsets.all(4),
                         child: Icon(
                           Icons.close_rounded,
                           size: 13,
-                          color: Colors.white24,
+                          color: AppTheme.of(context).textSecondary,
                         ),
                       ),
                     ),
@@ -1065,10 +1207,10 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'ট্যাগ',
             style: TextStyle(
-              color: Colors.white70,
+              color: AppTheme.of(context).textSecondary,
               fontSize: 12,
               fontWeight: FontWeight.w700,
             ),
@@ -1081,8 +1223,9 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
               for (final tag in item.tags)
                 Chip(
                   label: Text(tag, style: const TextStyle(fontSize: 10)),
-                  backgroundColor:
-                      CollectionPalette.primary.withValues(alpha: 0.12),
+                  backgroundColor: CollectionPalette.primary.withValues(
+                    alpha: 0.12,
+                  ),
                   side: const BorderSide(color: CollectionPalette.border),
                   deleteIcon: const Icon(Icons.close_rounded, size: 13),
                   onDeleted: () => _store.removeTag(item, tag),
@@ -1093,11 +1236,14 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                 height: 30,
                 child: TextField(
                   controller: controller,
-                  style: const TextStyle(color: Colors.white, fontSize: 11),
-                  decoration: const InputDecoration(
+                  style: TextStyle(
+                    color: AppTheme.of(context).textPrimary,
+                    fontSize: 11,
+                  ),
+                  decoration: InputDecoration(
                     hintText: '+ ট্যাগ',
                     hintStyle: TextStyle(
-                      color: Colors.white38,
+                      color: AppTheme.of(context).textSecondary,
                       fontSize: 10.5,
                     ),
                     isDense: true,
@@ -1124,10 +1270,10 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'সেশন হিস্ট্রি',
             style: TextStyle(
-              color: Colors.white70,
+              color: AppTheme.of(context).textSecondary,
               fontSize: 12,
               fontWeight: FontWeight.w700,
             ),
@@ -1143,19 +1289,19 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                     size: 13,
                     color: CollectionPalette.accent,
                   ),
-                  const SizedBox(width: 6),
+                  SizedBox(width: 6),
                   Text(
                     DateFormat('d MMM, HH:mm').format(session.at),
-                    style: const TextStyle(
-                      color: Colors.white38,
+                    style: TextStyle(
+                      color: AppTheme.of(context).textSecondary,
                       fontSize: 10,
                     ),
                   ),
-                  const Spacer(),
+                  Spacer(),
                   Text(
                     _sessionLabel(session),
-                    style: const TextStyle(
-                      color: Colors.white70,
+                    style: TextStyle(
+                      color: AppTheme.of(context).textSecondary,
                       fontSize: 10.5,
                     ),
                   ),
@@ -1207,10 +1353,8 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
   Future<void> _pickTemplate(CollectionItem item) async {
     final template = await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => TemplatePickerScreen(
-          store: _store,
-          categoryId: item.categoryId,
-        ),
+        builder: (_) =>
+            TemplatePickerScreen(store: _store, categoryId: item.categoryId),
       ),
     );
     if (template == null || !mounted) return;
@@ -1255,7 +1399,8 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
     for (final entry in draft.values.entries) {
       item.setMetadata(entry.key, entry.value);
     }
-    if ((draft.description ?? '').isNotEmpty && (item.description ?? '').isEmpty) {
+    if ((draft.description ?? '').isNotEmpty &&
+        (item.description ?? '').isEmpty) {
       item.description = draft.description;
     }
     if ((draft.review ?? '').isNotEmpty) {
@@ -1277,20 +1422,23 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
   // ---------------------------------------------------------------------------
 
   InputDecoration _decoration(String label) => InputDecoration(
-        labelText: label,
-        labelStyle: const TextStyle(fontSize: 11, color: Colors.white54),
-        filled: true,
-        fillColor: Colors.white.withValues(alpha: 0.04),
-        isDense: true,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: CollectionPalette.border),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: CollectionPalette.border),
-        ),
-      );
+    labelText: label,
+    labelStyle: TextStyle(
+      fontSize: 11,
+      color: AppTheme.of(context).textSecondary,
+    ),
+    filled: true,
+    fillColor: AppTheme.of(context).textPrimary.withValues(alpha: 0.04),
+    isDense: true,
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(10),
+      borderSide: const BorderSide(color: CollectionPalette.border),
+    ),
+    enabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(10),
+      borderSide: const BorderSide(color: CollectionPalette.border),
+    ),
+  );
 
   Future<String?> _editText({
     required String title,
@@ -1302,12 +1450,15 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
       context: context,
       builder: (_) => AlertDialog(
         backgroundColor: CollectionPalette.surfaceHigh,
-        title: Text(title, style: const TextStyle(fontSize: 14)),
+        title: Text(title, style: TextStyle(fontSize: 14)),
         content: TextField(
           controller: controller,
           maxLines: maxLines,
           autofocus: true,
-          style: const TextStyle(color: Colors.white, fontSize: 12.5),
+          style: TextStyle(
+            color: AppTheme.of(context).textPrimary,
+            fontSize: 12.5,
+          ),
           decoration: _decoration('লিখুন'),
         ),
         actions: [
@@ -1349,7 +1500,7 @@ class _CardShell extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: CollectionPalette.surface.withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: CollectionPalette.border),
       ),
       child: child,

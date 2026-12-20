@@ -15,6 +15,7 @@ import 'security/encryption_service.dart';
 import 'security/key_store.dart';
 import 'serialization/backup_serializer.dart';
 import 'serialization/canonical_json.dart';
+import 'sync_diagnostics.dart';
 import 'sync_models.dart';
 import 'sync_status.dart';
 import 'transport/github_transport.dart' show GitHubTransportLimits;
@@ -58,12 +59,18 @@ class UploadRecordRef {
     required this.id,
     required this.rev,
     required this.hash,
+    this.module,
+    this.localKeyTag,
   });
 
   final String box;
   final String id;
   final int rev;
   final String hash;
+
+  /// Sidecar metadata এখনো না থাকলে (প্রথম sync) meta বানাতে লাগে।
+  final String? module;
+  final String? localKeyTag;
 
   Map<String, Object?> toSafeMap() => <String, Object?>{
     'box': box,
@@ -261,12 +268,32 @@ class SyncWriteEngine {
   final DateTime Function() _clock;
   final void Function(SyncUploadProgress)? _onProgress;
 
+  /// একটা shard-এর plaintext লক্ষ্য। Serializer শুধু record সংখ্যা ধরে
+  /// shard বানায় — বড় নোটের module এক shard-এ এর বেশি হয়ে গেলে আগে
+  /// payload_too_large হয়ে backup আটকে যেত। এখন byte ধরে ভাগ হয়।
   static const int maxShardPlaintextBytes = 512 * 1024;
+  static const int shardChunkTargetBytes = 448 * 1024;
   static const int fileFormatVersion = 1;
 
   bool get canRun => !transport.isClosed && keys.current() != null;
 
   Future<SyncUploadReport> run({Iterable<String>? boxes}) async {
+    var stage = 'snapshot';
+    try {
+      return await _run(boxes: boxes, onStage: (value) => stage = value);
+    } on SyncCancelledException {
+      rethrow;
+    } on Object catch (error) {
+      // অজানা exception আর হারিয়ে যাবে না: ধাপ + ধরনসহ
+      // sync_unexpected হয়ে UI-তে যাবে, screenshot-এই ধরা যাবে।
+      throw wrapSyncFailure(error, stage: stage);
+    }
+  }
+
+  Future<SyncUploadReport> _run({
+    Iterable<String>? boxes,
+    required void Function(String stage) onStage,
+  }) async {
     final material = keys.current();
     if (material == null || material.masterKey.length != 32) {
       throw const SyncException(
@@ -286,21 +313,45 @@ class SyncWriteEngine {
     final now = _clock().toUtc();
     final snapshot = snapshots.serialize(boxes: boxes, now: now);
     if (!snapshot.ok) {
+      // Generic invalid_state নয় — প্রথম blocking issue-র আসল code-ই
+      // যাবে, যাতে UI বাংলায় আসল কারণ বলতে পারে (বড় record, duplicate
+      // id, গোপনীয়তা ইত্যাদি)। Payload-এর কিছু details-এ যায় না।
+      final first = snapshot.blockingIssues.first;
       throw SyncException(
-        SyncErrorCodes.invalidState,
-        'Snapshot is not uploadable (${snapshot.blockingIssues.length} issues).',
-        details: <String, Object?>{'issues': snapshot.blockingIssues.length},
+        first.code,
+        'Snapshot is not uploadable (${snapshot.blockingIssues.length} '
+        'issues, first: ${first.code} in ${first.box}).',
+        details: <String, Object?>{
+          'issues': snapshot.blockingIssues.length,
+          'box': first.box,
+          if (first.module != null) 'module': first.module,
+        },
       );
     }
 
+    onStage('detect');
     final metaMap = _collectMeta(snapshot);
     final detection = detector.detect(snapshot: snapshot, metas: metaMap);
     if (detection.blockedCount > 0) {
+      final blocked = detection.changes.firstWhere(
+        (change) => change.kind == DetectedChangeKind.blocked,
+      );
       throw SyncException(
-        SyncErrorCodes.invalidState,
+        switch (blocked.reason) {
+          'duplicate_serialized_id' => SyncErrorCodes.duplicateId,
+          'future_schema' => SyncErrorCodes.unsupportedSchema,
+          'identity_mismatch' => SyncErrorCodes.identityConflict,
+          _ => SyncErrorCodes.invalidState,
+        },
         'Change detection blocked the upload '
-        '(${detection.blockedCount} unsafe records).',
-        details: <String, Object?>{'blocked': detection.blockedCount},
+        '(${detection.blockedCount} unsafe records, '
+        'first: ${blocked.reason} in ${blocked.box}).',
+        details: <String, Object?>{
+          'blocked': detection.blockedCount,
+          'box': blocked.box,
+          'module': blocked.module,
+          if (blocked.reason != null) 'reason': blocked.reason,
+        },
       );
     }
     if (!detection.hasChanges) {
@@ -318,27 +369,35 @@ class SyncWriteEngine {
 
     final targets = <UploadRecordRef>[];
     for (final change in detection.uploadable) {
-      final meta = metaMap[ChangeDetector.metaKey(change.box, change.id)];
-      if (meta == null || change.hash == null) {
+      if (change.hash == null) {
         throw const SyncException(
           SyncErrorCodes.metadataMissing,
-          'Changed record has no usable sidecar metadata.',
+          'Changed record has no usable content hash.',
         );
       }
+      // প্রথম sync-এ কোনো record-এরই sidecar metadata থাকে না — সেটা
+      // ব্যর্থতা নয়। Meta না থাকলে rev 1 ধরে এগোনো হয়, আর
+      // markUploading ওই record-এর meta বানিয়ে নেয়। আগে এখানেই
+      // metadata_missing হয়ে প্রথম backup কখনোই উঠত না।
+      final meta = metaMap[ChangeDetector.metaKey(change.box, change.id)];
       targets.add(
         UploadRecordRef(
           box: change.box,
           id: change.id,
-          rev: meta.rev,
+          rev: meta?.rev ?? 1,
           hash: change.hash!,
+          module: change.module,
+          localKeyTag: change.localKeyTag,
         ),
       );
     }
 
     try {
+      onStage('mark_uploading');
       await metadata.markUploading(targets);
       _checkCancelled();
 
+      onStage('read_base');
       final base = await _readBase();
       _emit(
         SyncUploadStage.encrypting,
@@ -350,9 +409,11 @@ class SyncWriteEngine {
         null,
         'Encrypting shards',
       );
+      onStage('build_shards');
       final built = await _buildModules(snapshot, material, now);
       _checkCancelled();
 
+      onStage('manifest');
       final generation = base.generation + 1;
       final provisional = _buildManifest(
         snapshot: snapshot,
@@ -382,6 +443,7 @@ class SyncWriteEngine {
           module.indexBlob,
         ],
       ];
+      onStage('publish_data');
       final dataBatches = _chunk(dataBlobs, limits.maxBlobsPerCommit);
       for (var i = 0; i < dataBatches.length; i++) {
         _checkCancelled();
@@ -442,6 +504,7 @@ class SyncWriteEngine {
         null,
         'Publishing verified manifest',
       );
+      onStage('publish_manifest');
       var ackLost = false;
       try {
         final result = await transport.publish(
@@ -472,6 +535,7 @@ class SyncWriteEngine {
         ackLost = true;
       }
 
+      onStage('verify');
       _emit(
         SyncUploadStage.verifying,
         dataBatches.length + 1,
@@ -491,6 +555,7 @@ class SyncWriteEngine {
       }
 
       _checkCancelled();
+      onStage('mark_synced');
       await metadata.markSynced(targets, at: now);
       _emit(SyncUploadStage.done, 1, 1, null, 'Backup verified');
       return SyncUploadReport(
@@ -653,77 +718,100 @@ class SyncWriteEngine {
       final indexEntries = <Map<String, Object?>>[];
       final ordered = module.shards.toList()
         ..sort((a, b) => a.index.compareTo(b.index));
+      var shardSeq = 0;
       for (final shard in ordered) {
         _checkCancelled();
-        final records = shard.records.toList()
+        final sorted = shard.records.toList()
           ..sort((a, b) => a.envelope.id.compareTo(b.envelope.id));
-        final shardId = 'shard-${shard.index.toString().padLeft(2, '0')}';
-        final relativePath = '$_shardRoot/$name/$shardId.json.enc';
-        final plaintext = <String, Object?>{
-          'format': 'lifeos.shard',
-          'formatVersion': fileFormatVersion,
-          'module': name,
-          'schemaVersion': module.schemaVersion,
-          'privacyPolicyId': module.privacyPolicyId,
-          'createdAt': SyncTime.iso(now),
-          'shard': shardId,
-          'recordCount': records.length,
-          'records': [for (final record in records) record.envelope.toMap()],
-          'exclusions': <String, Object?>{
-            for (final record in records)
-              record.envelope.id: [
-                for (final exclusion in record.exclusions) exclusion.toMap(),
-              ],
-          },
-        };
-        final plainBytes = Uint8List.fromList(
-          utf8.encode(
-            CanonicalJson.encode(plaintext, maxBytes: maxShardPlaintextBytes),
-          ),
-        );
-        final cipher = await encryption.encryptFile(
-          plaintext: plainBytes,
-          keyring: material.keyring,
-          masterKey: material.masterKey,
-          canonicalPath: _remotePath(relativePath),
-          formatVersion: fileFormatVersion,
-          keyId: material.keyring.activeKeyId,
-        );
-        final blob = _BuiltBlob(
-          path: relativePath,
-          bytes: cipher,
-          sha256: await integrity.sha256Hex(cipher),
-          priority: RemoteRequestPriority.media,
-        );
-        shards.add(
-          _BuiltShard(
-            ref: ManifestShardRef(
-              id: shardId,
-              path: relativePath,
-              bytes: cipher.length,
-              sha256: blob.sha256,
-              recordCount: records.length,
-            ),
-            records: [
-              for (final record in records)
-                UploadRecordRef(
-                  box: record.box,
-                  id: record.envelope.id,
-                  rev: record.envelope.rev,
-                  hash: record.envelope.hash,
-                ),
-            ],
-            blob: blob,
-          ),
-        );
-        for (final record in records) {
-          indexEntries.add(<String, Object?>{
-            'id': record.envelope.id,
-            'box': record.box,
-            'rev': record.envelope.rev,
-            'hash': record.envelope.hash,
+        // Byte ধরে chunk: বড় record একা যাবে, ছোটগুলো জমে লক্ষ্য পর্যন্ত।
+        final chunks = <List<SerializedRecord>>[];
+        var current = <SerializedRecord>[];
+        var currentBytes = 0;
+        for (final record in sorted) {
+          final size = record.bytes + 256;
+          if (current.isNotEmpty &&
+              currentBytes + size > shardChunkTargetBytes) {
+            chunks.add(current);
+            current = <SerializedRecord>[];
+            currentBytes = 0;
+          }
+          current.add(record);
+          currentBytes += size;
+        }
+        if (current.isNotEmpty || chunks.isEmpty) chunks.add(current);
+        for (final chunk in chunks) {
+          final records = chunk;
+          final shardId = 'shard-${(shardSeq++).toString().padLeft(2, '0')}';
+          final relativePath = '$_shardRoot/$name/$shardId.json.enc';
+          final plaintext = <String, Object?>{
+            'format': 'lifeos.shard',
+            'formatVersion': fileFormatVersion,
+            'module': name,
+            'schemaVersion': module.schemaVersion,
+            'privacyPolicyId': module.privacyPolicyId,
+            'createdAt': SyncTime.iso(now),
             'shard': shardId,
-          });
+            'recordCount': records.length,
+            'records': [for (final record in records) record.envelope.toMap()],
+            'exclusions': <String, Object?>{
+              for (final record in records)
+                record.envelope.id: [
+                  for (final exclusion in record.exclusions) exclusion.toMap(),
+                ],
+            },
+          };
+          final plainBytes = Uint8List.fromList(
+            utf8.encode(
+              CanonicalJson.encode(
+                plaintext,
+                maxBytes: maxShardPlaintextBytes * 4,
+              ),
+            ),
+          );
+          final cipher = await encryption.encryptFile(
+            plaintext: plainBytes,
+            keyring: material.keyring,
+            masterKey: material.masterKey,
+            canonicalPath: _remotePath(relativePath),
+            formatVersion: fileFormatVersion,
+            keyId: material.keyring.activeKeyId,
+          );
+          final blob = _BuiltBlob(
+            path: relativePath,
+            bytes: cipher,
+            sha256: await integrity.sha256Hex(cipher),
+            priority: RemoteRequestPriority.media,
+          );
+          shards.add(
+            _BuiltShard(
+              ref: ManifestShardRef(
+                id: shardId,
+                path: relativePath,
+                bytes: cipher.length,
+                sha256: blob.sha256,
+                recordCount: records.length,
+              ),
+              records: [
+                for (final record in records)
+                  UploadRecordRef(
+                    box: record.box,
+                    id: record.envelope.id,
+                    rev: record.envelope.rev,
+                    hash: record.envelope.hash,
+                  ),
+              ],
+              blob: blob,
+            ),
+          );
+          for (final record in records) {
+            indexEntries.add(<String, Object?>{
+              'id': record.envelope.id,
+              'box': record.box,
+              'rev': record.envelope.rev,
+              'hash': record.envelope.hash,
+              'shard': shardId,
+            });
+          }
         }
       }
       indexEntries.sort(
@@ -765,7 +853,9 @@ class SyncWriteEngine {
       'records': entries,
     };
     final cipher = await encryption.encryptFile(
-      plaintext: utf8.encode(CanonicalJson.encode(payload)),
+      plaintext: utf8.encode(
+        CanonicalJson.encode(payload, maxBytes: 16 * 1024 * 1024),
+      ),
       keyring: material.keyring,
       masterKey: material.masterKey,
       canonicalPath: _remotePath(relativePath),
@@ -831,14 +921,19 @@ class SyncWriteEngine {
       final remoteBlobs = <String, Uint8List>{};
       for (final module in remote.modules.values) {
         for (final shard in module.shards) {
-          final blob = await transport.readBlob(
-            shard.sha256,
+          // GitHub git blob চায় SHA-1; manifest-এর sha256 দিয়ে পড়লে
+          // production-এ সবসময় 404 হতো। Path ধরে পড়া হয়, sha256
+          // যাচাই integrity.verify-তেই হয়।
+          final blob = await transport.readBlobByPath(
+            _remotePath(shard.path),
+            expectedSha256: shard.sha256,
             priority: RemoteRequestPriority.media,
           );
           remoteBlobs[shard.path] = blob.bytes;
         }
-        final index = await transport.readBlob(
-          module.indexSha256,
+        final index = await transport.readBlobByPath(
+          _remotePath(module.indexPath),
+          expectedSha256: module.indexSha256,
           priority: RemoteRequestPriority.metadata,
         );
         remoteBlobs[module.indexPath] = index.bytes;

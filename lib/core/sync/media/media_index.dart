@@ -149,6 +149,8 @@ class MediaIndexEntry {
     this.height,
     this.durationMs,
     this.sourceKind = MediaSourceKind.file,
+    this.parts = 1,
+    this.chunkBytes,
   });
 
   final String sha256;
@@ -170,6 +172,12 @@ class MediaIndexEntry {
   final int? durationMs;
   final MediaSourceKind sourceKind;
 
+  /// >1 when the blob was uploaded in chunks (large file). Each part is a
+  /// separately encrypted blob at `<remotePath>.partNNNN`, published one by
+  /// one so an interrupted upload resumes from the missing parts only.
+  final int parts;
+  final int? chunkBytes;
+
   MediaIndexEntry copyWith({
     int? bytes,
     String? mime,
@@ -185,6 +193,8 @@ class MediaIndexEntry {
     int? height,
     int? durationMs,
     MediaSourceKind? sourceKind,
+    int? parts,
+    int? chunkBytes,
   }) => MediaIndexEntry(
     sha256: sha256,
     bytes: bytes ?? this.bytes,
@@ -201,6 +211,8 @@ class MediaIndexEntry {
     height: height ?? this.height,
     durationMs: durationMs ?? this.durationMs,
     sourceKind: sourceKind ?? this.sourceKind,
+    parts: parts ?? this.parts,
+    chunkBytes: chunkBytes ?? this.chunkBytes,
   );
 
   /// Local-only projection (may contain an absolute path). Never serialized to
@@ -221,6 +233,8 @@ class MediaIndexEntry {
     if (height != null) 'height': height,
     if (durationMs != null) 'durationMs': durationMs,
     'sourceKind': mediaSourceKindToWire(sourceKind),
+    if (parts > 1) 'parts': parts,
+    if (parts > 1 && chunkBytes != null) 'chunkBytes': chunkBytes,
   };
 
   /// Doc 08 §3.2 remote item. [refs] is a count, not an id list.
@@ -236,6 +250,8 @@ class MediaIndexEntry {
       if (width != null) 'width': width,
       if (height != null) 'height': height,
       if (durationMs != null) 'durationMs': durationMs,
+      if (parts > 1) 'parts': parts,
+      if (parts > 1 && chunkBytes != null) 'chunkBytes': chunkBytes,
     };
     assertNoAbsolutePaths(map);
     return map;
@@ -282,6 +298,8 @@ class MediaIndexEntry {
       sourceKind:
           mediaSourceKindFromWire(map['sourceKind']?.toString()) ??
           MediaSourceKind.file,
+      parts: (map['parts'] as num?)?.toInt() ?? 1,
+      chunkBytes: (map['chunkBytes'] as num?)?.toInt(),
     );
   }
 }
@@ -391,6 +409,14 @@ class MediaIndex {
     if (existing == null) return null;
     final refs = <String>{...existing.refs}..remove(refKey);
     final updated = existing.copyWith(refs: refs, refCount: refs.length);
+    _entries[sha] = updated;
+    return updated;
+  }
+
+  MediaIndexEntry? markParts(String sha, int parts, int? chunkBytes) {
+    final existing = _entries[sha];
+    if (existing == null) return null;
+    final updated = existing.copyWith(parts: parts, chunkBytes: chunkBytes);
     _entries[sha] = updated;
     return updated;
   }

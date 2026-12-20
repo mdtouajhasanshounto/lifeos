@@ -76,6 +76,24 @@ class SyncSetupConfig {
     }
   }
 
+  SyncSetupConfig copyWith({
+    String? owner,
+    String? repo,
+    String? branch,
+    bool? privateRepo,
+  }) => SyncSetupConfig(
+    owner: owner ?? this.owner,
+    repo: repo ?? this.repo,
+    branch: branch ?? this.branch,
+    deviceTag: deviceTag,
+    backupId: backupId,
+    privateRepo: privateRepo ?? this.privateRepo,
+    connectMode: connectMode,
+    kdfProfile: kdfProfile,
+    appVersion: appVersion,
+    schemaVersion: schemaVersion,
+  );
+
   Map<String, Object?> toMap() => <String, Object?>{
     'v': schemaVersion,
     'owner': owner,

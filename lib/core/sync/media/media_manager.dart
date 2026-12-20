@@ -14,8 +14,22 @@ import '../sync_status.dart';
 import 'media_hasher.dart';
 import 'media_index.dart';
 
-/// 50 MB GitHub defer threshold (Doc 08 §9).
+/// 50 MB GitHub per-blob threshold (Doc 08 §9). Larger files are chunked,
+/// never deferred.
 const int mediaUploadLimitBytes = 50 * 1024 * 1024;
+
+/// Default chunk size for large media. Each chunk is encrypted and
+/// published separately, so a failed/interrupted upload resumes from the
+/// first missing chunk instead of restarting the whole file.
+const int mediaChunkBytes = 8 * 1024 * 1024;
+
+/// Remote path of chunk [index] of a chunked blob.
+String mediaPartPath(String remotePath, int index) =>
+    '$remotePath.part${index.toString().padLeft(4, '0')}';
+
+/// How many chunks [bytes] splits into at [chunkBytes] (at least 1).
+int mediaPartCount(int bytes, int chunkBytes) =>
+    bytes <= 0 ? 1 : (bytes + chunkBytes - 1) ~/ chunkBytes;
 
 enum MediaRemotePriority { metadata, media }
 
@@ -56,6 +70,13 @@ abstract interface class MediaRemotePort {
   Future<Uint8List?> readBlob(String remotePath);
 
   Future<void> publish(Iterable<MediaRemoteChange> changes);
+}
+
+/// Optional capability: cheap existence check used to resume a chunked
+/// upload without re-publishing chunks that already landed. Ports without
+/// it still work — chunks are simply re-published (idempotent overwrite).
+abstract interface class MediaRemoteExistencePort {
+  Future<bool> exists(String remotePath);
 }
 
 typedef MediaEncryptor = Future<Uint8List> Function(
@@ -343,6 +364,8 @@ class MediaRemoteItem {
     required this.bytes,
     required this.ext,
     required this.mime,
+    this.parts = 1,
+    this.chunkBytes,
   });
 
   final String sha256;
@@ -350,6 +373,10 @@ class MediaRemoteItem {
   final int bytes;
   final String ext;
   final String mime;
+
+  /// >1 for a chunked blob; chunks live at [mediaPartPath] paths.
+  final int parts;
+  final int? chunkBytes;
 }
 
 class MediaUploadReport {
@@ -360,6 +387,8 @@ class MediaUploadReport {
     this.deferred = 0,
     this.failed = 0,
     this.publishedChanges = 0,
+    this.uploadedParts = 0,
+    this.resumedParts = 0,
     Set<String>? deferredShas,
     Set<String>? failedShas,
   }) : deferredShas = deferredShas ?? <String>{},
@@ -371,6 +400,11 @@ class MediaUploadReport {
   int deferred;
   int failed;
   int publishedChanges;
+
+  /// Chunks published in this run / skipped because a previous interrupted
+  /// run had already published them (resume evidence).
+  int uploadedParts;
+  int resumedParts;
   final Set<String> deferredShas;
   final Set<String> failedShas;
 
@@ -383,6 +417,8 @@ class MediaUploadReport {
     'deferred': deferred,
     'failed': failed,
     'publishedChanges': publishedChanges,
+    'uploadedParts': uploadedParts,
+    'resumedParts': resumedParts,
     'deferredShas': deferredShas.toList()..sort(),
     'failedShas': failedShas.toList()..sort(),
   };
@@ -447,6 +483,7 @@ class MediaManager {
     MediaHasher? hasher,
     this.enabled = false,
     this.maxBlobBytes = mediaUploadLimitBytes,
+    this.chunkBytes = mediaChunkBytes,
     this.maxShardItems = 100,
     this.generation = 1,
   }) : hasher = hasher ?? const MediaHasher(),
@@ -462,24 +499,31 @@ class MediaManager {
   final MediaHasher hasher;
   final bool enabled;
   final int maxBlobBytes;
+
+  /// Chunk size for files larger than this (capped by [maxBlobBytes]).
+  final int chunkBytes;
   final int maxShardItems;
   final int generation;
 
   /// Encrypts and uploads only missing shas. A second run publishes no media
   /// blob for a sha already present in the remote index.
+  ///
+  /// Large files are split into [chunkBytes] chunks; every chunk (and every
+  /// single-blob file) is published immediately, one publish per chunk, so
+  /// a network failure mid-file keeps the chunks that already landed. The
+  /// next run sees them through [MediaRemoteExistencePort] (when the port
+  /// supports it) and resumes from the first missing chunk. The encrypted
+  /// index shards are published last, after all blobs they reference.
   Future<MediaUploadReport> upload() async {
     final report = MediaUploadReport(enabled: enabled);
     if (!enabled) return report;
 
     final remoteItems = await _readRemoteIndex();
-    final changes = <MediaRemoteChange>[];
+    final effectiveChunk = chunkBytes < maxBlobBytes
+        ? chunkBytes
+        : maxBlobBytes;
     for (final entry in index.entries) {
       final sha = entry.sha256;
-      if (entry.bytes > maxBlobBytes) {
-        report.deferred++;
-        report.deferredShas.add(sha);
-        continue;
-      }
       if (remoteItems.containsKey(sha)) {
         report.deduped++;
         index.markUploadState(sha, MediaUploadState.uploaded);
@@ -494,9 +538,31 @@ class MediaManager {
           index.markUploadState(sha, MediaUploadState.failed);
           continue;
         }
-        final cipher = await encrypt(plaintext, entry.remotePath);
-        changes.add(MediaRemoteChange(path: entry.remotePath, bytes: cipher));
+        final parts = mediaPartCount(plaintext.length, effectiveChunk);
+        index.markParts(sha, parts, parts > 1 ? effectiveChunk : null);
         index.markUploadState(sha, MediaUploadState.uploading);
+        for (var part = 0; part < parts; part++) {
+          final partPath = parts == 1
+              ? entry.remotePath
+              : mediaPartPath(entry.remotePath, part);
+          if (parts > 1 && remote is MediaRemoteExistencePort) {
+            if (await (remote as MediaRemoteExistencePort).exists(partPath)) {
+              report.resumedParts++;
+              continue;
+            }
+          }
+          final from = part * effectiveChunk;
+          final to = from + effectiveChunk > plaintext.length
+              ? plaintext.length
+              : from + effectiveChunk;
+          final cipher = await encrypt(plaintext.sublist(from, to), partPath);
+          final change = MediaRemoteChange(path: partPath, bytes: cipher);
+          assertNoAbsolutePaths(<String, Object?>{'path': change.path});
+          await remote.publish(<MediaRemoteChange>[change]);
+          report.publishedChanges++;
+          report.uploadedParts++;
+        }
+        index.markUploadState(sha, MediaUploadState.uploaded);
         report.uploaded++;
       } catch (_) {
         report.failed++;
@@ -508,13 +574,14 @@ class MediaManager {
     final uploadedShas = <String>{
       ...remoteItems.keys,
       for (final entry in index.entries)
-        if (entry.uploadState == MediaUploadState.uploading) entry.sha256,
+        if (entry.uploadState == MediaUploadState.uploaded) entry.sha256,
     };
     final shards = index.buildRemoteShards(
       maxItems: maxShardItems,
       generation: generation,
       only: index.entries.where((entry) => uploadedShas.contains(entry.sha256)),
     );
+    final changes = <MediaRemoteChange>[];
     for (final shard in shards) {
       final plaintext = Uint8List.fromList(
         utf8.encode(jsonEncode(shard.payload)),
@@ -532,12 +599,7 @@ class MediaManager {
       assertNoAbsolutePaths(<String, Object?>{'path': change.path});
     }
     if (changes.isNotEmpty) await remote.publish(changes);
-    for (final entry in index.entries) {
-      if (entry.uploadState == MediaUploadState.uploading) {
-        index.markUploadState(entry.sha256, MediaUploadState.uploaded);
-      }
-    }
-    report.publishedChanges = changes.length;
+    report.publishedChanges += changes.length;
     return report;
   }
 
@@ -574,14 +636,36 @@ class MediaManager {
         report.missingShas.add(sha);
         continue;
       }
-      final cipher = await remote.readBlob(item.path);
-      if (cipher == null) {
+      // Chunked blobs: fetch + decrypt every part in order and join.
+      // A missing part is reported as missing media, never fabricated.
+      final plainParts = <List<int>>[];
+      var missingPart = false;
+      try {
+        for (var part = 0; part < item.parts; part++) {
+          final partPath = item.parts == 1
+              ? item.path
+              : mediaPartPath(item.path, part);
+          final cipher = await remote.readBlob(partPath);
+          if (cipher == null) {
+            missingPart = true;
+            break;
+          }
+          plainParts.add(await decrypt(cipher, partPath));
+        }
+      } catch (_) {
+        report.failedVerify++;
+        report.failedShas.add(sha);
+        continue;
+      }
+      if (missingPart) {
         report.missing++;
         report.missingShas.add(sha);
         continue;
       }
       try {
-        final plaintext = Uint8List.fromList(await decrypt(cipher, item.path));
+        final plaintext = Uint8List.fromList(<int>[
+          for (final part in plainParts) ...part,
+        ]);
         final digest = await hasher.hashBytes(plaintext);
         if (digest.sha256 != sha || digest.bytes != item.bytes) {
           report.failedVerify++;
@@ -609,6 +693,8 @@ class MediaManager {
             createdAt: DateTime.now().toUtc().toIso8601String(),
             lastSeenAt: DateTime.now().toUtc().toIso8601String(),
             uploadState: MediaUploadState.uploaded,
+            parts: item.parts,
+            chunkBytes: item.chunkBytes,
           ),
         );
         report.downloaded++;
@@ -668,6 +754,8 @@ class MediaManager {
           bytes: (map['bytes'] as num?)?.toInt() ?? 0,
           ext: map['ext']?.toString() ?? 'bin',
           mime: map['mime']?.toString() ?? 'application/octet-stream',
+          parts: (map['parts'] as num?)?.toInt() ?? 1,
+          chunkBytes: (map['chunkBytes'] as num?)?.toInt(),
         );
       }
     }

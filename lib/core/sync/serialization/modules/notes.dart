@@ -49,7 +49,14 @@ RecordOutcome _encodeNoteMeta(Object key, Object raw) {
   }
   final projection = projectMap(
     raw,
-    allowlist: const {'tags', 'links', 'private'},
+    allowlist: const {
+      'tags',
+      'links',
+      'private',
+      'color',
+      'scriptSerial',
+      'scriptDone',
+    },
     excludedReasons: const {'_vault': PrivacyPolicy.reasonVaultPin},
   );
   return RecordDraft(
@@ -132,7 +139,14 @@ final List<BoxSpec> noteSpecs = <BoxSpec>[
     schemaVersion: 1,
     privacyPolicyId: 'notes.v1',
     idStrategy: IdStrategy.keyInherited,
-    allowlist: const {'tags', 'links', 'private'},
+    allowlist: const {
+      'tags',
+      'links',
+      'private',
+      'color',
+      'scriptSerial',
+      'scriptDone',
+    },
     excludedFields: const {'_vault': PrivacyPolicy.reasonVaultPin},
     encoder: _encodeNoteMeta,
   ),
@@ -161,17 +175,115 @@ final List<BoxSpec> noteSpecs = <BoxSpec>[
     },
     encoder: _encodeAiTree,
   ),
-  const BoxSpec(
+  BoxSpec(
     box: 'notes_media',
     module: 'notes',
     schemaVersion: 1,
     privacyPolicyId: 'notes.v1',
     idStrategy: IdStrategy.keyInherited,
-    allowlist: <String>{},
-    deferredReason: 'media_deferred_phase_12',
-    encoder: _deferredNotesMedia,
+    allowlist: notesMediaAllowlist,
+    excludedFields: const {'path': PrivacyPolicy.reasonLocalPath},
+    encoder: _encodeNotesMedia,
+  ),
+  BoxSpec(
+    box: 'bazar',
+    module: 'notes',
+    schemaVersion: 1,
+    privacyPolicyId: 'notes.v1',
+    idStrategy: IdStrategy.synthetic,
+    allowlist: const {'key', 'value'},
+    encoder: (key, raw) => encodeKeyValueRecord(
+      key,
+      raw,
+      allowedKeys: const {
+        'products',
+        'deletedProducts',
+        'lists',
+        'priceHistory',
+      },
+    ),
   ),
 ];
 
-RecordOutcome _deferredNotesMedia(Object key, Object raw) =>
-    const RecordExcluded('media_deferred_phase_12');
+/// Metadata only: type + file name/ext + content hash. The local `path`
+/// never leaves the device; the file bytes travel separately through the
+/// encrypted, content-addressed media manager (keyed by `sha256`), and on
+/// restore the path is rewritten to the new phone's durable media path.
+const Set<String> notesMediaAllowlist = {'noteId', 'items'};
+
+const Set<String> notesMediaItemAllowlist = {
+  'type',
+  'name',
+  'ext',
+  'sha256',
+  'bytes',
+};
+
+RecordOutcome _encodeNotesMedia(Object key, Object raw) {
+  if (raw is! List) {
+    return const RecordBlocked(
+      SyncErrorCodes.unsupportedValue,
+      'notes_media value is not a list.',
+    );
+  }
+  final items = <Map<String, Object?>>[];
+  var droppedPaths = 0;
+  for (final entry in raw) {
+    if (entry is! Map) continue;
+    final type = entry['type']?.toString() ?? 'file';
+    final path = entry['path']?.toString();
+    if (path != null && path.isNotEmpty) droppedPaths++;
+    final name =
+        entry['name']?.toString() ??
+        (path == null ? null : path.split(RegExp(r'[\\/]')).last);
+    final ext =
+        entry['ext']?.toString() ??
+        (name == null || !name.contains('.')
+            ? null
+            : name.split('.').last.toLowerCase());
+    final sha = entry['sha256']?.toString();
+    final bytes = entry['bytes'];
+    items.add(<String, Object?>{
+      'type': type,
+      if (name != null && name.isNotEmpty) 'name': name,
+      if (ext != null && ext.isNotEmpty) 'ext': ext,
+      if (sha != null && RegExp(r'^[0-9a-f]{64}$').hasMatch(sha)) 'sha256': sha,
+      if (bytes is num) 'bytes': bytes.toInt(),
+    });
+  }
+  return RecordDraft(
+    data: <String, Object?>{'noteId': key.toString(), 'items': items},
+    links: <String, Object?>{'parentId': key.toString()},
+    excluded: <FieldExclusion>[
+      if (droppedPaths > 0)
+        const FieldExclusion('items[].path', PrivacyPolicy.reasonLocalPath),
+    ],
+  );
+}
+
+/// Decode side (restore/download): envelope `data` → the list shape the
+/// notes screen stores, with each item's `path` resolved on *this* device
+/// through [pathForItem] (durable media path for its sha, or the
+/// media-missing placeholder). The sha is kept so later syncs can dedupe.
+List<Map<String, String>> decodeNotesMediaRecord(
+  Map<dynamic, dynamic> data, {
+  required String Function(Map<String, Object?> item) pathForItem,
+}) {
+  final rawItems = data['items'];
+  if (rawItems is! List) return const <Map<String, String>>[];
+  final out = <Map<String, String>>[];
+  for (final entry in rawItems) {
+    if (entry is! Map) continue;
+    final item = <String, Object?>{
+      for (final field in notesMediaItemAllowlist)
+        if (entry[field] != null) field: entry[field],
+    };
+    out.add(<String, String>{
+      'type': item['type']?.toString() ?? 'file',
+      'path': pathForItem(item),
+      if (item['sha256'] != null) 'sha256': item['sha256'].toString(),
+      if (item['name'] != null) 'name': item['name'].toString(),
+    });
+  }
+  return out;
+}

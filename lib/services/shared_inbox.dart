@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+
 import '../models/inbox_item.dart';
 import 'detect_text.dart';
 
@@ -18,6 +20,13 @@ class SharedInbox {
   static Timer? _timer;
   static bool _busy = false;
 
+  /// Share করা লেখা বেছে নেওয়ার অপেক্ষায় — MainScreen শুনে
+  /// নোট/কাজ/খরচ/clipboard বেছে নেওয়ার sheet দেখায়।
+  static final pendingShareText = ValueNotifier<String?>(null);
+
+  /// PhoneX widget-এ চাপ দিলে true হয় — MainScreen PhoneX খোলে।
+  static final pendingOpenPhonex = ValueNotifier<bool>(false);
+
   static void startMonitoring() {
     if (_timer != null) return;
     drain();
@@ -29,9 +38,7 @@ class SharedInbox {
     try {
       final raw = await _channel.invokeMethod<dynamic>('pollSharedItem');
       if (raw is! Map) return null;
-      return {
-        for (final e in raw.entries) '${e.key}': e.value,
-      };
+      return {for (final e in raw.entries) '${e.key}': e.value};
     } catch (_) {
       return null;
     }
@@ -50,6 +57,9 @@ class SharedInbox {
         if (share['type'] == 'text') {
           final text = (share['text'] as String? ?? '').trim();
           if (text.isEmpty) continue;
+          // সরাসরি clipboard-এ না ফেলে ব্যবহারকারীকে বেছে নিতে দাও
+          // (নোট/কাজ/খরচ/clipboard)। Sheet বন্ধ করলে কিছুই হারায় না —
+          // লেখাটা clipboard-এও জমা থাকে।
           Hive.box('clipboard').add({
             'id': now.millisecondsSinceEpoch.toString(),
             'text': text,
@@ -58,13 +68,18 @@ class SharedInbox {
             'sensitive': TextInsight.isSensitive(text),
             'starred': false,
           });
+          pendingShareText.value = text;
+        } else if (share['type'] == 'open_phonex') {
+          pendingOpenPhonex.value = true;
         } else if (share['type'] == 'image' && share['path'] != null) {
           if (Hive.isBoxOpen('inbox')) {
-            Hive.box<InboxItem>('inbox').add(InboxItem(
-              id: now.millisecondsSinceEpoch.toString(),
-              path: share['path'] as String?,
-              receivedAt: now,
-            ));
+            Hive.box<InboxItem>('inbox').add(
+              InboxItem(
+                id: now.millisecondsSinceEpoch.toString(),
+                path: share['path'] as String?,
+                receivedAt: now,
+              ),
+            );
           }
         }
       }

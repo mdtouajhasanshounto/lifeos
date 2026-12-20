@@ -159,7 +159,7 @@ class _ScreenshotReviewSheetState extends State<ScreenshotReviewSheet> {
       height: MediaQuery.of(context).size.height * 0.86,
       decoration: BoxDecoration(
         color: c.surfaceColor,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
       ),
       child: Column(
         children: [
@@ -197,7 +197,7 @@ class _ScreenshotReviewSheetState extends State<ScreenshotReviewSheet> {
                 children: [
                   if (widget.item.path != null && File(widget.item.path!).existsSync()) ...[
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(12),
                       child: Image.file(
                         File(widget.item.path!),
                         height: 180,
@@ -222,7 +222,7 @@ class _ScreenshotReviewSheetState extends State<ScreenshotReviewSheet> {
                               filled: true,
                               fillColor: c.cardColor,
                               border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(14),
+                                borderRadius: BorderRadius.circular(12),
                                 borderSide: BorderSide.none,
                               ),
                             ),
@@ -250,7 +250,7 @@ class _ScreenshotReviewSheetState extends State<ScreenshotReviewSheet> {
                             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                             decoration: BoxDecoration(
                               color: sel ? c.primary.withValues(alpha: 0.18) : c.cardColor,
-                              borderRadius: BorderRadius.circular(20),
+                              borderRadius: BorderRadius.circular(12),
                               border: Border.all(color: sel ? c.primary : Colors.transparent),
                             ),
                             child: Text(
@@ -273,7 +273,7 @@ class _ScreenshotReviewSheetState extends State<ScreenshotReviewSheet> {
                     Container(
                       height: 150,
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      decoration: BoxDecoration(color: c.cardColor, borderRadius: BorderRadius.circular(14)),
+                      decoration: BoxDecoration(color: c.cardColor, borderRadius: BorderRadius.circular(12)),
                       child: TextField(
                         controller: _contentCtrl,
                         maxLines: null,
@@ -293,7 +293,7 @@ class _ScreenshotReviewSheetState extends State<ScreenshotReviewSheet> {
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
                           color: c.cardColor,
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(12),
                           border: Border.all(color: _makeReminder ? c.primary : Colors.transparent, width: 1.5),
                         ),
                         child: Row(
@@ -347,7 +347,7 @@ class _ScreenshotReviewSheetState extends State<ScreenshotReviewSheet> {
                       onPressed: _save,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: c.primary,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       ),
                       icon: const Icon(Icons.check_rounded, color: Colors.white),
                       label: Text(
@@ -375,7 +375,7 @@ class _ScreenshotReviewSheetState extends State<ScreenshotReviewSheet> {
   Widget _field(AppColors c, TextEditingController ctrl, {required String hint}) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-      decoration: BoxDecoration(color: c.cardColor, borderRadius: BorderRadius.circular(14)),
+      decoration: BoxDecoration(color: c.cardColor, borderRadius: BorderRadius.circular(12)),
       child: TextField(
         controller: ctrl,
         style: TextStyle(fontSize: 14, color: c.textPrimary),
@@ -389,7 +389,7 @@ class _ScreenshotReviewSheetState extends State<ScreenshotReviewSheet> {
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-        decoration: BoxDecoration(color: c.cardColor, borderRadius: BorderRadius.circular(14)),
+        decoration: BoxDecoration(color: c.cardColor, borderRadius: BorderRadius.circular(12)),
         child: Row(
           children: [
             Icon(Icons.calendar_month_rounded, size: 20, color: c.primary),
@@ -411,7 +411,7 @@ class _ScreenshotReviewSheetState extends State<ScreenshotReviewSheet> {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
         decoration: BoxDecoration(
           color: _isIncome ? Color(0xFF6BCB77).withValues(alpha: 0.15) : c.cardColor,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(color: _isIncome ? const Color(0xFF6BCB77) : Colors.transparent),
         ),
         child: Text(_isIncome ? 'আয়' : 'খরচ', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: _isIncome ? const Color(0xFF6BCB77) : c.textSecondary)),

@@ -69,14 +69,14 @@ class _GrammarScreenState extends State<GrammarScreen> {
   Widget _lessonCard(AppColors c, GrammarLessonItem l, int idx) {
     final open = _open.contains(idx);
     return GlassCard(
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Material(
             color: Colors.transparent,
             child: InkWell(
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(12),
               onTap: () => setState(() {
                 if (open) {
                   _open.remove(idx);

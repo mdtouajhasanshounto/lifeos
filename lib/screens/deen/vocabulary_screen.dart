@@ -91,7 +91,7 @@ class _VocabularyScreenState extends State<VocabularyScreen> {
         final hard = DeenStore.isHard('hard:vocab:${v.id}');
         return GlassCard(
           padding: const EdgeInsets.all(14),
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

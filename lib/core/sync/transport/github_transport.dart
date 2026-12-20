@@ -102,6 +102,7 @@ class GitHubTransport implements RemoteTransport {
   final void Function(String message)? _logger;
 
   final RemoteRequestBudget _budget = RemoteRequestBudget();
+  Map<String, String>? _pathToGitSha;
   bool _isClosed = false;
 
   @override
@@ -113,7 +114,17 @@ class GitHubTransport implements RemoteTransport {
   String get _contentsPath => '$_repoPath/contents/lifeos/manifest.json';
 
   @override
-  Future<RemoteRef> readRef() => _request<RemoteRef>(
+  Future<RemoteRef> readRef() async {
+    try {
+      return await _readRefRaw();
+    } on TransportRepoEmptyException {
+      // খালি repo: প্রথম ফাইল বসিয়ে branch বানিয়ে আবার পড়া।
+      await _bootstrapEmptyRepo();
+      return _readRefRaw();
+    }
+  }
+
+  Future<RemoteRef> _readRefRaw() => _request<RemoteRef>(
     operation: RemoteOperation.readRef,
     method: 'GET',
     uri: _uri(_refPath),
@@ -132,8 +143,88 @@ class GitHubTransport implements RemoteTransport {
     },
   );
 
+  /// সংযোগ পরীক্ষার জন্য read-only যাচাই — কিছুই লেখা হয় না।
+  /// Repo আছে কিনা, token-এর লেখার (push) অনুমতি আছে কিনা, আর repo
+  /// খালি কিনা জানায়। খালি হলে চালু করার সময় নিজে bootstrap হবে।
+  Future<({bool empty, bool canPush, bool privateRepo})> probeRepo() async {
+    final info = await _request<Map<String, Object?>>(
+      operation: RemoteOperation.probeRepo,
+      method: 'GET',
+      uri: _uri(_repoPath),
+      parse: (response) => _decodeObject(response, RemoteOperation.probeRepo),
+    );
+    final permissions = info['permissions'];
+    final canPush = permissions is Map && permissions['push'] == true;
+    final privateRepo = info['private'] == true;
+    var empty = false;
+    try {
+      await _readRefRaw();
+    } on TransportRepoEmptyException {
+      empty = true;
+    }
+    return (empty: empty, canPush: canPush, privateRepo: privateRepo);
+  }
+
+  /// Branch না থাকলে (খালি repo) Contents API দিয়ে প্রথম ফাইল বসিয়ে
+  /// branch তৈরি করে, তারপর ref ফেরত দেয়।
+  Future<RemoteRef> ensureBranchExists() async {
+    try {
+      return await _readRefRaw();
+    } on TransportRepoEmptyException {
+      await _bootstrapEmptyRepo();
+      return _readRefRaw();
+    }
+  }
+
+  Future<void> _bootstrapEmptyRepo() async {
+    const operation = RemoteOperation.bootstrapRepo;
+    final content = base64.encode(
+      utf8.encode(
+        '# LifeOS Backup\n\n'
+        'এই repository-তে LifeOS অ্যাপের এনক্রিপ্ট করা backup থাকে।\n'
+        'ফাইলগুলো passphrase ছাড়া পড়া যায় না।\n',
+      ),
+    );
+    try {
+      await _request<void>(
+        operation: operation,
+        method: 'PUT',
+        uri: _uri('$_repoPath/contents/lifeos/README.md'),
+        body: _jsonBytes(<String, Object?>{
+          'message': 'lifeos: first backup commit',
+          'content': content,
+          'branch': branch,
+        }),
+        parse: (_) {},
+      );
+      _log('transport.bootstrap_ok');
+    } on TransportException catch (error) {
+      // অন্য কোথাও থেকে এর মধ্যে commit হয়ে গেলে (422/409) সেটাই যথেষ্ট।
+      if (error.statusCode == 422 || error.statusCode == 409) {
+        _log('transport.bootstrap_race');
+        return;
+      }
+      rethrow;
+    }
+  }
+
   @override
   Future<RemoteManifestSnapshot> readManifest({
+    String? ifNoneMatch,
+    RemoteRequestPriority priority = RemoteRequestPriority.metadata,
+  }) async {
+    try {
+      return await _readManifestRaw(
+        ifNoneMatch: ifNoneMatch,
+        priority: priority,
+      );
+    } on TransportRepoEmptyException {
+      await _bootstrapEmptyRepo();
+      return _readManifestRaw(ifNoneMatch: ifNoneMatch, priority: priority);
+    }
+  }
+
+  Future<RemoteManifestSnapshot> _readManifestRaw({
     String? ifNoneMatch,
     RemoteRequestPriority priority = RemoteRequestPriority.metadata,
   }) {
@@ -193,6 +284,30 @@ class GitHubTransport implements RemoteTransport {
         );
       },
     );
+  }
+
+  @override
+  Future<RemoteBlobSnapshot> readBlobByPath(
+    String path, {
+    required String expectedSha256,
+    RemoteRequestPriority priority = RemoteRequestPriority.metadata,
+  }) async {
+    var map = _pathToGitSha;
+    if (map == null) {
+      final ref = await readRef();
+      final commit = await readCommit(ref.sha);
+      final tree = await readTree(commit.treeSha);
+      map = <String, String>{
+        for (final entry in tree.entries)
+          if (entry.type == 'blob') entry.path: entry.sha,
+      };
+      _pathToGitSha = map;
+    }
+    final gitSha = map[path];
+    if (gitSha == null) {
+      throw TransportNotFoundException(RemoteOperation.readBlob, 404);
+    }
+    return readBlob(gitSha, priority: priority);
   }
 
   @override
@@ -350,6 +465,7 @@ class GitHubTransport implements RemoteTransport {
         blobShas: blobShas,
         requestCount: _budget.requests - budgetBefore,
       );
+      _pathToGitSha = null;
       _log(
         'transport.publish_ok changes=${request.changes.length} '
         'blobs=${blobShas.length} requests=${result.requestCount}',
@@ -460,7 +576,14 @@ class GitHubTransport implements RemoteTransport {
     Uint8List? body,
     Map<String, String>? extraHeaders,
   }) async {
-    final session = await sessionProvider();
+    final AuthSession session;
+    try {
+      session = await sessionProvider();
+    } on SyncException {
+      rethrow;
+    } on Object {
+      throw TransportNetworkException.client(operation);
+    }
     if (session.isExpiredAt(_clock())) {
       throw AuthException.expired(session.providerId);
     }
@@ -490,6 +613,12 @@ class GitHubTransport implements RemoteTransport {
       throw TransportTimeoutException(operation, timeout);
     } on http.ClientException {
       throw TransportNetworkException.client(operation);
+    } on SyncException {
+      rethrow;
+    } on Object {
+      // Handshake/Socket/secure-storage জাতীয় অজানা ব্যর্থতা network
+      // code-এই যাবে, sync_unexpected হয়ে হারাবে না।
+      throw TransportNetworkException.client(operation);
     }
   }
 
@@ -509,6 +638,9 @@ class GitHubTransport implements RemoteTransport {
       case 404:
         return TransportNotFoundException(operation, status);
       case 409:
+        if (_isEmptyRepoBody(response)) {
+          return TransportRepoEmptyException(operation, status);
+        }
         return TransportConflictException(operation, status);
       case 413:
         return TransportPayloadTooLargeException.remote(operation, status);
@@ -525,6 +657,19 @@ class GitHubTransport implements RemoteTransport {
         }
         return TransportProtocolException.status(operation, status);
     }
+  }
+
+  bool _isEmptyRepoBody(http.Response response) {
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map) {
+        final message = decoded['message'];
+        return message is String && message.toLowerCase().contains('empty');
+      }
+    } catch (_) {
+      // Body পড়া না গেলে conflict হিসেবেই থাকবে।
+    }
+    return false;
   }
 
   Duration _retryWait(TransportException error, int retryIndex) {

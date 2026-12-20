@@ -12,3 +12,19 @@ Future<void> speakPron(String text) async {
     await tts.speak(text);
   } catch (_) {}
 }
+
+/// আরবি লেখা আরবি কণ্ঠে শোনানো; না থাকলে বাংলা উচ্চারণে fallback।
+Future<void> speakArabic(String arabic, {String fallback = ''}) async {
+  try {
+    final tts = FlutterTts();
+    final ok = await tts.setLanguage('ar-SA');
+    await tts.setSpeechRate(0.4);
+    if (ok == 1 || ok == true) {
+      await tts.speak(arabic);
+    } else if (fallback.isNotEmpty) {
+      await speakPron(fallback);
+    }
+  } catch (_) {
+    if (fallback.isNotEmpty) await speakPron(fallback);
+  }
+}

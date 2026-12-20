@@ -195,7 +195,7 @@ class _AiViewScreenState extends State<AiViewScreen> {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: c.cardColor.withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: c.primary.withValues(alpha: 0.15)),
       ),
       child: Column(
@@ -240,7 +240,7 @@ class _AiViewScreenState extends State<AiViewScreen> {
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: BoxDecoration(
         color: c.cardColor.withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: c.glow.withValues(alpha: 0.18)),
       ),
       child: Column(

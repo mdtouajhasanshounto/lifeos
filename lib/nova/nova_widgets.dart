@@ -106,7 +106,7 @@ class NovaOutput extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: error ? c.expense.withValues(alpha: 0.12) : c.primary.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: error ? c.expense.withValues(alpha: 0.6) : c.primary.withValues(alpha: 0.5)),
       ),
       child: Column(
@@ -182,7 +182,7 @@ Widget _actionChip(BuildContext context, IconData icon, String label, VoidCallba
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
         color: c.glow.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: c.glow.withValues(alpha: 0.4)),
       ),
       child: Row(

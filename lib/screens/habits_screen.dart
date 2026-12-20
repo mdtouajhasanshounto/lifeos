@@ -101,7 +101,7 @@ class _HabitsScreenState extends State<HabitsScreen> {
                   },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: c.primary,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
                   child: Text('যোগ করুন', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.white)),
                 ),
@@ -185,7 +185,7 @@ class _HabitsScreenState extends State<HabitsScreen> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: c.cardColor.withValues(alpha: 0.85),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

@@ -18,6 +18,7 @@
 /// values in reverse, or restores the byte-exact snapshot.
 library;
 
+import '../hive_box_access.dart';
 import 'dart:async';
 
 import 'package:hive/hive.dart';
@@ -412,7 +413,7 @@ class Reconciler {
     String planHash,
   ) async {
     if (!Hive.isBoxOpen(entry.box)) return 'target_box_closed';
-    final box = Hive.box<dynamic>(entry.box);
+    final box = hiveUserBox(entry.box);
     final raw = box.get(entry.localKey);
     if (raw == null) return 'stale_record';
     final actualId = SyncRecordIdentity.idOf(raw);
@@ -492,7 +493,7 @@ class Reconciler {
   Future<bool> _repairOne(ReconcileEntry entry, String runId) async {
     if (!entry.isReassignment) return false;
     if (!Hive.isBoxOpen(entry.box)) return false;
-    final raw = Hive.box<dynamic>(entry.box).get(entry.localKey);
+    final raw = hiveUserBox(entry.box).get(entry.localKey);
     final actualId = SyncRecordIdentity.idOf(raw);
     if (actualId == null) return false;
     final mapped = _repo.resolveCanonicalId(entry.box, entry.localKey);
@@ -518,7 +519,7 @@ class Reconciler {
     String runId,
   ) async {
     final existing = _repo.getMeta(entry.box, actualId);
-    final raw = Hive.box<dynamic>(entry.box).get(entry.localKey);
+    final raw = hiveUserBox(entry.box).get(entry.localKey);
     String? contentHash;
     var deferred = false;
     try {

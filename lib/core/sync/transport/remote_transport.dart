@@ -22,7 +22,9 @@ enum RemoteOperation {
   createBlob('create_blob'),
   createTree('create_tree'),
   createCommit('create_commit'),
-  updateRef('update_ref');
+  updateRef('update_ref'),
+  bootstrapRepo('bootstrap_repo'),
+  probeRepo('probe_repo');
 
   const RemoteOperation(this.wire);
 
@@ -192,6 +194,20 @@ class TransportConflictException extends TransportException {
     : super(
         SyncErrorCodes.transportConflict,
         'Remote ref changed before publish completed (status $statusCode).',
+        details: _opDetails(operation, statusCode),
+        operation: operation,
+        statusCode: statusCode,
+      );
+}
+
+/// Repo আছে কিন্তু একদম খালি (প্রথম commit নেই) — GitHub git API 409
+/// "Git Repository is empty" দেয়। এটা conflict নয়; Contents API দিয়ে
+/// প্রথম ফাইল বসালেই branch তৈরি হয়।
+class TransportRepoEmptyException extends TransportException {
+  TransportRepoEmptyException(RemoteOperation operation, int statusCode)
+    : super(
+        SyncErrorCodes.transportRepoEmpty,
+        'Remote repository is empty (status $statusCode).',
         details: _opDetails(operation, statusCode),
         operation: operation,
         statusCode: statusCode,
@@ -617,6 +633,15 @@ abstract interface class RemoteTransport {
 
   Future<RemoteBlobSnapshot> readBlob(
     String sha, {
+    RemoteRequestPriority priority = RemoteRequestPriority.metadata,
+  });
+
+  /// Repo-র path ধরে blob পড়া। Manifest-এ থাকে SHA-256, কিন্তু GitHub
+  /// git blob API চায় git SHA-1 — তাই production-এ path → tree → SHA-1
+  /// পথে যেতে হয়। [expectedSha256] যাচাই caller-এর কাজ।
+  Future<RemoteBlobSnapshot> readBlobByPath(
+    String path, {
+    required String expectedSha256,
     RemoteRequestPriority priority = RemoteRequestPriority.metadata,
   });
 

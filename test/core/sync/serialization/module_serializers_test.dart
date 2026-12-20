@@ -44,9 +44,7 @@ void main() {
         SyncModules.syncableBoxes.toSet(),
       );
       expect(PrivacyPolicy.excludedBoxes, SyncModules.localOnly);
-      expect(ModuleRegistry.deferredSpecs.map((spec) => spec.box), [
-        'notes_media',
-      ]);
+      expect(ModuleRegistry.deferredSpecs, isEmpty);
     });
 
     test('deferred boxes are never treated as exportable', () {
@@ -259,11 +257,24 @@ void main() {
       );
     });
 
-    test('notes_media is deferred, not serialized', () {
+    test('notes_media metadata serializes without the local path', () {
       final spec = ModuleRegistry.specOf('notes_media');
       expect(spec, isNotNull);
-      expect(spec!.isExportable, isFalse);
-      expect(spec.deferredReason, 'media_deferred_phase_12');
+      expect(spec!.isExportable, isTrue);
+      final value = draft('notes_media', 'n1', <Object?>[
+        <String, Object?>{
+          'type': 'voice',
+          'path': '/data/user/0/app/voice.m4a',
+          'sha256': 'a' * 64,
+        },
+      ]);
+      expect(value.data['noteId'], 'n1');
+      final items = value.data['items'] as List;
+      final item = items.single as Map;
+      expect(item['type'], 'voice');
+      expect(item['name'], 'voice.m4a');
+      expect(item['sha256'], 'a' * 64);
+      expect(item.containsKey('path'), isFalse);
     });
   });
 
@@ -403,6 +414,232 @@ void main() {
       expect(excluded('collection_meta', 'other', 'x'), isA<RecordExcluded>());
       final value = draft('collection_meta', 'schema_version', 1);
       expect(value.data, {'key': 'schema_version', 'value': 1});
+    });
+  });
+
+  group('taskflow entities', () {
+    test('typed task exports new fields and reference links', () {
+      final value = draft(
+        'tasks',
+        0,
+        Task(
+          id: 't1',
+          title: 'Plan',
+          createdAt: DateTime.utc(2026, 1, 1),
+          listId: 'list-1',
+          status: 'in_progress',
+          tags: const ['a', 'b'],
+          updatedAt: DateTime.utc(2026, 1, 2),
+          seriesId: 'series-1',
+          dependencyIds: const ['t0', 't2'],
+          templateId: 'template-1',
+        ),
+      );
+
+      expect(value.data['listId'], 'list-1');
+      expect(value.data['status'], 'in_progress');
+      expect(value.data['tags'], ['a', 'b']);
+      expect(value.data['updatedAt'], DateTime.utc(2026, 1, 2));
+      expect(value.data['seriesId'], 'series-1');
+      expect(value.data['dependencyIds'], ['t0', 't2']);
+      expect(value.data['templateId'], 'template-1');
+      expect(value.links['listId'], 'list-1');
+      expect(value.links['seriesId'], 'series-1');
+      expect(value.links['dependencyIds'], ['t0', 't2']);
+      expect(value.links['templateId'], 'template-1');
+    });
+
+    test('map task keeps new allowlisted fields and drops unknown ones', () {
+      final value = draft('tasks', 0, <String, Object?>{
+        'id': 't2',
+        'title': 'New',
+        'createdAt': '2026-01-01T00:00:00.000Z',
+        'listId': 'list-2',
+        'status': 'todo',
+        'tags': ['x'],
+        'updatedAt': '2026-01-02T00:00:00.000Z',
+        'seriesId': 'series-2',
+        'dependencyIds': ['t1'],
+        'templateId': 'template-2',
+        'futureField': 'nope',
+      });
+
+      expect(value.data['listId'], 'list-2');
+      expect(value.data['status'], 'todo');
+      expect(value.data['tags'], ['x']);
+      expect(value.data['updatedAt'], '2026-01-02T00:00:00.000Z');
+      expect(value.data['dependencyIds'], ['t1']);
+      expect(value.data['templateId'], 'template-2');
+      expect(value.data.containsKey('futureField'), isFalse);
+      expect(value.links['dependencyIds'], ['t1']);
+    });
+
+    test('new entity maps export only their closed allowlists', () {
+      final list = draft('task_lists', 'l1', <String, Object?>{
+        'id': 'l1',
+        'name': 'Work',
+        'description': 'd',
+        'parentListId': 'l0',
+        'order': 2,
+        'archived': false,
+        'createdAt': '2026-01-01T00:00:00.000Z',
+        'updatedAt': '2026-01-02T00:00:00.000Z',
+        'schema': 1,
+        'futureField': true,
+      });
+      final goal = draft('goals', 'g1', <String, Object?>{
+        'id': 'g1',
+        'title': 'Health',
+        'description': 'd',
+        'parentGoalId': 'g0',
+        'status': 'active',
+        'targetDate': '2026-06-01T00:00:00.000Z',
+        'createdAt': '2026-01-01T00:00:00.000Z',
+        'updatedAt': '2026-01-02T00:00:00.000Z',
+        'schema': 1,
+        'futureField': true,
+      });
+      final project = draft('projects', 'p1', <String, Object?>{
+        'id': 'p1',
+        'name': 'Taskflow',
+        'goalId': 'g1',
+        'status': 'active',
+        'startAt': '2026-01-01T00:00:00.000Z',
+        'targetDate': '2026-06-01T00:00:00.000Z',
+        'createdAt': '2026-01-01T00:00:00.000Z',
+        'updatedAt': '2026-01-02T00:00:00.000Z',
+        'schema': 1,
+        'futureField': true,
+      });
+      final focus = draft('focus_sessions', 'f1', <String, Object?>{
+        'id': 'f1',
+        'taskId': 't1',
+        'startedAt': '2026-01-01T00:00:00.000Z',
+        'endedAt': '2026-01-01T00:25:00.000Z',
+        'minutes': 25,
+        'mode': 'focus',
+        'createdAt': '2026-01-01T00:00:00.000Z',
+        'updatedAt': '2026-01-01T00:25:00.000Z',
+        'schema': 1,
+        'futureField': true,
+      });
+      final activity = draft('activity_events', 'a1', <String, Object?>{
+        'id': 'a1',
+        'taskId': 't1',
+        'at': '2026-01-01T00:00:00.000Z',
+        'action': 'completed',
+        'detail': 'done',
+        'actor': 'user',
+        'schema': 1,
+        'futureField': true,
+      });
+      final reminder = draft('reminder_records', 'r1', <String, Object?>{
+        'id': 'r1',
+        'taskId': 't1',
+        'scheduledAt': '2026-01-01T09:00:00.000Z',
+        'status': 'pending',
+        'createdAt': '2026-01-01T00:00:00.000Z',
+        'updatedAt': '2026-01-01T00:00:00.000Z',
+        'schema': 1,
+        'futureField': true,
+      });
+
+      expect(list.data.containsKey('futureField'), isFalse);
+      expect(list.links['parentListId'], 'l0');
+      expect(goal.data.containsKey('futureField'), isFalse);
+      expect(goal.links['parentGoalId'], 'g0');
+      expect(project.data.containsKey('futureField'), isFalse);
+      expect(project.links['goalId'], 'g1');
+      expect(focus.data.containsKey('futureField'), isFalse);
+      expect(focus.links['taskId'], 't1');
+      expect(activity.data.containsKey('futureField'), isFalse);
+      expect(activity.links['taskId'], 't1');
+      expect(reminder.data.containsKey('futureField'), isFalse);
+      expect(reminder.links['taskId'], 't1');
+    });
+
+    test('ai plan preview is deferred instead of synced', () {
+      final value = draft('ai_plan_drafts', 'd1', <String, Object?>{
+        'id': 'd1',
+        'taskId': 't1',
+        'source': 'ai',
+        'status': 'draft',
+        'summary': 'draft',
+        'preview': {
+          'steps': ['one'],
+          'apiKey': 'secret',
+          'path': '/data/user/plan.json',
+        },
+        'createdAt': '2026-01-01T00:00:00.000Z',
+        'updatedAt': '2026-01-02T00:00:00.000Z',
+        'schema': 1,
+      });
+
+      expect(value.data.containsKey('preview'), isFalse);
+      expect(value.data['summary'], 'draft');
+      expect(
+        value.excluded.any(
+          (item) =>
+              item.path == 'preview' &&
+              item.reason == PrivacyPolicy.reasonAIPreview,
+        ),
+        isTrue,
+      );
+      expect(PrivacyPolicy.firstForbiddenPath(value.data), isNull);
+    });
+
+    test('entity payloads drop local paths and secrets', () {
+      final boxes = <String>[
+        'task_lists',
+        'goals',
+        'projects',
+        'focus_sessions',
+        'activity_events',
+        'ai_plan_drafts',
+        'reminder_records',
+      ];
+
+      for (final box in boxes) {
+        final value = draft(box, 'id-1', <String, Object?>{
+          'id': 'id-1',
+          'name': 'safe',
+          'title': 'safe',
+          'createdAt': '2026-01-01T00:00:00.000Z',
+          'updatedAt': '2026-01-02T00:00:00.000Z',
+          'imagePath': '/data/user/image.jpg',
+          'attachments': [
+            {'path': '/data/user/doc.pdf'},
+          ],
+          'apiKey': 'secret-key',
+          'token': 'secret-token',
+          'passphrase': 'secret-passphrase',
+        });
+
+        expect(value.data.containsKey('imagePath'), isFalse);
+        expect(value.data.containsKey('attachments'), isFalse);
+        expect(value.data.containsKey('apiKey'), isFalse);
+        expect(value.data.containsKey('token'), isFalse);
+        expect(value.data.containsKey('passphrase'), isFalse);
+        expect(PrivacyPolicy.firstForbiddenPath(value.data), isNull);
+      }
+    });
+
+    test('new boxes are registered under the existing tasks module', () {
+      final boxes = <String>[
+        'task_lists',
+        'goals',
+        'projects',
+        'focus_sessions',
+        'activity_events',
+        'ai_plan_drafts',
+        'reminder_records',
+      ];
+
+      for (final box in boxes) {
+        expect(SyncModules.boxModules[box], 'tasks');
+        expect(SyncModules.syncableBoxes, contains(box));
+        expect(ModuleRegistry.specOf(box)?.module, 'tasks');
+      }
     });
   });
 

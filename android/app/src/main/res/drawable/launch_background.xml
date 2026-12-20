@@ -1,12 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Modify this file to customize your launch splash screen -->
+<!-- অ্যাপ শুরুর native পর্দা: icon-এর গাঢ় নীল-কালো রং (#060218),
+     যাতে সাদা flash না আসে। আসল লোগো/splash Flutter-এ দেখায়,
+     Settings থেকে style বদলানো যায়। -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@android:color/white" />
-
-    <!-- You can insert your own image assets here -->
-    <!-- <item>
-        <bitmap
-            android:gravity="center"
-            android:src="@mipmap/launch_image" />
-    </item> -->
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#060218" />
+        </shape>
+    </item>
 </layer-list>

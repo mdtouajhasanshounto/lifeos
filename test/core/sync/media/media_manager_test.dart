@@ -89,21 +89,29 @@ void main() {
       },
     );
 
-    test('oversize blobs are deferred and never published', () async {
+    test('oversize blobs are chunked, never deferred', () async {
       final h = ManagerHarness();
       try {
-        final item = await h.addLocal(sha(2), List<int>.filled(5, 7));
+        final bytes = List<int>.filled(5, 7);
+        final digest = await const MediaHasher().hashBytes(bytes);
+        final item = await h.addLocal(digest.sha256, bytes);
 
         final report = await h.build(maxBlobBytes: 4).upload();
 
-        expect(report.deferred, 1);
-        expect(report.uploaded, 0);
-        expect(report.publishedChanges, 0);
-        expect(report.deferredShas, <String>{item.sha256});
-        expect(h.remote.published, isEmpty);
+        expect(report.deferred, 0);
+        expect(report.uploaded, 1);
+        expect(report.uploadedParts, 2); // 4 + 1 bytes
+        expect(
+          h.remote.published.map((change) => change.path),
+          containsAll(<String>[
+            mediaPartPath(item.remotePath, 0),
+            mediaPartPath(item.remotePath, 1),
+          ]),
+        );
+        expect(h.index.bySha(item.sha256)!.parts, 2);
         expect(
           h.index.bySha(item.sha256)!.uploadState,
-          MediaUploadState.pending,
+          MediaUploadState.uploaded,
         );
       } finally {
         await h.dispose();
@@ -318,6 +326,7 @@ class ManagerHarness {
     MediaRemotePort? remote,
     MediaPathResolver? pathResolver,
     int? maxBlobBytes,
+    int? chunkBytes,
     int maxShardItems = 100,
     int generation = 1,
   }) => MediaManager(
@@ -331,6 +340,7 @@ class ManagerHarness {
     pathResolver: pathResolver,
     enabled: enabled,
     maxBlobBytes: maxBlobBytes ?? mediaUploadLimitBytes,
+    chunkBytes: chunkBytes ?? mediaChunkBytes,
     maxShardItems: maxShardItems,
     generation: generation,
   );

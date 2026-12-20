@@ -248,7 +248,7 @@ class _CardEditorScreenState extends State<CardEditorScreen> {
       margin: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: 0.25),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: CollectionPalette.border),
       ),
       child: Stack(

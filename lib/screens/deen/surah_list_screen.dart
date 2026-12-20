@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:lifeos/screens/deen/creator_studio_screen.dart';
 import 'package:lifeos/screens/deen/surah_reader_screen.dart';
 import 'package:lifeos/services/deen_seed.dart';
 import 'package:lifeos/services/deen_store.dart';
+import 'package:lifeos/services/quran_studio_service.dart';
 import 'package:lifeos/theme/app_theme.dart';
 import 'package:lifeos/widgets/app_background.dart';
-import 'package:lifeos/widgets/glass_card.dart';
 import 'package:lifeos/widgets/moon_background.dart';
+import 'package:lifeos/widgets/quran_cards.dart';
 
-/// 📖 কুরআনের সব সূরা — তালিকা (১১৪টি)। যার পাঠ আছে তাপ দিলে পড়া যায়।
+/// 📖 কুরআন — সূরা/পারা/বুকমার্ক/প্রিয়, চালিয়ে যান, খতম ও streak।
 class SurahListScreen extends StatefulWidget {
   const SurahListScreen({super.key});
 
@@ -18,8 +20,10 @@ class SurahListScreen extends StatefulWidget {
 
 class _SurahListScreenState extends State<SurahListScreen> {
   List<SurahItem>? _surahs;
-  final _searchController = TextEditingController();
+  final _search = TextEditingController();
   String _query = '';
+  int _tab = 0; // 0 সূরা, 1 পারা, 2 বুকমার্ক, 3 প্রিয়
+  int _juz = 1;
 
   @override
   void initState() {
@@ -29,7 +33,7 @@ class _SurahListScreenState extends State<SurahListScreen> {
 
   @override
   void dispose() {
-    _searchController.dispose();
+    _search.dispose();
     super.dispose();
   }
 
@@ -41,25 +45,44 @@ class _SurahListScreenState extends State<SurahListScreen> {
 
   List<SurahItem> get _filtered {
     final all = _surahs ?? const <SurahItem>[];
+    var list = switch (_tab) {
+      1 => all.where((s) => QuranStudio.surahInJuz(s, _juz)).toList(),
+      3 => all.where((s) => QuranStudio.favoriteSurahs().contains(s.index)).toList(),
+      _ => all,
+    };
     final q = _query.trim().toLowerCase();
-    if (q.isEmpty) return all;
+    if (q.isEmpty) return list;
+    final qNum = int.tryParse(
+      q.replaceAll(RegExp(r'[^০-৯0-9]'), '').split('').map((ch) {
+        const bn = '০১২৩৪৫৬৭৮৯';
+        final i = bn.indexOf(ch);
+        return i >= 0 ? '$i' : ch;
+      }).join(),
+    );
     return [
-      for (final s in all)
+      for (final s in list)
         if (s.name.toLowerCase().contains(q) ||
             s.nameMeaning.toLowerCase().contains(q) ||
-            s.arabicName.toLowerCase().contains(q) ||
+            s.arabicName.contains(q) ||
             s.revelation.toLowerCase().contains(q) ||
-            s.index.toString() == q)
+            s.index.toString() == q ||
+            (q.contains('পারা') && qNum != null && QuranStudio.surahInJuz(s, qNum)))
           s,
     ];
   }
 
-  String _bnNum(int n) {
-    const bn = '০১২৩৪৫৬৭৮৯';
-    return n.toString().split('').map((c) {
-      final i = c.codeUnitAt(0);
-      return i >= 0x30 && i <= 0x39 ? bn[i - 0x30] : c;
-    }).join();
+  void _open(SurahItem s, {int? ayah}) {
+    if (s.ayahs.isEmpty && s.arabic.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('সূরা ${s.name} — পাঠ এখনো যোগ হয়নি')),
+      );
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => SurahReaderScreen(surah: s, initialAyah: ayah),
+      ),
+    );
   }
 
   @override
@@ -72,107 +95,10 @@ class _SurahListScreenState extends State<SurahListScreen> {
           const MoonBackground(),
           SafeArea(
             child: surahs == null
-                ? const Center(
-                    child: CircularProgressIndicator(strokeWidth: 2.5),
-                  )
-                : ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
-                    children: [
-                      Text(
-                        '📖 কুরআন — সূরা তালিকা',
-                        style: TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                          color: c.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${_bnNum(surahs.length)}টি সূরা · সব কটির আয়াত ধরে ধরে পাঠ — কুরআনের লিপিতে, বাংলা অনুবাদসহ',
-                        style: TextStyle(
-                          fontSize: 12,
-                          height: 1.5,
-                          color: c.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Container(
-                        decoration: BoxDecoration(
-                          color: c.cardColor,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: TextField(
-                          controller: _searchController,
-                          onChanged: (v) => setState(() => _query = v),
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            color: c.textPrimary,
-                          ),
-                          decoration: InputDecoration(
-                            hintText: '🔍 নাম বা নাম্বার দিয়ে খুঁজো…',
-                            hintStyle: TextStyle(
-                              fontSize: 12.5,
-                              color: c.textSecondary,
-                            ),
-                            border: InputBorder.none,
-                            isDense: true,
-                            prefixIcon: Icon(
-                              Icons.search_rounded,
-                              size: 20,
-                              color: c.textSecondary,
-                            ),
-                            suffixIcon: _query.isEmpty
-                                ? null
-                                : IconButton(
-                                    icon: Icon(
-                                      Icons.close_rounded,
-                                      size: 18,
-                                      color: c.textSecondary,
-                                    ),
-                                    onPressed: () {
-                                      _searchController.clear();
-                                      setState(() => _query = '');
-                                    },
-                                  ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Padding(
-                        padding: const EdgeInsets.only(left: 4),
-                        child: Text(
-                          '${_bnNum(_filtered.length)}টি দেখানো হচ্ছে',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: c.textSecondary,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      ListenableBuilder(
-                        listenable: Hive.box('deen_arabic').listenable(),
-                        builder: (context, _) {
-                          return _progressCard(c, surahs);
-                        },
-                      ),
-                      const SizedBox(height: 6),
-                      if (_filtered.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 24),
-                          child: Center(
-                            child: Text(
-                              'কিছু পাওয়া যায়নি — অন্য নাম্বার/নাম দিয়ে দেখো',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: c.textSecondary,
-                              ),
-                            ),
-                          ),
-                        )
-                      else
-                        for (final s in _filtered) _tile(c, s),
-                    ],
+                ? const Center(child: CircularProgressIndicator(strokeWidth: 2.5))
+                : ListenableBuilder(
+                    listenable: Hive.box('deen_arabic').listenable(),
+                    builder: (context, _) => _body(c, surahs),
                   ),
           ),
         ],
@@ -180,167 +106,367 @@ class _SurahListScreenState extends State<SurahListScreen> {
     );
   }
 
-  Widget _progressCard(AppColors c, List<SurahItem> surahs) {
-    final total = surahs.fold<int>(0, (t, s) => t + s.ayahs.length);
-    final reads = DeenStore.quranReads().length;
-    final mems = DeenStore.quranMems().length;
-    final readPct = total == 0 ? 0 : (reads * 100 / total).round();
-    final memPct = total == 0 ? 0 : (mems * 100 / total).round();
-    Widget bar(int done) => ClipRRect(
-      borderRadius: BorderRadius.circular(4),
-      child: LinearProgressIndicator(
-        value: total == 0 ? 0 : done / total,
-        minHeight: 6,
-        backgroundColor: c.textSecondary.withValues(alpha: 0.15),
-        valueColor: AlwaysStoppedAnimation(
-          done > 0 ? c.glow : c.textSecondary.withValues(alpha: 0.4),
+  Widget _body(AppColors c, List<SurahItem> surahs) {
+    final reads = DeenStore.quranReads();
+    final last = QuranStudio.lastRead;
+    final lastAyah = (last?['ayah'] as num?)?.toInt() ?? 1;
+    final lastSurah = last == null
+        ? null
+        : surahs.where((s) => s.index == last['surah']).firstOrNull;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'আল-কুরআন',
+                    style: TextStyle(
+                      fontSize: 21,
+                      fontWeight: FontWeight.w900,
+                      color: c.textPrimary,
+                    ),
+                  ),
+                  Text(
+                    '১১৪ সূরা · ৩০ পারা · streak ${QuranStudio.bnNum(QuranStudio.streak())} দিন',
+                    style: TextStyle(fontSize: 11.5, color: c.textSecondary),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: 'Creator Studio',
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const CreatorStudioScreen()),
+              ),
+              icon: Icon(Icons.video_library_rounded, color: c.glow),
+            ),
+          ],
         ),
-      ),
+        const SizedBox(height: 12),
+        if (lastSurah != null) ...[
+          QuranCard(
+            decor: '🌸',
+            borderColor: c.glow.withValues(alpha: 0.55),
+            onTap: () => _open(lastSurah, ayah: lastAyah),
+            child: Row(
+              children: [
+                Icon(Icons.menu_book_rounded, color: c.glow, size: 22),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'চালিয়ে যান — সূরা ${lastSurah.name}',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                          color: c.textPrimary,
+                        ),
+                      ),
+                      Text(
+                        'আয়াত ${QuranStudio.bnNum(lastAyah)} থেকে',
+                        style: TextStyle(fontSize: 11, color: c.textSecondary),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right_rounded, color: c.textSecondary),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
+        _khatmCard(c, reads.length),
+        const SizedBox(height: 10),
+        Container(
+          decoration: BoxDecoration(
+            color: c.cardColor.withValues(alpha: 0.55),
+            borderRadius: BorderRadius.circular(9),
+            border: Border.all(color: c.textSecondary.withValues(alpha: 0.18)),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: TextField(
+            controller: _search,
+            onChanged: (v) => setState(() => _query = v),
+            style: TextStyle(fontSize: 13.5, color: c.textPrimary),
+            decoration: InputDecoration(
+              hintText: 'সূরা খুঁজুন — নাম, নম্বর বা পারা ১৫',
+              hintStyle: TextStyle(fontSize: 12.5, color: c.textSecondary),
+              border: InputBorder.none,
+              isDense: true,
+              prefixIcon: Icon(Icons.search_rounded, size: 20, color: c.textSecondary),
+              suffixIcon: _query.isEmpty
+                  ? null
+                  : IconButton(
+                      icon: Icon(Icons.close_rounded, size: 18, color: c.textSecondary),
+                      onPressed: () {
+                        _search.clear();
+                        setState(() => _query = '');
+                      },
+                    ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 7,
+          children: [
+            for (final (i, label) in const [
+              (0, 'সূরা'),
+              (1, 'পারা'),
+              (2, '🔖 বুকমার্ক'),
+              (3, '⭐ প্রিয়'),
+            ])
+              ChoiceChip(
+                label: Text(label),
+                selected: _tab == i,
+                onSelected: (_) => setState(() => _tab = i),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                visualDensity: VisualDensity.compact,
+              ),
+          ],
+        ),
+        if (_tab == 1) ...[
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (var j = 1; j <= 30; j++)
+                ChoiceChip(
+                  label: Text(QuranStudio.bnNum(j)),
+                  selected: _juz == j,
+                  onSelected: (_) => setState(() => _juz = j),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  visualDensity: VisualDensity.compact,
+                ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 12),
+        if (_tab == 2)
+          ..._bookmarkTiles(c, surahs)
+        else if (_filtered.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 26),
+            child: Center(
+              child: Text(
+                _tab == 3 ? 'প্রিয় সূরা নেই — কার্ড চেপে ধরে ⭐ দিন' : 'কিছু পাওয়া যায়নি',
+                style: TextStyle(fontSize: 12.5, color: c.textSecondary),
+              ),
+            ),
+          )
+        else
+          for (final s in _filtered) _tile(c, s, reads),
+      ],
     );
-    return GlassCard(
-      padding: const EdgeInsets.all(12),
-      borderRadius: BorderRadius.circular(15),
+  }
+
+  Widget _khatmCard(AppColors c, int readCount) {
+    final days = QuranStudio.khatmDays;
+    final plan = QuranStudio.khatmPlan(days: days, alreadyRead: readCount);
+    final pct = (readCount * 100 / QuranStudio.totalAyahs).clamp(0, 100);
+    return QuranCard(
+      decor: '🦋',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            '📖 কুরআন পড়ার প্রগ্রেস',
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w800,
-              color: c.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 8),
           Row(
             children: [
-              Expanded(child: bar(reads)),
-              const SizedBox(width: 10),
-              Text(
-                'পড়া শেষ ${_bnNum(readPct)}% (${_bnNum(reads)}/${_bnNum(total)})',
-                style: TextStyle(fontSize: 11, color: c.glow),
+              Icon(Icons.flag_rounded, color: c.glow, size: 19),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  'খতম পরিকল্পনা — ${QuranStudio.bnNum(days)} দিনে',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: c.textPrimary,
+                  ),
+                ),
               ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(child: bar(mems)),
-              const SizedBox(width: 10),
-              Text(
-                'মুখস্থ ${_bnNum(memPct)}% (${_bnNum(mems)}/${_bnNum(total)})',
-                style: TextStyle(fontSize: 11, color: c.lowPriority),
+              PopupMenuButton<int>(
+                tooltip: 'দিন বেছে নিন',
+                onSelected: (d) => setState(() => QuranStudio.saveKhatmDays(d)),
+                itemBuilder: (_) => [
+                  for (final d in [7, 15, 30, 60, 90, 180, 365])
+                    PopupMenuItem(value: d, child: Text('${QuranStudio.bnNum(d)} দিন')),
+                ],
+                child: Icon(Icons.tune_rounded, size: 18, color: c.textSecondary),
               ),
             ],
           ),
           const SizedBox(height: 6),
           Text(
-            'প্রতিটি আয়াত-কার্ডে "মুখস্থ" আর "পড়া শেষ" চিহ্নিত করলে এই % আপডেট হবে।',
-            style: TextStyle(
-              fontSize: 10,
-              height: 1.5,
-              color: c.textSecondary.withValues(alpha: 0.85),
+            'প্রতিদিন ${QuranStudio.bnNum(plan.perDay)} আয়াত · প্রায় ${QuranStudio.bnNum(plan.pagesPerDay)} পৃষ্ঠা · শেষ ${QuranStudio.bnNum(plan.endDate.day)}/${QuranStudio.bnNum(plan.endDate.month)}/${QuranStudio.bnNum(plan.endDate.year)}',
+            style: TextStyle(fontSize: 11.5, color: c.textSecondary),
+          ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: pct / 100,
+              minHeight: 6,
+              backgroundColor: c.textSecondary.withValues(alpha: 0.15),
+              valueColor: AlwaysStoppedAnimation(c.lowPriority),
             ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'পড়া শেষ ${QuranStudio.bnNum(pct.toStringAsFixed(1))}% (${QuranStudio.bnNum(readCount)}/${QuranStudio.bnNum(QuranStudio.totalAyahs)})',
+            style: TextStyle(fontSize: 10.5, color: c.textSecondary),
           ),
         ],
       ),
     );
   }
 
-  Widget _tile(AppColors c, SurahItem s) {
-    final hasText = s.arabic.trim().isNotEmpty || s.ayahs.isNotEmpty;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: GlassCard(
-        padding: const EdgeInsets.all(12),
-        borderRadius: BorderRadius.circular(15),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: () {
-            if (!hasText) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    'সূরা ${s.name} — আরবি পাঠ এখনো যোগ হয়নি (প্রস্তুত হচ্ছে)',
-                    style: const TextStyle(fontSize: 12.5),
-                  ),
-                  behavior: SnackBarBehavior.floating,
-                  duration: const Duration(seconds: 2),
-                ),
-              );
-              return;
-            }
-            Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => SurahReaderScreen(surah: s)),
-            );
-          },
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: (hasText ? c.lowPriority : c.textSecondary).withValues(
-                    alpha: 0.14,
-                  ),
-                  borderRadius: BorderRadius.circular(13),
-                ),
-                child: Center(
-                  child: Text(
-                    _bnNum(s.index),
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: hasText ? c.lowPriority : c.textSecondary,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+  List<Widget> _bookmarkTiles(AppColors c, List<SurahItem> surahs) {
+    final marks = QuranStudio.ayahBookmarks().toList()..sort();
+    if (marks.isEmpty) {
+      return [
+        Padding(
+          padding: const EdgeInsets.only(top: 26),
+          child: Center(
+            child: Text(
+              'বুকমার্ক নেই — আয়াত কার্ডে 🔖 চাপুন',
+              style: TextStyle(fontSize: 12.5, color: c.textSecondary),
+            ),
+          ),
+        ),
+      ];
+    }
+    return [
+      for (final m in marks)
+        Builder(
+          builder: (context) {
+            final parts = m.split(':');
+            final sIdx = int.tryParse(parts.first) ?? 0;
+            final aIdx = parts.length > 1 ? int.tryParse(parts[1]) ?? 1 : 1;
+            final s = surahs.where((x) => x.index == sIdx).firstOrNull;
+            if (s == null) return const SizedBox.shrink();
+            final ayah = s.ayahs.where((a) => a.n == aIdx).firstOrNull;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: QuranCard(
+                decor: '🌿',
+                onTap: () => _open(s, ayah: aIdx),
+                child: Row(
                   children: [
-                    Text(
-                      s.name,
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w800,
-                        color: c.textPrimary,
+                    DiamondNumber(number: aIdx, color: c.glow, size: 34),
+                    const SizedBox(width: 11),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'সূরা ${s.name} · আয়াত ${QuranStudio.bnNum(aIdx)}',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                              color: c.textPrimary,
+                            ),
+                          ),
+                          if (ayah != null)
+                            Text(
+                              ayah.bn,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 11, color: c.textSecondary),
+                            ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${s.arabicName} · ${s.revelation} · ${_bnNum(s.ayahCount)} আয়াত',
-                      style: TextStyle(fontSize: 11.5, color: c.textSecondary),
-                    ),
-                    const SizedBox(height: 1),
-                    Text(
-                      s.nameMeaning,
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: c.textSecondary.withValues(alpha: 0.8),
+                    IconButton(
+                      icon: Icon(Icons.bookmark_rounded, color: c.glow, size: 19),
+                      onPressed: () => setState(
+                        () => QuranStudio.toggleAyahBookmark(sIdx, aIdx),
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: (hasText ? c.glow : c.textSecondary).withValues(
-                    alpha: 0.14,
-                  ),
-                  borderRadius: BorderRadius.circular(8),
+            );
+          },
+        ),
+    ];
+  }
+
+  Widget _tile(AppColors c, SurahItem s, Set<String> reads) {
+    final total = s.ayahs.isEmpty ? s.ayahCount : s.ayahs.length;
+    final done = s.ayahs.where((a) => reads.contains('read:${s.index}:${a.n}')).length;
+    final fav = QuranStudio.favoriteSurahs().contains(s.index);
+    final hint = QuranStudio.specialHint(s.index);
+    final decors = ['🌸', '🦋', '🌿', '🕊️'];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: GestureDetector(
+        onLongPress: () => setState(() => QuranStudio.toggleFavoriteSurah(s.index)),
+        child: QuranCard(
+          decor: decors[s.index % decors.length],
+          onTap: () => _open(s),
+          child: Row(
+            children: [
+              DiamondNumber(number: s.index, color: c.glow),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            s.name,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: c.textPrimary,
+                            ),
+                          ),
+                        ),
+                        if (fav) ...[
+                          const SizedBox(width: 5),
+                          Icon(Icons.star_rounded, size: 15, color: c.mediumPriority),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${s.revelation} · ${QuranStudio.bnNum(s.ayahCount)} আয়াত · ${QuranStudio.juzLabel(s)}${hint != null ? ' · $hint' : ''}',
+                      style: TextStyle(fontSize: 11, color: c.textSecondary),
+                    ),
+                    if (done > 0 && total > 0) ...[
+                      const SizedBox(height: 6),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                          value: done / total,
+                          minHeight: 4,
+                          backgroundColor: c.textSecondary.withValues(alpha: 0.15),
+                          valueColor: AlwaysStoppedAnimation(c.lowPriority),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
-                child: Text(
-                  hasText ? '✓ পাঠ আছে' : 'পাঠ আসবে',
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
-                    color: hasText ? c.glow : c.textSecondary,
-                  ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                s.arabicName,
+                style: TextStyle(
+                  fontFamily: DeenStore.arabicFont,
+                  fontSize: 18,
+                  color: c.textPrimary,
                 ),
               ),
             ],

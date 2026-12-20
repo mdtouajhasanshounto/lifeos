@@ -32,7 +32,7 @@ class CollectionEmptyState extends StatelessWidget {
               height: 64,
               decoration: BoxDecoration(
                 color: CollectionPalette.primary.withValues(alpha: 0.10),
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: CollectionPalette.borderStrong),
               ),
               child: Icon(icon, color: CollectionPalette.primary, size: 30),

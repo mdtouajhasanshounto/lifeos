@@ -36,7 +36,7 @@ class _TaskBackupSheetState extends State<TaskBackupSheet> {
     return Container(
       decoration: BoxDecoration(
         color: c.surfaceColor,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
       ),
       padding: EdgeInsets.fromLTRB(
         18,

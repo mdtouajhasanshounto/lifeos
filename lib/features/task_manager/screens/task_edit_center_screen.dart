@@ -23,7 +23,10 @@ import 'task_recycle_bin_screen.dart';
 /// Details cards/screens never expose an edit form; both the ordinary task list
 /// and the details screen route here for every metadata change.
 class TaskEditCenterScreen extends StatefulWidget {
-  const TaskEditCenterScreen({super.key});
+  /// কাজ পর্দার "আরও" view হিসেবে বসলে নিজের AppBar/back থাকে না।
+  final bool embedded;
+
+  const TaskEditCenterScreen({super.key, this.embedded = false});
 
   @override
   State<TaskEditCenterScreen> createState() => _TaskEditCenterScreenState();
@@ -57,37 +60,41 @@ class _TaskEditCenterScreenState extends State<TaskEditCenterScreen> {
   Widget build(BuildContext context) {
     final c = AppTheme.of(context);
     return Scaffold(
-      backgroundColor: c.background,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back_rounded, color: c.textPrimary),
-          onPressed: () => Navigator.of(context).maybePop(),
-        ),
-        title: const Text('Task Edit Center'),
-        actions: [
-          IconButton(
-            tooltip: 'রিসাইকেল বিন',
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const TaskRecycleBinScreen()),
-            ),
-            icon: Icon(
-              Icons.restore_from_trash_rounded,
-              color: c.textSecondary,
-            ),
-          ),
-          IconButton(
-            tooltip: 'ব্যাকআপ',
-            onPressed: () => showModalBottomSheet<void>(
-              context: context,
-              isScrollControlled: true,
+      backgroundColor: widget.embedded ? Colors.transparent : c.background,
+      appBar: widget.embedded
+          ? null
+          : AppBar(
               backgroundColor: Colors.transparent,
-              builder: (_) => const TaskBackupSheet(),
+              leading: IconButton(
+                icon: Icon(Icons.arrow_back_rounded, color: c.textPrimary),
+                onPressed: () => Navigator.of(context).maybePop(),
+              ),
+              title: const Text('Task Edit Center'),
+              actions: [
+                IconButton(
+                  tooltip: 'রিসাইকেল বিন',
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const TaskRecycleBinScreen(),
+                    ),
+                  ),
+                  icon: Icon(
+                    Icons.restore_from_trash_rounded,
+                    color: c.textSecondary,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'ব্যাকআপ',
+                  onPressed: () => showModalBottomSheet<void>(
+                    context: context,
+                    isScrollControlled: true,
+                    backgroundColor: Colors.transparent,
+                    builder: (_) => const TaskBackupSheet(),
+                  ),
+                  icon: Icon(Icons.backup_rounded, color: c.textSecondary),
+                ),
+              ],
             ),
-            icon: Icon(Icons.backup_rounded, color: c.textSecondary),
-          ),
-        ],
-      ),
       floatingActionButton: FloatingActionButton.extended(
         heroTag: 'task-quick-capture',
         onPressed: () => showModalBottomSheet<void>(
@@ -101,33 +108,79 @@ class _TaskEditCenterScreenState extends State<TaskEditCenterScreen> {
         icon: const Icon(Icons.bolt_rounded),
         label: const Text('দ্রুত ক্যাপচার'),
       ),
-      body: AnimatedBuilder(
-        animation: _refresh,
-        builder: (context, _) {
-          final tasks = Hive.box<Task>('tasks').values.toList();
-          final filtered = _filter(tasks);
-          return Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: _searchField(c),
-              ),
-              _filterBar(c),
-              if (_selecting) _selectionBar(c, filtered),
-              Expanded(
-                child: filtered.isEmpty
-                    ? _empty(c)
-                    : ListView.builder(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-                        physics: const BouncingScrollPhysics(),
-                        itemCount: filtered.length,
-                        itemBuilder: (context, index) =>
-                            _row(c, filtered[index]),
+      body: Column(
+        children: [
+          if (widget.embedded)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Edit Center',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: c.textPrimary,
                       ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'রিসাইকেল বিন',
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const TaskRecycleBinScreen(),
+                      ),
+                    ),
+                    icon: Icon(
+                      Icons.restore_from_trash_rounded,
+                      color: c.textSecondary,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'ব্যাকআপ',
+                    onPressed: () => showModalBottomSheet<void>(
+                      context: context,
+                      isScrollControlled: true,
+                      backgroundColor: Colors.transparent,
+                      builder: (_) => const TaskBackupSheet(),
+                    ),
+                    icon: Icon(Icons.backup_rounded, color: c.textSecondary),
+                  ),
+                ],
               ),
-            ],
-          );
-        },
+            ),
+          Expanded(
+            child: AnimatedBuilder(
+              animation: _refresh,
+              builder: (context, _) {
+                final tasks = Hive.box<Task>('tasks').values.toList();
+                final filtered = _filter(tasks);
+                return Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                      child: _searchField(c),
+                    ),
+                    _filterBar(c),
+                    if (_selecting) _selectionBar(c, filtered),
+                    Expanded(
+                      child: filtered.isEmpty
+                          ? _empty(c)
+                          : ListView.builder(
+                              padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                              physics: const BouncingScrollPhysics(),
+                              itemCount: filtered.length,
+                              itemBuilder: (context, index) =>
+                                  _row(c, filtered[index]),
+                            ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -162,7 +215,7 @@ class _TaskEditCenterScreenState extends State<TaskEditCenterScreen> {
         fillColor: c.cardColor.withValues(alpha: 0.6),
         contentPadding: const EdgeInsets.symmetric(vertical: 10),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(10),
           borderSide: BorderSide.none,
         ),
       ),
@@ -267,7 +320,7 @@ class _TaskEditCenterScreenState extends State<TaskEditCenterScreen> {
             color: selected
                 ? c.primary.withValues(alpha: 0.18)
                 : c.cardColor.withValues(alpha: 0.55),
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color: selected
                   ? c.primary
@@ -301,7 +354,7 @@ class _TaskEditCenterScreenState extends State<TaskEditCenterScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
           decoration: BoxDecoration(
             color: c.cardColor.withValues(alpha: 0.55),
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(color: c.textSecondary.withValues(alpha: 0.14)),
           ),
           child: Row(
@@ -388,13 +441,13 @@ class _TaskEditCenterScreenState extends State<TaskEditCenterScreen> {
       margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
         color: c.cardColor.withValues(alpha: selected ? 0.85 : 0.5),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(
           color: selected ? c.primary : c.textSecondary.withValues(alpha: 0.12),
         ),
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(10),
         onTap: () {
           if (_selecting) {
             setState(() {
@@ -692,19 +745,13 @@ class _TaskEditCenterScreenState extends State<TaskEditCenterScreen> {
             await TaskOperations.setCompleted(task, true);
             break;
           case 'priority0':
-            task.priority = 0;
-            task.addHistory('অগ্রাধিকার', 'বাল্ক: কম');
-            await task.save();
+            await TaskOperations.updateMetadata(task, {'priority': 0});
             break;
           case 'priority1':
-            task.priority = 1;
-            task.addHistory('অগ্রাধিকার', 'বাল্ক: মাঝারি');
-            await task.save();
+            await TaskOperations.updateMetadata(task, {'priority': 1});
             break;
           case 'priority2':
-            task.priority = 2;
-            task.addHistory('অগ্রাধিকার', 'বাল্ক: জরুরি');
-            await task.save();
+            await TaskOperations.updateMetadata(task, {'priority': 2});
             break;
         }
       }

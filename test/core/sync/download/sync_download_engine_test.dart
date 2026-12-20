@@ -8,6 +8,31 @@ import '_download_helpers.dart';
 
 void main() {
   group('SyncDownloadEngine', () {
+    test('প্রথম sync: manifest না থাকলে খালি remote, ব্যর্থ নয়', () async {
+      final fixture = await buildFixture(generation: 1, records: const []);
+      final transport = FakeRemoteTransport(
+        manifestBytes: fixture.transport.manifestBytes,
+        blobs: const {},
+        manifestMissing: true,
+      );
+      final h = harnessFor(
+        DownloadFixture(
+          transport: transport,
+          encryption: fixture.encryption,
+          keyMaterial: fixture.keyMaterial,
+          manifest: fixture.manifest,
+          records: const [],
+        ),
+      );
+
+      final report = await h.engine.run();
+
+      expect(report.ok, isTrue, reason: report.errorCode);
+      expect(report.manifestGeneration, 0);
+      expect(report.recordsInserted, 0);
+      expect(transport.publishCalls, 0);
+    });
+
     test('remote-only insert applies once and records shard hash', () async {
       final remote = fixtureEnvelope(
         id: 'note-1',

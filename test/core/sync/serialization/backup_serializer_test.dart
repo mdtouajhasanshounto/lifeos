@@ -253,7 +253,7 @@ void main() {
     expect(second.toCanonicalJson(), first.toCanonicalJson());
   });
 
-  test('notes_media is deferred without poisoning notes', () async {
+  test('notes_media metadata syncs without leaking the local path', () async {
     final notes = await Hive.openBox<dynamic>('notes');
     final media = await Hive.openBox<dynamic>('notes_media');
     await notes.put(0, <String, Object?>{'id': 'n1', 'title': 'kept'});
@@ -265,9 +265,9 @@ void main() {
         .serialize(boxes: const ['notes', 'notes_media'], now: fixedNow);
 
     expect(snapshot.ok, isTrue);
-    expect(snapshot.deferredBoxes, contains('notes_media'));
+    expect(snapshot.deferredBoxes, isEmpty);
     expect(snapshot.modules.keys, ['notes']);
-    expect(idsOf(snapshot), {'n1'});
+    expect(idsOf(snapshot), {'n1'}); // note + তার media metadata
     expect(snapshot.toCanonicalJson().contains('/data/voice.m4a'), isFalse);
   });
 

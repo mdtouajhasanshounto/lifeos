@@ -105,6 +105,9 @@ final List<BoxSpec> deenSpecs = <BoxSpec>[
         'customTimes',
         'notifEnabled',
         'notifToggles',
+        'adhkarReminder',
+        // স্মার্ট অ্যালার্ম পছন্দ + ঘুমের হিসাব।
+        'alarm_center',
       },
       excludedReasons: _deenSettingExclusions,
     ),
@@ -143,8 +146,19 @@ final List<BoxSpec> deenSpecs = <BoxSpec>[
     privacyPolicyId: 'deen.v1',
     idStrategy: IdStrategy.synthetic,
     allowlist: const {'key', 'value'},
-    encoder: (key, raw) =>
-        encodeKeyValueRecord(key, raw, allowedKeys: const {'current', 'runs'}),
+    encoder: (key, raw) => encodeKeyValueRecord(
+      key,
+      raw,
+      allowedKeys: const {
+        'current',
+        'runs',
+        'counters',
+        'categories',
+        'history',
+        'settings',
+        'migratedV2',
+      },
+    ),
   ),
   BoxSpec(
     box: 'deen_meta',
@@ -156,7 +170,28 @@ final List<BoxSpec> deenSpecs = <BoxSpec>[
     encoder: (key, raw) => encodeKeyValueRecord(
       key,
       raw,
-      allowedKeys: const {'bookmarks', 'daily_learn_date', 'last_recall'},
+      allowedPrefixes: const {
+        'shibir_',
+        'syllabus_',
+        'book_',
+        'hadith_read',
+        'autoadd_',
+        'quran_seen_',
+      },
+      allowedKeys: const {
+        'bookmarks',
+        'daily_learn_date',
+        'last_recall',
+        'today_learn',
+        'memorize_plan',
+        'namaz_shikkha',
+        'zakat',
+        'special_days',
+        'asma_learned',
+        'jumua_amal',
+        'ramadan',
+        'ramadan_moon',
+      },
     ),
   ),
   BoxSpec(
@@ -185,7 +220,15 @@ final List<BoxSpec> deenSpecs = <BoxSpec>[
     encoder: (key, raw) => encodeKeyValueRecord(
       key,
       raw,
-      allowedKeys: const {'known', 'hard', 'mem'},
+      allowedKeys: const {
+        'known',
+        'hard',
+        'mem',
+        'pathDone',
+        'pathDays',
+        'pathWeak',
+        'pathUnlocked',
+      },
     ),
   ),
   BoxSpec(

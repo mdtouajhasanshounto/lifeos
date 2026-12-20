@@ -6,123 +6,161 @@ import '../repositories/task_trash_repository.dart';
 
 /// Restore-only recycle bin. Permanent deletion is explicit and confirmed.
 class TaskRecycleBinScreen extends StatelessWidget {
-  const TaskRecycleBinScreen({super.key});
+  /// কাজ পর্দার "আরও" view হিসেবে বসলে নিজের AppBar/back থাকে না;
+  /// শিরোনাম ও "সব খালি" বোতাম slim header-এ থাকে।
+  final bool embedded;
+
+  const TaskRecycleBinScreen({super.key, this.embedded = false});
 
   @override
   Widget build(BuildContext context) {
     final c = AppTheme.of(context);
     return Scaffold(
-      backgroundColor: c.background,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back_rounded, color: c.textPrimary),
-          onPressed: () => Navigator.of(context).maybePop(),
-        ),
-        title: const Text('Recycle Bin'),
-        actions: [
-          IconButton(
-            tooltip: 'সব খালি করো',
-            onPressed: () => _clearAll(context),
-            icon: Icon(Icons.delete_forever_rounded, color: c.expense),
-          ),
-        ],
-      ),
-      body: AnimatedBuilder(
-        animation: TaskTrashRepository.listenable,
-        builder: (context, _) {
-          final entries = TaskTrashRepository.entries();
-          if (entries.isEmpty) {
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
+      backgroundColor: embedded ? Colors.transparent : c.background,
+      appBar: embedded
+          ? null
+          : AppBar(
+              backgroundColor: Colors.transparent,
+              leading: IconButton(
+                icon: Icon(Icons.arrow_back_rounded, color: c.textPrimary),
+                onPressed: () => Navigator.of(context).maybePop(),
+              ),
+              title: const Text('Recycle Bin'),
+              actions: [
+                IconButton(
+                  tooltip: 'সব খালি করো',
+                  onPressed: () => _clearAll(context),
+                  icon: Icon(Icons.delete_forever_rounded, color: c.expense),
+                ),
+              ],
+            ),
+      body: Column(
+        children: [
+          if (embedded)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
+              child: Row(
                 children: [
-                  Icon(
-                    Icons.recycling_rounded,
-                    size: 54,
-                    color: c.textSecondary.withValues(alpha: 0.3),
+                  Expanded(
+                    child: Text(
+                      'রিসাইকেল বিন',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: c.textPrimary,
+                      ),
+                    ),
                   ),
-                  const SizedBox(height: 10),
-                  Text(
-                    'রিসাইকেল বিন খালি',
-                    style: TextStyle(fontSize: 14, color: c.textSecondary),
+                  IconButton(
+                    tooltip: 'সব খালি করো',
+                    onPressed: () => _clearAll(context),
+                    icon: Icon(Icons.delete_forever_rounded, color: c.expense),
                   ),
                 ],
               ),
-            );
-          }
-          return ListView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-            physics: const BouncingScrollPhysics(),
-            itemCount: entries.length,
-            itemBuilder: (context, index) {
-              final entry = entries[index];
-              return Container(
-                margin: const EdgeInsets.only(bottom: 8),
-                padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-                decoration: BoxDecoration(
-                  color: c.cardColor.withValues(alpha: 0.55),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: c.textSecondary.withValues(alpha: 0.12),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.delete_outline_rounded,
-                      size: 20,
-                      color: c.textSecondary,
+            ),
+          Expanded(
+            child: AnimatedBuilder(
+              animation: TaskTrashRepository.listenable,
+              builder: (context, _) {
+                final entries = TaskTrashRepository.entries();
+                if (entries.isEmpty) {
+                  return Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.recycling_rounded,
+                          size: 54,
+                          color: c.textSecondary.withValues(alpha: 0.3),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'রিসাইকেল বিন খালি',
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: c.textSecondary,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                  );
+                }
+                return ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                  physics: const BouncingScrollPhysics(),
+                  itemCount: entries.length,
+                  itemBuilder: (context, index) {
+                    final entry = entries[index];
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+                      decoration: BoxDecoration(
+                        color: c.cardColor.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: c.textSecondary.withValues(alpha: 0.12),
+                        ),
+                      ),
+                      child: Row(
                         children: [
-                          Text(
-                            entry.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: c.textPrimary,
+                          Icon(
+                            Icons.delete_outline_rounded,
+                            size: 20,
+                            color: c.textSecondary,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  entry.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: c.textPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  '${entry.count}টি কাজ • '
+                                  '${DateFormat('d MMM, h:mm a').format(entry.deletedAt)}',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: c.textSecondary,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          const SizedBox(height: 3),
-                          Text(
-                            '${entry.count}টি কাজ • '
-                            '${DateFormat('d MMM, h:mm a').format(entry.deletedAt)}',
-                            style: TextStyle(
-                              fontSize: 10,
-                              color: c.textSecondary,
+                          TextButton(
+                            onPressed: () => _restore(context, entry),
+                            child: const Text(
+                              'ফিরাও',
+                              style: TextStyle(fontSize: 11),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'চিরতরে মুছে ফেলো',
+                            onPressed: () => _purge(context, entry),
+                            icon: Icon(
+                              Icons.close_rounded,
+                              size: 17,
+                              color: c.expense,
                             ),
                           ),
                         ],
                       ),
-                    ),
-                    TextButton(
-                      onPressed: () => _restore(context, entry),
-                      child: const Text(
-                        'ফিরাও',
-                        style: TextStyle(fontSize: 11),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'চিরতরে মুছে ফেলো',
-                      onPressed: () => _purge(context, entry),
-                      icon: Icon(
-                        Icons.close_rounded,
-                        size: 17,
-                        color: c.expense,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          );
-        },
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }

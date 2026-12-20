@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lifeos/services/note_markup.dart';
 import 'package:lifeos/theme/app_theme.dart';
 
 /// A small markdown-ish renderer used by the advanced notes editor.
@@ -24,8 +25,13 @@ class MarkupText extends StatelessWidget {
   final bool interactiveChecks;
   final ValueChanged<int>? onToggleCheck;
 
-  const MarkupText(this.content,
-      {super.key, this.baseColor, this.interactiveChecks = false, this.onToggleCheck});
+  const MarkupText(
+    this.content, {
+    super.key,
+    this.baseColor,
+    this.interactiveChecks = false,
+    this.onToggleCheck,
+  });
 
   static final RegExp _inlineRe = RegExp(
     r'(\*\*([^*]+)\*\*)|(\*([^*]+)\*)|(__([^_]+)__)|(<big>|</big>)|(<small>|</small>)|(<b>|</b>)|(<i>|</i>)|(<u>|</u>)',
@@ -49,23 +55,34 @@ class MarkupText extends StatelessWidget {
         continue;
       }
       final trimmed = line.trimLeft();
-      TextStyle base = TextStyle(fontSize: 14, height: 1.5, color: color);
+      final inherited = DefaultTextStyle.of(context).style;
+      TextStyle base = TextStyle(
+        fontSize: 14,
+        height: 1.5,
+        color: color,
+        fontFamily: inherited.fontFamily,
+        fontFamilyFallback: inherited.fontFamilyFallback,
+      );
       String display = trimmed;
       bool bullet = false;
+      bool numbered = false;
       bool quote = false;
       bool checklist = false;
       bool checked = false;
       if (trimmed == '---' || trimmed == '***') {
-        children.add(Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Container(
-            height: 1.4,
-            decoration: BoxDecoration(
-              color: AppTheme.of(context).textSecondary.withValues(alpha: 0.25),
-              borderRadius: BorderRadius.circular(1),
+        children.add(
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Container(
+              height: 1.4,
+              decoration: BoxDecoration(
+                color: AppTheme.of(context).textSecondary
+                    .withValues(alpha: 0.25),
+                borderRadius: BorderRadius.circular(1),
+              ),
             ),
           ),
-        ));
+        );
         continue;
       }
       if (trimmed.startsWith('### ')) {
@@ -76,7 +93,11 @@ class MarkupText extends StatelessWidget {
         base = base.copyWith(fontSize: 19, fontWeight: FontWeight.w700);
       } else if (trimmed.startsWith('# ')) {
         display = trimmed.substring(2);
-        base = base.copyWith(fontSize: 22, fontWeight: FontWeight.w800, height: 1.3);
+        base = base.copyWith(
+          fontSize: 22,
+          fontWeight: FontWeight.w800,
+          height: 1.3,
+        );
       } else if (trimmed.startsWith('> ')) {
         display = trimmed.substring(2);
         quote = true;
@@ -102,35 +123,44 @@ class MarkupText extends StatelessWidget {
           if (num != null) {
             auto = int.parse(num.group(1)!);
             display = trimmed.substring(num.group(0)!.length);
-            bullet = true;
+            numbered = true;
           }
         }
       }
       final spans = _parseInline(display, base);
-      if (bullet) {
-        auto = auto == 0 ? 1 : auto;
-        children.add(RichText(
-          text: TextSpan(
-            style: base,
-            children: [
-              TextSpan(
-                text: auto > 0 ? '$auto. ' : '• ',
-                style: TextStyle(color: AppTheme.of(context).primary, fontWeight: FontWeight.w700),
-              ),
-              ...spans,
-            ],
+      if (!numbered) auto = 0;
+      if (bullet || numbered) {
+        children.add(
+          RichText(
+            text: TextSpan(
+              style: base,
+              children: [
+                TextSpan(
+                  text: numbered ? '$auto. ' : '•  ',
+                  style: TextStyle(
+                    color: AppTheme.of(context).primary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                ...spans,
+              ],
+            ),
+            textScaler: MediaQuery.textScalerOf(context),
           ),
-          textScaler: MediaQuery.textScalerOf(context),
-        ));
-        if (auto > 0) auto++;
+        );
+        if (numbered) auto++;
       } else if (checklist) {
         final box = GestureDetector(
-          onTap: interactiveChecks && onToggleCheck != null ? () => onToggleCheck!(curLine) : null,
+          onTap: interactiveChecks && onToggleCheck != null
+              ? () => onToggleCheck!(curLine)
+              : null,
           behavior: HitTestBehavior.opaque,
           child: Padding(
             padding: const EdgeInsets.only(top: 2, right: 6),
             child: Icon(
-              checked ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded,
+              checked
+                  ? Icons.check_box_rounded
+                  : Icons.check_box_outline_blank_rounded,
               size: 16,
               color: checked
                   ? AppTheme.of(context).primary
@@ -138,43 +168,66 @@ class MarkupText extends StatelessWidget {
             ),
           ),
         );
-        children.add(Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            box,
-            Expanded(
+        children.add(
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              box,
+              Expanded(
+                child: RichText(
+                  text: TextSpan(
+                    style: base.copyWith(
+                      decoration: checked ? TextDecoration.lineThrough : null,
+                    ),
+                    children: spans,
+                  ),
+                  textScaler: MediaQuery.textScalerOf(context),
+                ),
+              ),
+            ],
+          ),
+        );
+      } else if (quote) {
+        children.add(
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            decoration: BoxDecoration(
+              border: Border(
+                left: BorderSide(
+                  color: AppTheme.of(context).primary.withValues(alpha: 0.6),
+                  width: 3,
+                ),
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.only(left: 10),
               child: RichText(
-                text: TextSpan(style: base.copyWith(decoration: checked ? TextDecoration.lineThrough : null), children: spans),
+                text: TextSpan(
+                  style: base.copyWith(
+                    fontStyle: FontStyle.italic,
+                    color: AppTheme.of(context).textSecondary,
+                  ),
+                  children: spans,
+                ),
                 textScaler: MediaQuery.textScalerOf(context),
               ),
             ),
-          ],
-        ));
-      } else if (quote) {
-        children.add(Container(
-          padding: const EdgeInsets.symmetric(vertical: 2),
-          decoration: BoxDecoration(
-            border: Border(
-              left: BorderSide(color: AppTheme.of(context).primary.withValues(alpha: 0.6), width: 3),
-            ),
           ),
-          child: Padding(
-            padding: const EdgeInsets.only(left: 10),
-            child: RichText(
-              text: TextSpan(style: base.copyWith(fontStyle: FontStyle.italic, color: AppTheme.of(context).textSecondary), children: spans),
-              textScaler: MediaQuery.textScalerOf(context),
-            ),
-          ),
-        ));
+        );
       } else {
-        children.add(RichText(
-          text: TextSpan(style: base, children: spans),
-          textScaler: MediaQuery.textScalerOf(context),
-        ));
+        children.add(
+          RichText(
+            text: TextSpan(style: base, children: spans),
+            textScaler: MediaQuery.textScalerOf(context),
+          ),
+        );
       }
       children.add(Padding(padding: pad, child: const SizedBox.shrink()));
     }
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: children);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: children,
+    );
   }
 
   List<TextSpan> _parseInline(String s, TextStyle base) {
@@ -184,7 +237,9 @@ class MarkupText extends StatelessWidget {
     int pos = 0;
     for (final m in matches) {
       if (m.start > pos) {
-        spans.add(TextSpan(text: s.substring(pos, m.start), style: _apply(base, tags)));
+        spans.add(
+          TextSpan(text: s.substring(pos, m.start), style: _apply(base, tags)),
+        );
       }
       pos = m.end;
       // classify
@@ -203,9 +258,7 @@ class MarkupText extends StatelessWidget {
         }
       }
       if (wrapped != null) {
-        final tag = m.group(1) != null
-            ? 'b'
-            : (m.group(3) != null ? 'i' : 'u');
+        final tag = m.group(1) != null ? 'b' : (m.group(3) != null ? 'i' : 'u');
         spans.add(TextSpan(text: wrapped, style: _apply(base, [...tags, tag])));
       } else if (open != null) {
         tags.add(open);
@@ -223,15 +276,20 @@ class MarkupText extends StatelessWidget {
     var st = base;
     if (tags.contains('b')) st = st.copyWith(fontWeight: FontWeight.w700);
     if (tags.contains('i')) st = st.copyWith(fontStyle: FontStyle.italic);
-    if (tags.contains('u')) st = st.copyWith(decoration: TextDecoration.underline);
-    if (tags.contains('big')) st = st.copyWith(fontSize: (st.fontSize ?? 14) + 4);
-    if (tags.contains('small')) st = st.copyWith(fontSize: ((st.fontSize ?? 14) - 2).clamp(9.0, 30.0));
+    if (tags.contains('u'))
+      st = st.copyWith(decoration: TextDecoration.underline);
+    if (tags.contains('big'))
+      st = st.copyWith(fontSize: (st.fontSize ?? 14) + 4);
+    if (tags.contains('small'))
+      st = st.copyWith(fontSize: ((st.fontSize ?? 14) - 2).clamp(9.0, 30.0));
     return st;
   }
 
-  /// Renders markup into a `TextSpan` (markers hidden) — used by the note
-  /// editor so **bold** / *italic* / __underline__ / <big> / <small> appear
-  /// formatted *while typing* inside the TextField itself.
+  /// Renders markup into a `TextSpan` for the note editor: the formatted
+  /// text shows formatted while typing, and the markers themselves stay
+  /// visible but faint. Keeping every character rendered is what keeps the
+  /// caret/selection offsets exact — hiding markers made the cursor land
+  /// in the wrong place and bold feel broken.
   static TextSpan renderInlineSpans(String text, TextStyle base) {
     final spans = <TextSpan>[];
     final buf = StringBuffer();
@@ -248,64 +306,84 @@ class MarkupText extends StatelessWidget {
       if (italic) st = st.copyWith(fontStyle: FontStyle.italic);
       if (under) st = st.copyWith(decoration: TextDecoration.underline);
       if (big) st = st.copyWith(fontSize: (st.fontSize ?? 14) + 3);
-      if (small) st = st.copyWith(fontSize: ((st.fontSize ?? 14) - 1.5).clamp(9.0, 30.0));
+      if (small)
+        st = st.copyWith(
+          fontSize: ((st.fontSize ?? 14) - 1.5).clamp(9.0, 30.0),
+        );
       spans.add(TextSpan(text: buf.toString(), style: st));
       buf.clear();
+    }
+
+    void marker(String m) {
+      flush();
+      spans.add(
+        TextSpan(
+          text: m,
+          style: base.copyWith(
+            color: (base.color ?? const Color(0xFF888888)).withValues(
+              alpha: 0.35,
+            ),
+            fontWeight: FontWeight.w400,
+            fontStyle: FontStyle.normal,
+            decoration: TextDecoration.none,
+          ),
+        ),
+      );
     }
 
     var i = 0;
     while (i < text.length) {
       final rest = text.substring(i);
       if (rest.startsWith('**')) {
-        flush();
+        marker('**');
         bold = !bold;
         i += 2;
       } else if (rest.startsWith('__')) {
-        flush();
+        marker('__');
         under = !under;
         i += 2;
       } else if (rest.startsWith('*')) {
-        flush();
+        marker('*');
         italic = !italic;
         i += 1;
       } else if (rest.startsWith('<big>')) {
-        flush();
+        marker('<big>');
         big = true;
         i += 5;
       } else if (rest.startsWith('</big>')) {
-        flush();
+        marker('</big>');
         big = false;
         i += 6;
       } else if (rest.startsWith('<small>')) {
-        flush();
+        marker('<small>');
         small = true;
         i += 7;
       } else if (rest.startsWith('</small>')) {
-        flush();
+        marker('</small>');
         small = false;
         i += 8;
       } else if (rest.startsWith('<b>')) {
-        flush();
+        marker('<b>');
         bold = true;
         i += 3;
       } else if (rest.startsWith('</b>')) {
-        flush();
+        marker('</b>');
         bold = false;
         i += 4;
       } else if (rest.startsWith('<i>')) {
-        flush();
+        marker('<i>');
         italic = true;
         i += 3;
       } else if (rest.startsWith('</i>')) {
-        flush();
+        marker('</i>');
         italic = false;
         i += 4;
       } else if (rest.startsWith('<u>')) {
-        flush();
+        marker('<u>');
         under = true;
         i += 3;
       } else if (rest.startsWith('</u>')) {
-        flush();
+        marker('</u>');
         under = false;
         i += 4;
       } else {
@@ -335,43 +413,91 @@ String stripMarkup(String s) {
       .replaceAllMapped(RegExp(r'\*(.*?)\*'), (m) => m.group(1) ?? '')
       .replaceAll(RegExp(r'</?(big|small)>'), '')
       .replaceAll(RegExp(r'</?[biu]>'), '');
-  final lines = out.split('\n').map((l) {
-    var t = l;
-    if (t.trim() == '---' || t.trim() == '***') return ' ';
-    t = t.replaceFirst(RegExp(r'^#{1,3} '), '');
-    t = t.replaceFirst(RegExp(r'^>\s+'), '');
-    t = t.replaceFirst(RegExp(r'^(\[\s?\]|\[x\]|☐|☑)\s+'), '');
-    t = t.replaceFirst(RegExp(r'^\d+[.)]\s+'), '').replaceFirst(RegExp(r'^-\s+'), '');
-    return t;
-  }).join('\n');
+  final lines = out
+      .split('\n')
+      .map((l) {
+        var t = l;
+        if (t.trim() == '---' || t.trim() == '***') return ' ';
+        t = t.replaceFirst(RegExp(r'^#{1,3} '), '');
+        t = t.replaceFirst(RegExp(r'^>\s+'), '');
+        t = t.replaceFirst(RegExp(r'^[-*+]\s+(\[\s?\]|\[x\]|☐|☑)\s+'), '');
+        t = t.replaceFirst(RegExp(r'^(\[\s?\]|\[x\]|☐|☑)\s+'), '');
+        t = t
+            .replaceFirst(RegExp(r'^\d+[.)]\s+'), '')
+            .replaceFirst(RegExp(r'^-\s+'), '');
+        return t;
+      })
+      .join('\n');
   return lines.trim();
 }
 
-/// Wraps [text] with [before]/[after] around the current selection, or inserts
-/// them at the cursor. Returns the new selection.
-TextSelection wrapSelection(TextEditingController ctrl, TextSelection sel, String before, String after) {
-  final text = ctrl.text;
-  final start = sel.start;
-  final end = sel.end;
-  final selected = text.substring(start, end);
-  final newText = text.substring(0, start) + before + selected + after + text.substring(end);
-  ctrl.value = TextEditingValue(text: newText, selection: TextSelection.collapsed(offset: start + before.length + selected.length + after.length));
+/// Wraps the selection with [before]/[after], or unwraps when already
+/// wrapped (toggle). Empty selection: pair inserted, caret in the middle.
+/// Invalid selection never crashes.
+TextSelection wrapSelection(
+  TextEditingController ctrl,
+  TextSelection sel,
+  String before,
+  String after,
+) {
+  final r = toggleWrap(ctrl.text, sel.start, sel.end, before, after);
+  ctrl.value = TextEditingValue(
+    text: r.text,
+    selection: TextSelection(baseOffset: r.start, extentOffset: r.end),
+  );
   return ctrl.selection;
 }
 
-/// Inserts [token] at the current selection, and if this is a block token
-/// (heading/bullet/numbering), it is placed at the start of its line.
-TextSelection insertToken(TextEditingController ctrl, TextSelection sel, String token, {bool block = false}) {
-  final text = ctrl.text;
-  var lineStart = 0;
-  if (block) {
-    final idx = text.lastIndexOf('\n', sel.start <= 0 ? 0 : sel.start - 1);
-    lineStart = idx < 0 ? 0 : idx + 1;
+/// Toggles a line prefix (heading/bullet/numbered/checklist/quote) on the
+/// selected lines. [token] is the prefix text ('# ', '- ', '1. ', '☐ ', '> ').
+TextSelection insertToken(
+  TextEditingController ctrl,
+  TextSelection sel,
+  String token, {
+  bool block = false,
+}) {
+  if (!block) {
+    final r = toggleWrap(ctrl.text, sel.start, sel.end, token, '');
+    ctrl.value = TextEditingValue(
+      text: r.text,
+      selection: TextSelection(baseOffset: r.start, extentOffset: r.end),
+    );
+    return ctrl.selection;
   }
-  final start = block ? lineStart : sel.start;
-  final end = block ? lineStart : sel.end;
-  final newText = text.substring(0, start) + token + text.substring(end);
-  final caret = start + token.length;
-  ctrl.value = TextEditingValue(text: newText, selection: TextSelection.collapsed(offset: caret));
+  final kind = switch (token.trim()) {
+    '#' => LineKind.heading,
+    '-' || '*' || '+' => LineKind.bullet,
+    '☐' || '[ ]' => LineKind.checklist,
+    '>' => LineKind.quote,
+    _ => LineKind.numbered,
+  };
+  final r = toggleLinePrefix(ctrl.text, sel.start, sel.end, kind);
+  ctrl.value = TextEditingValue(
+    text: r.text,
+    selection: TextSelection(baseOffset: r.start, extentOffset: r.end),
+  );
   return ctrl.selection;
+}
+
+/// Copy/share-এর জন্য পাঠযোগ্য লেখা: markup marker বাদ, কিন্তু checklist-এর
+/// ☐/☑ আর bullet থাকে — যাতে copy করা তালিকা তালিকাই থাকে।
+String plainNoteText(String title, String content) {
+  final lines = <String>[];
+  for (final raw in content.replaceAll('\r\n', '\n').split('\n')) {
+    final t = raw.trimLeft();
+    final chk = RegExp(r'^(?:[-*+]\s+)?(☐|☑|\[\s?\]|\[x\])\s+(.*)$')
+        .firstMatch(t);
+    if (chk != null) {
+      final done = chk.group(1) == '☑' || chk.group(1) == '[x]';
+      lines.add('${done ? '☑' : '☐'} ${stripMarkup(chk.group(2)!)}');
+    } else if (RegExp(r'^[-*+]\s+').hasMatch(t)) {
+      lines.add('- ${stripMarkup(t.replaceFirst(RegExp(r'^[-*+]\s+'), ''))}');
+    } else {
+      lines.add(stripMarkup(raw));
+    }
+  }
+  final body = lines.join('\n').trim();
+  final head = title.trim();
+  if (head.isEmpty) return body;
+  return body.isEmpty ? head : '$head\n\n$body';
 }

@@ -11,31 +11,29 @@ import 'package:lifeos/widgets/app_background.dart';
 /// 🕰️ Life Timeline — সব module-এর কার্যক্রম এক চেইনে (দিন অনুযায়ী)।
 /// নোট, কাজ, খরচ, বাজার-দর — সব অফলাইন, কোনো heavy কাজ UI-তে নেই।
 class TimelineScreen extends StatelessWidget {
-  const TimelineScreen({super.key});
+  final bool embedded;
+  const TimelineScreen({super.key, this.embedded = false});
 
   @override
   Widget build(BuildContext context) {
     final c = AppTheme.of(context);
-    return AppBackground(
-      child: SafeArea(
-        child: Column(
-          children: [
-            _header(context, c),
-            Expanded(
-              child: ListenableBuilder(
-                listenable: Listenable.merge([
-                  Hive.box<Note>('notes').listenable(),
-                  Hive.box<Task>('tasks').listenable(),
-                  Hive.box<Expense>('expenses').listenable(),
-                  Hive.box('prices').listenable(),
-                ]),
-                builder: (context, _) => _list(c),
-              ),
-            ),
-          ],
+    final body = Column(
+      children: [
+        if (!embedded) _header(context, c),
+        Expanded(
+          child: ListenableBuilder(
+            listenable: Listenable.merge([
+              Hive.box<Note>('notes').listenable(),
+              Hive.box<Task>('tasks').listenable(),
+              Hive.box<Expense>('expenses').listenable(),
+              Hive.box('prices').listenable(),
+            ]),
+            builder: (context, _) => _list(c),
+          ),
         ),
-      ),
+      ],
     );
+    return embedded ? body : AppBackground(child: SafeArea(child: body));
   }
 
   Widget _header(BuildContext context, AppColors c) {
@@ -68,43 +66,58 @@ class TimelineScreen extends StatelessWidget {
 
   List<_Event> _events(AppColors c) {
     final out = <_Event>[];
-    for (final n in Hive.box<Note>('notes').values.where((n) => !n.isArchived)) {
-      out.add(_Event(
-        when: n.updatedAt,
-        icon: Icons.sticky_note_2_rounded,
-        color: c.secondary,
-        title: n.title.isEmpty ? 'নোট' : n.title,
-        sub: 'নোট',
-      ));
+    for (final n in Hive.box<Note>(
+      'notes',
+    ).values.where((n) => !n.isArchived)) {
+      out.add(
+        _Event(
+          when: n.updatedAt,
+          icon: Icons.sticky_note_2_rounded,
+          color: c.secondary,
+          title: n.title.isEmpty ? 'নোট' : n.title,
+          sub: 'নোট',
+        ),
+      );
     }
     for (final t in Hive.box<Task>('tasks').values.where((t) => !t.archived)) {
       final done = t.isCompleted;
-      final w = done ? (t.completedAt ?? t.createdAt) : (t.deadline ?? t.createdAt);
-      out.add(_Event(
-        when: w,
-        icon: done ? Icons.check_circle_rounded : Icons.fact_check_rounded,
-        color: done ? c.lowPriority : c.primary,
-        title: t.title,
-        sub: done ? 'কাজ শেষ ✅' : (t.deadline != null ? 'কাজ • ডেডলাইন' : 'কাজ'),
-      ));
+      final w = done
+          ? (t.completedAt ?? t.createdAt)
+          : (t.deadline ?? t.createdAt);
+      out.add(
+        _Event(
+          when: w,
+          icon: done ? Icons.check_circle_rounded : Icons.fact_check_rounded,
+          color: done ? c.lowPriority : c.primary,
+          title: t.title,
+          sub: done
+              ? 'কাজ শেষ ✅'
+              : (t.deadline != null ? 'কাজ • ডেডলাইন' : 'কাজ'),
+        ),
+      );
     }
     for (final e in Hive.box<Expense>('expenses').values) {
-      out.add(_Event(
-        when: e.date,
-        icon: e.isIncome ? Icons.south_west_rounded : Icons.payments_rounded,
-        color: e.isIncome ? c.income : c.expense,
-        title: e.title,
-        sub: '${e.isIncome ? 'আয়' : 'খরচ'} • ${PriceFmt.tk2(e.amount)}',
-      ));
+      out.add(
+        _Event(
+          when: e.date,
+          icon: e.isIncome ? Icons.south_west_rounded : Icons.payments_rounded,
+          color: e.isIncome ? c.income : c.expense,
+          title: e.title,
+          sub: '${e.isIncome ? 'আয়' : 'খরচ'} • ${PriceFmt.tk2(e.amount)}',
+        ),
+      );
     }
     for (final p in PriceStore.all()) {
-      out.add(_Event(
-        when: DateTime.fromMillisecondsSinceEpoch(p.time),
-        icon: Icons.shopping_cart_rounded,
-        color: c.glow,
-        title: p.item,
-        sub: 'দর • ${PriceFmt.tk2(p.total)} • ${perDisplay(p.unit, p.total, p.qty)}',
-      ));
+      out.add(
+        _Event(
+          when: DateTime.fromMillisecondsSinceEpoch(p.time),
+          icon: Icons.shopping_cart_rounded,
+          color: c.glow,
+          title: p.item,
+          sub:
+              'দর • ${PriceFmt.tk2(p.total)} • ${perDisplay(p.unit, p.total, p.qty)}',
+        ),
+      );
     }
     out.sort((a, b) => b.when.compareTo(a.when));
     return out;
@@ -149,7 +162,9 @@ class TimelineScreen extends StatelessWidget {
                     height: 8,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: isToday ? c.glow : c.textSecondary.withValues(alpha: 0.5),
+                      color: isToday
+                          ? c.glow
+                          : c.textSecondary.withValues(alpha: 0.5),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -191,7 +206,11 @@ class TimelineScreen extends StatelessWidget {
                   ev.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.textPrimary),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: c.textPrimary,
+                  ),
                 ),
                 Text(
                   ev.sub,

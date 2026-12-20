@@ -16,6 +16,7 @@ import '../security/encryption_service.dart';
 import '../security/key_store.dart';
 import '../serialization/canonical_json.dart';
 import '../serialization/record_envelope.dart';
+import '../sync_diagnostics.dart';
 import '../sync_status.dart';
 import '../transport/remote_transport.dart';
 import 'download_models.dart';
@@ -118,9 +119,41 @@ class SyncDownloadEngine {
       };
 
       emit(DownloadStage.recovering, recovered, recovered);
-      final remote = await _transport.readManifest(
-        priority: RemoteRequestPriority.metadata,
-      );
+      final RemoteManifestSnapshot remote;
+      try {
+        remote = await _transport.readManifest(
+          priority: RemoteRequestPriority.metadata,
+        );
+      } on TransportNotFoundException {
+        // প্রথম sync: repo আছে (First.md commit-ও থাকতে পারে) কিন্তু
+        // backup manifest এখনো ওঠেনি। এটা ব্যর্থতা নয় — খালি remote,
+        // download-এ কিছু নেই, এরপর upload-ই প্রথম manifest বসাবে।
+        // Repo/token-ই ভুল হলে পরের upload ধাপে আসল error আসবে।
+        emit(DownloadStage.done, 0, 0);
+        return _success(
+          startedGeneration: startedGeneration,
+          appliedGeneration: startedGeneration,
+          manifestGeneration: 0,
+          manifestHash: '',
+          modulesScanned: 0,
+          shardsScanned: 0,
+          shardsDownloaded: 0,
+          apply: const DownloadApplyResult(
+            entriesApplied: 0,
+            inserted: 0,
+            updated: 0,
+            tombstoned: 0,
+            unchanged: 0,
+            conflicts: 0,
+            tombstonesSkipped: 0,
+            dirtySkipped: 0,
+            rolledBack: false,
+          ),
+          journalsRecovered: recovered,
+          retries: _retryDelta(beforeBudget),
+          started: started,
+        );
+      }
       final manifestBytes = remote.bytes;
       if (remote.notModified || manifestBytes == null) {
         throw const SyncException(
@@ -173,6 +206,7 @@ class SyncDownloadEngine {
         if (changedShards.isEmpty) continue;
 
         final indexCipher = await _fetchVerified(
+          path: module.indexPath,
           sha: module.indexSha256,
           bytes: module.indexBytes,
           detail: name,
@@ -202,6 +236,7 @@ class SyncDownloadEngine {
           _check(token);
           final shard = changedShards[shardIndex];
           final cipher = await _fetchVerified(
+            path: shard.path,
             sha: shard.sha256,
             bytes: shard.bytes,
             detail: shard.id,
@@ -317,14 +352,17 @@ class SyncDownloadEngine {
       errorCode = error.code;
     } on SyncException catch (error) {
       errorCode = error.code;
-    } catch (_) {
+      SyncDiagnostics.record(stage: 'download', code: error.code, error: error);
+    } catch (error) {
       errorCode = DownloadErrorCodes.storage;
+      SyncDiagnostics.record(stage: 'download', code: errorCode, error: error);
     }
     emit(DownloadStage.failed, 0, 1, code: errorCode);
     return failure(errorCode);
   }
 
   Future<Uint8List> _fetchVerified({
+    required String path,
     required String sha,
     required int bytes,
     required String detail,
@@ -332,13 +370,18 @@ class SyncDownloadEngine {
     required DownloadCancelToken token,
   }) async {
     _check(token);
-    final blob = await _transport.readBlob(
-      sha,
+    // Manifest-এর sha256 দিয়ে GitHub blob পড়া যায় না (SHA-1 লাগে);
+    // path ধরে পড়ে নিচে sha256 digest মেলানো হয়।
+    final blob = await _transport.readBlobByPath(
+      path.startsWith(DownloadBlobFormat.canonicalPathPrefix)
+          ? path
+          : '${DownloadBlobFormat.canonicalPathPrefix}$path',
+      expectedSha256: sha,
       priority: stage == DownloadStage.moduleIndex
           ? RemoteRequestPriority.metadata
           : RemoteRequestPriority.media,
     );
-    if (blob.bytes.length != bytes || blob.sha != sha) {
+    if (blob.bytes.length != bytes) {
       throw const SyncException(
         SyncErrorCodes.integrityFailed,
         'Remote blob metadata does not match the manifest.',

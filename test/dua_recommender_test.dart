@@ -10,7 +10,13 @@ import 'package:lifeos/services/review_scheduler.dart';
 
 /// যাচাইকৃত dua.json থেকে সরাসরি পড়ে — কনটেন্ট-ডাউনলোড ছাড়াই।
 List<DuaItem> loadDuas() {
-  final path = File('..${Platform.pathSeparator}islamic_data${Platform.pathSeparator}dua.json');
+  final candidates = [
+    '..${Platform.pathSeparator}islamic_data${Platform.pathSeparator}dua.json',
+    '..${Platform.pathSeparator}islamic-data${Platform.pathSeparator}islamic_data-main${Platform.pathSeparator}dua.json',
+  ];
+  final path = candidates
+      .map(File.new)
+      .firstWhere((f) => f.existsSync(), orElse: () => File(candidates.first));
   final data = jsonDecode(path.readAsStringSync(encoding: utf8)) as Map<String, dynamic>;
   return [
     for (final d in (data['duas'] as List))
@@ -55,7 +61,7 @@ void main() {
   });
 
   test('the verified data itself is intact', () {
-    expect(duas.length, 51);
+    expect(duas.length, 57);
     for (final d in duas) {
       expect(d.id, isNotEmpty);
       expect(d.arabic.trim(), isNotEmpty);

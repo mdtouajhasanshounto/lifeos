@@ -7,9 +7,8 @@ import '../models/task_profile.dart';
 import '../services/task_snapshot.dart';
 import 'task_manager_boxes.dart';
 
-/// Soft-delete / restore support. The original delete flow in
-/// `tasks_screen.dart` is untouched; this repository is only used by the
-/// centralized Edit Center's recycle bin.
+/// Soft-delete / restore support. Used by the centralized Edit Center's
+/// recycle bin (the old `tasks_screen.dart` was removed in audit step 4).
 class TaskTrashRepository {
   TaskTrashRepository._();
 

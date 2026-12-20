@@ -208,6 +208,13 @@ abstract final class SyncErrorCodes {
   static const String transportMalformedResponse =
       'transport_malformed_response';
   static const String transportProtocol = 'transport_protocol';
+  static const String transportRepoEmpty = 'transport_repo_empty';
+  static const String policyBlocked = 'sync_policy_blocked';
+
+  // Full-cycle media ধাপ (production wiring)।
+  static const String mediaUploadFailed = 'media_upload_failed';
+  static const String mediaRestoreFailed = 'media_restore_failed';
+  static const String unexpected = 'sync_unexpected';
 }
 
 /// Base exception. Never contains user payload content.

@@ -148,7 +148,7 @@ class _AlphabetScreenState extends State<AlphabetScreen> {
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: c.glow.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
                     l.letter,
@@ -217,7 +217,7 @@ class _AlphabetScreenState extends State<AlphabetScreen> {
             const SizedBox(height: 18),
             GlassCard(
               padding: const EdgeInsets.all(14),
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(12),
               child: Row(
                 children: [
                   Expanded(
@@ -344,9 +344,9 @@ class _AlphabetScreenState extends State<AlphabetScreen> {
   Widget _letterTile(AppColors c, ArabicLetterItem l, bool known, bool hard) {
     return Material(
       color: c.cardColor,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(12),
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         onTap: () => _showDetail(c, l),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -434,7 +434,7 @@ class _AlphabetScreenState extends State<AlphabetScreen> {
       const SizedBox(height: 8),
       GlassCard(
         padding: const EdgeInsets.all(12),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         child: Column(
           children: [
             for (final (key, label) in positions)

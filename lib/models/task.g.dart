@@ -28,26 +28,33 @@ class TaskAdapter extends TypeAdapter<Task> {
       actualMinutes: fields[8] as int,
       category: fields[9] as String?,
       parentId: fields[10] as String?,
-      order: fields[11] as int? ?? 0,
+      order: fields[11] == null ? 0 : fields[11] as int,
       items: (fields[12] as List?)
-          ?.map((e) => Map<String, dynamic>.from(e as Map))
+          ?.map((dynamic e) => (e as Map).cast<String, dynamic>())
           .toList(),
       expectedCost: fields[13] as double?,
       completedAt: fields[14] as DateTime?,
       location: fields[15] as String?,
-      archived: fields[16] as bool? ?? false,
-      recurrence: fields[17] as Map<String, dynamic>?,
+      archived: fields[16] == null ? false : fields[16] as bool,
+      recurrence: (fields[17] as Map?)?.cast<String, dynamic>(),
       history: (fields[18] as List?)
-          ?.map((e) => Map<String, dynamic>.from(e as Map))
+          ?.map((dynamic e) => (e as Map).cast<String, dynamic>())
           .toList(),
-      expenseSaved: fields[19] as bool? ?? false,
+      expenseSaved: fields[19] == null ? false : fields[19] as bool,
+      listId: fields[20] as String?,
+      status: fields[21] as String?,
+      tags: (fields[22] as List?)?.cast<String>(),
+      updatedAt: fields[23] as DateTime?,
+      seriesId: fields[24] as String?,
+      dependencyIds: (fields[25] as List?)?.cast<String>(),
+      templateId: fields[26] as String?,
     );
   }
 
   @override
   void write(BinaryWriter writer, Task obj) {
     writer
-      ..writeByte(20)
+      ..writeByte(27)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -87,7 +94,21 @@ class TaskAdapter extends TypeAdapter<Task> {
       ..writeByte(18)
       ..write(obj.history)
       ..writeByte(19)
-      ..write(obj.expenseSaved);
+      ..write(obj.expenseSaved)
+      ..writeByte(20)
+      ..write(obj.listId)
+      ..writeByte(21)
+      ..write(obj.status)
+      ..writeByte(22)
+      ..write(obj.tags)
+      ..writeByte(23)
+      ..write(obj.updatedAt)
+      ..writeByte(24)
+      ..write(obj.seriesId)
+      ..writeByte(25)
+      ..write(obj.dependencyIds)
+      ..writeByte(26)
+      ..write(obj.templateId);
   }
 
   @override

@@ -259,7 +259,7 @@ class _SpeakDrillScreenState extends State<SpeakDrillScreen> {
         final said = DeenStore.isArabicKnown(u.key);
         return GlassCard(
           padding: const EdgeInsets.all(14),
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

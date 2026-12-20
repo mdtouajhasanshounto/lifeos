@@ -10,13 +10,19 @@ import 'package:lifeos/models/habit.dart';
 import 'package:lifeos/models/inbox_item.dart';
 import 'package:lifeos/app.dart';
 import 'package:lifeos/core/sync/sync_repository.dart';
+import 'package:lifeos/core/sync/wiring/auto_sync_service.dart';
 import 'package:lifeos/features/collection_studio/repositories/collection_boxes.dart';
 import 'package:lifeos/features/collection_studio/repositories/collection_migrations.dart';
 import 'package:lifeos/features/task_manager/repositories/task_manager_boxes.dart';
 import 'package:lifeos/features/task_manager/repositories/task_manager_migrations.dart';
+import 'package:lifeos/features/task_manager/services/task_reminder_service.dart';
 import 'package:lifeos/services/ai_fix_store.dart';
+import 'package:lifeos/services/bazar.dart';
 import 'package:lifeos/services/deen_notifications.dart';
 import 'package:lifeos/services/shared_inbox.dart';
+import 'package:lifeos/features/life_tools/home_widget_data.dart';
+import 'package:lifeos/features/life_tools/life_tools_notifications.dart';
+import 'package:lifeos/features/life_tools/life_tools_store.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -53,6 +59,7 @@ void main() async {
     Hive.openBox('prices'),
     Hive.openBox('market_items'),
     Hive.openBox('shopping_list'),
+    Hive.openBox('bazar'),
     Hive.openBox('inventory'),
     Hive.openBox('deen_settings'),
     Hive.openBox('salah_log'),
@@ -65,6 +72,7 @@ void main() async {
     Hive.openBox('deen_review'),
     Hive.openBox('content_meta'),
     Hive.openBox('content_data'),
+    LifeTools.open(),
     AiFixStore.init(),
     CollectionBoxes.openAll(),
     TaskManagerBoxes.openAll(),
@@ -74,6 +82,10 @@ void main() async {
   // Both migrations only touch their own extension metadata boxes and must
   // stay after the corresponding openAll() calls above.
   await Future.wait([CollectionSchema.migrate(), TaskManagerSchema.migrate()]);
+
+  // পুরোনো Shopping List একবার বাজারের তালিকায়, দামের ইতিহাস বাজারে
+  // merge (নোটের নতুন দামসহ)। পুরোনো box মোছা হয় না।
+  BazarStore.migrateLegacy();
 
   runApp(const LifeOSApp());
 
@@ -87,5 +99,16 @@ void main() async {
 Future<void> _startDeferredServices() async {
   await DeenNotifications.init();
   await DeenNotifications.rescheduleAll();
+  // Task reminders share the same plugin; reconcile Hive records with the
+  // platform schedule on every startup (covers restart and timezone moves).
+  TaskReminderService.markPlatformReady();
+  await TaskReminderService.reconcile();
   SharedInbox.startMonitoring();
+  // ওষুধ/পানি/জন্মদিন/subscription/document reminder + home widget তথ্য।
+  unawaited(LifeToolsNotifications.rescheduleAll());
+  unawaited(HomeWidgetData.push());
+  // Offline-first auto sync: app খুললে, resume-এ, নেট ফিরলে আর
+  // foreground-এ বিরতিতে নিজে নিজে sync (setup + remembered unlock
+  // থাকলে)। Setup না থাকলে কিছুই করে না।
+  unawaited(AutoSyncService.instance.start());
 }

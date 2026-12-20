@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
-import 'package:lifeos/services/market_parser.dart' show marketEmoji, marketNumText;
-import 'package:lifeos/services/price_parser.dart' show PriceParser, isCountable;
+import 'package:lifeos/services/market_parser.dart'
+    show marketEmoji, marketNumText;
+import 'package:lifeos/services/price_parser.dart'
+    show PriceParser, isCountable;
 import 'package:lifeos/theme/app_theme.dart';
 import 'package:lifeos/widgets/app_background.dart';
 
 /// 📦 Personal Inventory — স্টক ট্র্যাক: +/−, কম-সতর্কতা, খালি হোল "🛒 তালিকায়"।
 /// 'inventory' box-এ map {id,name,stock,unit,updatedAt} — সব অফলাইন।
 class InventoryScreen extends StatefulWidget {
-  const InventoryScreen({super.key});
+  final bool embedded;
+  const InventoryScreen({super.key, this.embedded = false});
 
   @override
   State<InventoryScreen> createState() => _InventoryScreenState();
@@ -33,12 +36,21 @@ class _InventoryScreenState extends State<InventoryScreen> {
       if (name.length < 2) return;
       final qty = p.qty > 0 ? p.qty : 1.0;
       final unit = p.unit.isEmpty ? 'টা' : p.unit;
-      final existing =
-          _box.values.whereType<Map>().where((m) => '${m['name']}' == name).toList();
+      final existing = _box.values
+          .whereType<Map>()
+          .where((m) => '${m['name']}' == name)
+          .toList();
       if (existing.isNotEmpty) {
         final idx = _box.values.toList().indexOf(existing.first);
-        _box.putAt(
-            idx, {...existing.first, 'stock': (existing.first['stock'] is num ? (existing.first['stock'] as num).toDouble() : 0) + qty, 'updatedAt': DateTime.now().millisecondsSinceEpoch});
+        _box.putAt(idx, {
+          ...existing.first,
+          'stock':
+              (existing.first['stock'] is num
+                  ? (existing.first['stock'] as num).toDouble()
+                  : 0) +
+              qty,
+          'updatedAt': DateTime.now().millisecondsSinceEpoch,
+        });
       } else {
         _box.add({
           'id': DateTime.now().millisecondsSinceEpoch.toString(),
@@ -57,7 +69,11 @@ class _InventoryScreenState extends State<InventoryScreen> {
     final idx = _box.values.toList().indexOf(m);
     if (idx < 0) return;
     final cur = (m['stock'] is num) ? (m['stock'] as num).toDouble() : 0;
-    _box.putAt(idx, {...m, 'stock': (cur + delta).clamp(0, 99999), 'updatedAt': DateTime.now().millisecondsSinceEpoch});
+    _box.putAt(idx, {
+      ...m,
+      'stock': (cur + delta).clamp(0, 99999),
+      'updatedAt': DateTime.now().millisecondsSinceEpoch,
+    });
   }
 
   void _remove(Map m) {
@@ -76,7 +92,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
         .toList();
     if (existing.isNotEmpty) {
       final idx = sbox.values.toList().indexOf(existing.first);
-      final q = (existing.first['qty'] is num) ? (existing.first['qty'] as num).toDouble() : 1.0;
+      final q = (existing.first['qty'] is num)
+          ? (existing.first['qty'] as num).toDouble()
+          : 1.0;
       sbox.putAt(idx, {...existing.first, 'qty': q + 1});
     } else {
       sbox.add({
@@ -88,12 +106,14 @@ class _InventoryScreenState extends State<InventoryScreen> {
         'addedAt': DateTime.now().millisecondsSinceEpoch,
       });
     }
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text('🛒 "$t" তালিকায়', textAlign: TextAlign.center),
-      behavior: SnackBarBehavior.floating,
-      backgroundColor: AppTheme.of(context).surfaceColor,
-      duration: const Duration(seconds: 2),
-    ));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('🛒 "$t" তালিকায়', textAlign: TextAlign.center),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: AppTheme.of(context).surfaceColor,
+        duration: const Duration(seconds: 2),
+      ),
+    );
   }
 
   @override
@@ -119,42 +139,39 @@ class _InventoryScreenState extends State<InventoryScreen> {
   @override
   Widget build(BuildContext context) {
     final c = AppTheme.of(context);
-    return AppBackground(
-      child: SafeArea(
-        child: Column(
-          children: [
-            _header(c),
-            _addRow(c),
-            const SizedBox(height: 4),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  ' + / − দিয়ে স্টক বদলাও; খালি হলে "🛒 তালিকায়" টিপ।',
-                  style: TextStyle(fontSize: 11, color: c.textSecondary),
-                ),
-              ),
+    final body = Column(
+      children: [
+        if (!widget.embedded) _header(c),
+        _addRow(c),
+        const SizedBox(height: 4),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              ' + / − দিয়ে স্টক বদলাও; খালি হলে "🛒 তালিকায়" টিপ।',
+              style: TextStyle(fontSize: 11, color: c.textSecondary),
             ),
-            const SizedBox(height: 8),
-            Expanded(
-              child: ValueListenableBuilder(
-                valueListenable: _box.listenable(),
-                builder: (context, _, _) {
-                  final items = _items();
-                  if (items.isEmpty) return _empty(c);
-                  return ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                    itemCount: items.length,
-                    itemBuilder: (context, i) => _itemCard(c, items[i]),
-                  );
-                },
-              ),
-            ),
-          ],
+          ),
         ),
-      ),
+        const SizedBox(height: 8),
+        Expanded(
+          child: ValueListenableBuilder(
+            valueListenable: _box.listenable(),
+            builder: (context, _, _) {
+              final items = _items();
+              if (items.isEmpty) return _empty(c);
+              return ListView.builder(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                itemCount: items.length,
+                itemBuilder: (context, i) => _itemCard(c, items[i]),
+              );
+            },
+          ),
+        ),
+      ],
     );
+    return widget.embedded ? body : AppBackground(child: SafeArea(child: body));
   }
 
   Widget _header(AppColors c) {
@@ -193,12 +210,16 @@ class _InventoryScreenState extends State<InventoryScreen> {
               decoration: InputDecoration(
                 hintText: 'আইটেম + পরিমাণ... (যেমন: ডিম ১২টা)',
                 hintStyle: TextStyle(color: c.textSecondary, fontSize: 13),
-                prefixIcon: Icon(Icons.inventory_2_rounded, size: 18, color: c.mediumPriority),
+                prefixIcon: Icon(
+                  Icons.inventory_2_rounded,
+                  size: 18,
+                  color: c.mediumPriority,
+                ),
                 filled: true,
                 fillColor: c.cardColor,
                 isDense: true,
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(12),
                   borderSide: BorderSide.none,
                 ),
               ),
@@ -220,12 +241,25 @@ class _InventoryScreenState extends State<InventoryScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.inventory_2_outlined, size: 42, color: c.textSecondary.withValues(alpha: 0.4)),
+          Icon(
+            Icons.inventory_2_outlined,
+            size: 42,
+            color: c.textSecondary.withValues(alpha: 0.4),
+          ),
           const SizedBox(height: 10),
-          Text('স্টক এখনো নেই', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: c.textPrimary)),
+          Text(
+            'স্টক এখনো নেই',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: c.textPrimary,
+            ),
+          ),
           const SizedBox(height: 6),
-          Text('যেমন: "ডিম ১২টা", "চাল ৫ কেজি" — লিখে যোগ করো।',
-              style: TextStyle(fontSize: 12, color: c.textSecondary)),
+          Text(
+            'যেমন: "ডিম ১২টা", "চাল ৫ কেজি" — লিখে যোগ করো।',
+            style: TextStyle(fontSize: 12, color: c.textSecondary),
+          ),
         ],
       ),
     );
@@ -244,8 +278,10 @@ class _InventoryScreenState extends State<InventoryScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: c.cardColor.withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: low ? color.withValues(alpha: 0.4) : Colors.transparent),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: low ? color.withValues(alpha: 0.4) : Colors.transparent,
+        ),
       ),
       child: Row(
         children: [
@@ -255,13 +291,25 @@ class _InventoryScreenState extends State<InventoryScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: c.textPrimary)),
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: c.textPrimary,
+                  ),
+                ),
                 const SizedBox(height: 2),
-                Text('${marketNumText(stock)} $unit',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: label == 'পর্যাপ্ত' ? c.textSecondary : color)),
+                Text(
+                  '${marketNumText(stock)} $unit',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: label == 'পর্যাপ্ত' ? c.textSecondary : color,
+                  ),
+                ),
               ],
             ),
           ),
@@ -275,20 +323,39 @@ class _InventoryScreenState extends State<InventoryScreen> {
                   color: c.glow.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: Text('🛒 তালিকায়', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: c.glow)),
+                child: Text(
+                  '🛒 তালিকায়',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: c.glow,
+                  ),
+                ),
               ),
             ),
           IconButton(
             onPressed: () => _bump(m, -1),
-            icon: Icon(Icons.remove_circle_outline_rounded, size: 20, color: c.expense),
+            icon: Icon(
+              Icons.remove_circle_outline_rounded,
+              size: 20,
+              color: c.expense,
+            ),
           ),
           IconButton(
             onPressed: () => _bump(m, 1),
-            icon: Icon(Icons.add_circle_outline_rounded, size: 20, color: c.income),
+            icon: Icon(
+              Icons.add_circle_outline_rounded,
+              size: 20,
+              color: c.income,
+            ),
           ),
           IconButton(
             onPressed: () => _remove(m),
-            icon: Icon(Icons.delete_outline_rounded, size: 18, color: c.textSecondary.withValues(alpha: 0.5)),
+            icon: Icon(
+              Icons.delete_outline_rounded,
+              size: 18,
+              color: c.textSecondary.withValues(alpha: 0.5),
+            ),
           ),
         ],
       ),

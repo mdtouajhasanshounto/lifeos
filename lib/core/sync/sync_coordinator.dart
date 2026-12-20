@@ -9,6 +9,7 @@ import 'dart:async';
 
 import 'auth/auth_session.dart';
 import 'auth/github_auth_provider.dart';
+import 'sync_diagnostics.dart';
 import 'sync_engine.dart';
 import 'sync_models.dart';
 import 'sync_repository.dart';
@@ -34,11 +35,44 @@ class SyncRepositoryMetadataPort implements UploadMetadataPort {
       _repo.getMeta(box, canonicalId);
 
   @override
-  List<RecordMeta> listMeta(String box) => _repo.listMeta(box);
+  List<RecordMeta> listMeta(String box) {
+    // Repository একবারে ৫০০টা দেয়; বড় box-এ বাকিগুলো না আনলে সেগুলো
+    // "meta নেই" মনে হয়ে আবার create হিসেবে উঠত। Cursor ধরে সব আনা হয়।
+    final out = <RecordMeta>[];
+    String? cursor;
+    while (true) {
+      final page = _repo.listMeta(box, cursor: cursor);
+      out.addAll(page);
+      if (page.length < 500) return out;
+      final next = SyncRepository.metaKey(box, page.last.canonicalId);
+      if (next == cursor) return out;
+      cursor = next;
+    }
+  }
 
   @override
   Future<void> markUploading(Iterable<UploadRecordRef> refs) async {
     for (final ref in refs) {
+      if (_repo.getMeta(ref.box, ref.id) == null) {
+        // প্রথম sync: এই record-এর sidecar metadata এখনো তৈরি হয়নি।
+        // Uploading অবস্থাতেই বানিয়ে নেওয়া হয় — ব্যর্থ হলে markFailed
+        // dirty করে রাখবে, সফল হলে markSynced synced করবে।
+        await _repo.saveMeta(
+          RecordMeta(
+            canonicalId: ref.id,
+            box: ref.box,
+            module: ref.module ?? SyncModules.moduleForBox(ref.box),
+            localKey: ref.localKeyTag == null
+                ? ref.id
+                : SyncLocalKey.decode(ref.localKeyTag!),
+            rev: ref.rev,
+            observedAt: SyncTime.iso(_clock()),
+            contentHash: ref.hash,
+            syncStatus: SyncState.uploading,
+          ),
+        );
+        continue;
+      }
       var current = _require(ref);
       if (current.syncStatus == SyncState.uploading) continue;
       if (current.syncStatus == SyncState.synced &&
@@ -238,9 +272,15 @@ class SyncCoordinator implements SyncUiController {
       );
     } on SyncException catch (error) {
       _connected = false;
+      SyncDiagnostics.record(stage: 'connect', code: error.code, error: error);
       _emitBlocked(error.code, 'Connection needs attention.');
-    } on Object {
+    } on Object catch (error) {
       _connected = false;
+      SyncDiagnostics.record(
+        stage: 'connect',
+        code: SyncErrorCodes.authRequired,
+        error: error,
+      );
       _emitBlocked(SyncErrorCodes.authRequired, 'Connection needs attention.');
     }
   }
@@ -296,14 +336,21 @@ class SyncCoordinator implements SyncUiController {
           phase: SyncUiPhase.error,
           safeMessage: _safeMessage(error.code),
           errorCode: error.code,
+          diagnosticBn: diagnosticOf(error)?.lineBn,
         ),
       );
-    } on Object {
+    } on Object catch (error) {
+      final diagnostic = SyncDiagnostics.record(
+        stage: 'unknown',
+        code: SyncErrorCodes.unexpected,
+        error: error,
+      );
       _emit(
-        const SyncUiState(
+        SyncUiState(
           phase: SyncUiPhase.error,
           safeMessage: 'Backup could not complete.',
-          errorCode: SyncErrorCodes.invalidState,
+          errorCode: SyncErrorCodes.unexpected,
+          diagnosticBn: diagnostic.lineBn,
         ),
       );
     }
@@ -353,11 +400,17 @@ class SyncCoordinator implements SyncUiController {
   }
 
   void _emitBlocked(String code, String message) {
+    // একই blocked অবস্থা বারবার emit নয় — retry চালু হওয়ার পর
+    // connect+start দুটোই এখানে এলে duplicate state যেত।
+    if (_state.phase == SyncUiPhase.blocked && _state.errorCode == code) {
+      return;
+    }
     _emit(
       SyncUiState(
         phase: SyncUiPhase.blocked,
         safeMessage: message,
         errorCode: code,
+        diagnosticBn: SyncDiagnostics.last?.lineBn,
       ),
     );
   }

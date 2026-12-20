@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
-import 'package:hive_flutter/hive_flutter.dart';
 import 'package:lifeos/services/deen_seed.dart';
+import 'package:lifeos/services/hadith_library.dart';
+import 'package:lifeos/services/deen_notifications.dart';
 import 'package:lifeos/services/deen_store.dart';
+import 'package:lifeos/services/syllabus_library.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:lifeos/theme/app_theme.dart';
 import 'package:lifeos/widgets/app_background.dart';
+import 'package:lifeos/widgets/deen_library_card.dart';
 import 'package:lifeos/widgets/moon_background.dart';
 
-/// 📜 হাদিস লাইব্রেরি — topic/grade filter + search + bookmark।
+/// 📜 হাদিস লাইব্রেরি — topic grid home, custom card, search, bookmark।
 class HadithScreen extends StatefulWidget {
   const HadithScreen({super.key});
 
@@ -19,7 +23,7 @@ class _HadithScreenState extends State<HadithScreen> {
   List<String> _topics = const [];
   bool _loaded = false;
   String _query = '';
-  String _topic = 'সব';
+  String? _topic; // null = home grid
   String _grade = 'সব';
   bool _onlySaved = false;
 
@@ -39,10 +43,13 @@ class _HadithScreenState extends State<HadithScreen> {
     });
   }
 
+  bool get _browsing =>
+      _topic != null || _query.isNotEmpty || _grade != 'সব' || _onlySaved;
+
   List<HadithItem> get _filtered {
     return _hadiths.where((h) {
       if (!h.matches(_query)) return false;
-      if (_topic != 'সব' && h.topic != _topic) return false;
+      if (_topic != null && h.topic != _topic) return false;
       if (_grade != 'সব' && h.grade != _grade) return false;
       if (_onlySaved && !DeenStore.isBookmarked('hadith:${h.id}')) return false;
       return true;
@@ -65,7 +72,18 @@ class _HadithScreenState extends State<HadithScreen> {
                   child: Row(
                     children: [
                       IconButton(
-                        onPressed: () => Navigator.of(context).pop(),
+                        onPressed: () {
+                          if (_browsing) {
+                            setState(() {
+                              _topic = null;
+                              _query = '';
+                              _grade = 'সব';
+                              _onlySaved = false;
+                            });
+                          } else {
+                            Navigator.of(context).pop();
+                          }
+                        },
                         icon: Icon(Icons.arrow_back_rounded, color: c.textSecondary),
                       ),
                       const SizedBox(width: 2),
@@ -74,8 +92,12 @@ class _HadithScreenState extends State<HadithScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              '📜 হাদিস',
-                              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: c.textPrimary),
+                              _topic ?? '📜 হাদিস লাইব্রেরি',
+                              style: TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w800,
+                                color: c.textPrimary,
+                              ),
                             ),
                             Text(
                               'কিতাব-নম্বরসহ — অজানা কোনোটি Sahih নয়',
@@ -84,18 +106,22 @@ class _HadithScreenState extends State<HadithScreen> {
                           ],
                         ),
                       ),
-                      ListenableBuilder(
-                        listenable: Hive.box('deen_meta').listenable(),
-                        builder: (context, _) {
-                          return IconButton(
-                            tooltip: 'সংরক্ষিত শুধু দেখুন',
-                            onPressed: () => setState(() => _onlySaved = !_onlySaved),
-                            icon: Icon(
-                              _onlySaved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
-                              color: _onlySaved ? c.glow : c.textSecondary,
-                            ),
-                          );
-                        },
+                      PopupMenuButton<String>(
+                        tooltip: 'আরবি font',
+                        icon: Icon(Icons.font_download_rounded, color: c.textSecondary),
+                        onSelected: (v) => setState(() => DeenStore.saveArabicFont(v)),
+                        itemBuilder: (_) => [
+                          CheckedPopupMenuItem(
+                            value: 'Amiri',
+                            checked: DeenStore.arabicFont == 'Amiri',
+                            child: const Text('Amiri'),
+                          ),
+                          CheckedPopupMenuItem(
+                            value: 'ScheherazadeNew',
+                            checked: DeenStore.arabicFont == 'ScheherazadeNew',
+                            child: const Text('Scheherazade New'),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -106,16 +132,23 @@ class _HadithScreenState extends State<HadithScreen> {
                     onChanged: (v) => setState(() => _query = v),
                     style: TextStyle(fontSize: 14, color: c.textPrimary),
                     decoration: InputDecoration(
-                      hintText: 'বাংলা/আরবি/কিতাব খুঁজুন…',
-                      hintStyle: TextStyle(fontSize: 13, color: c.textSecondary.withValues(alpha: 0.7)),
+                      hintText: 'হাদিসের নাম, বাংলা/আরবি/কিতাব খুঁজুন…',
+                      hintStyle: TextStyle(
+                        fontSize: 13,
+                        color: c.textSecondary.withValues(alpha: 0.7),
+                      ),
                       prefixIcon: Icon(Icons.search_rounded, size: 18, color: c.textSecondary),
                       filled: true,
                       fillColor: c.cardColor,
                       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide.none,
+                      ),
                     ),
                   ),
                 ),
+                // grade + bookmark এক সারিতে
                 SizedBox(
                   height: 36,
                   child: ListView(
@@ -125,47 +158,23 @@ class _HadithScreenState extends State<HadithScreen> {
                       for (final g in ['সব', 'সহিহ', 'হাসান'])
                         Padding(
                           padding: const EdgeInsets.only(right: 8),
-                          child: _chip(c, g, _grade == g, () => setState(() => _grade = g)),
+                          child: _chip(c, g, _grade == g,
+                              () => setState(() => _grade = g)),
                         ),
+                      _chip(c, '🔖 বুকমার্ক', _onlySaved,
+                          () => setState(() => _onlySaved = !_onlySaved)),
                     ],
                   ),
                 ),
-                SizedBox(
-                  height: 36,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                    children: [
-                      for (final t in ['সব', ..._topics])
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: Material(
-                            color: c.cardColor,
-                            borderRadius: BorderRadius.circular(11),
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(11),
-                              onTap: () => setState(() => _topic = t),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-                                child: Text(
-                                  t,
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: _topic == t ? c.glow : c.textSecondary,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
+                const SizedBox(height: 8),
                 Expanded(
-                  child: _loaded
-                      ? _list(c)
-                      : Center(child: CircularProgressIndicator(color: c.glow, strokeWidth: 2.5)),
+                  child: !_loaded
+                      ? Center(
+                          child: CircularProgressIndicator(color: c.glow, strokeWidth: 2.5),
+                        )
+                      : _browsing
+                          ? _list(c)
+                          : _home(c),
                 ),
               ],
             ),
@@ -197,17 +206,152 @@ class _HadithScreenState extends State<HadithScreen> {
     );
   }
 
-  Color _gradeColor(AppColors c, String grade) => switch (grade) {
-        'সহিহ' => c.lowPriority,
-        'হাসান' => c.mediumPriority,
-        _ => c.textSecondary.withValues(alpha: 0.8),
-      };
+  Widget _sectionTitle(AppColors c, String s) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Text(
+          s,
+          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: c.textPrimary),
+        ),
+      );
+
+  Widget _home(AppColors c) {
+    final recentIds = DeenStore.recentLibrary('hadith');
+    final recent = [
+      for (final id in recentIds) ..._hadiths.where((h) => h.id == id),
+    ];
+    final saved =
+        _hadiths.where((h) => DeenStore.isBookmarked('hadith:${h.id}')).toList();
+    // আজকের হাদিস — দিন অনুযায়ী ঘূর্ণায়মান, স্থির।
+    final today = _hadiths.isEmpty
+        ? null
+        : _hadiths[DateTime.now().difference(DateTime(2026)).inDays.abs() %
+            _hadiths.length];
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      children: [
+        if (today != null) ...[
+          _sectionTitle(c, '✨ আজকের হাদিস'),
+          today.card(compact: true, onTap: () => _detail(context, today)),
+          const SizedBox(height: 16),
+        ],
+        if (recent.isNotEmpty) ...[
+          _sectionTitle(c, '🕐 সম্প্রতি পড়া'),
+          for (final h in recent.take(3))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: h.card(compact: true, onTap: () => _detail(context, h)),
+            ),
+          const SizedBox(height: 4),
+        ],
+        if (saved.isNotEmpty) ...[
+          _sectionTitle(c, '🔖 বুকমার্ক করা'),
+          for (final h in saved.take(3))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: h.card(compact: true, onTap: () => _detail(context, h)),
+            ),
+          const SizedBox(height: 4),
+        ],
+        _sectionTitle(c, '📖 হাদিসের কিতাবসমূহ'),
+        for (final b in kHadithBooks)
+          Card(
+            color: c.cardColor,
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12)),
+            child: ListTile(
+              leading: Icon(Icons.auto_stories_rounded, color: c.primary),
+              title: Text(b.nameBn, style: TextStyle(color: c.textPrimary)),
+              subtitle: Text('প্রায় ${b.approxCount}টি হাদিস · অধ্যায় ধরে পড়ুন',
+                  style: TextStyle(color: c.textSecondary)),
+              trailing: Icon(Icons.chevron_right_rounded,
+                  color: c.textSecondary),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => HadithBookScreen(book: b))),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Text(
+            'উৎস: fawazahmed0/hadith-api (open dataset)। অনুবাদকের নাম '
+            'dataset-এ নেই — গুরুত্বপূর্ণ হাদিস sunnah.com-এ যাচাই করে নিন। '
+            'অধ্যায় খুললে নামে, পরে offline পড়া যায়।',
+            style: TextStyle(fontSize: 11.5, color: c.textSecondary),
+          ),
+        ),
+        const SizedBox(height: 8),
+        _sectionTitle(c, '📚 সংরক্ষিত হাদিস (কিতাব অনুযায়ী)'),
+        Builder(builder: (context) {
+          final books = <String, int>{};
+          for (final h in _hadiths) {
+            final b = h.book.trim().isEmpty ? 'উৎস নেই' : h.book.trim();
+            books[b] = (books[b] ?? 0) + 1;
+          }
+          final read = ReportAutoAdd.hadithReadAll();
+          return Column(children: [
+            for (final e in books.entries)
+              Card(
+                color: c.cardColor,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
+                child: ListTile(
+                  leading: Icon(Icons.menu_book_rounded, color: c.primary),
+                  title: Text(e.key, style: TextStyle(color: c.textPrimary)),
+                  subtitle: Text(
+                      '${e.value}টি হাদিস · পড়া ${_hadiths.where((h) => (h.book.trim().isEmpty ? 'উৎস নেই' : h.book.trim()) == e.key && read.contains(h.id)).length}টি',
+                      style: TextStyle(color: c.textSecondary)),
+                  onTap: () => setState(() => _query = e.key == 'উৎস নেই' ? '' : e.key),
+                ),
+              ),
+            Card(
+              color: c.cardColor,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
+              child: SwitchListTile(
+                title: Text('প্রতিদিনের হাদিস notification',
+                    style: TextStyle(color: c.textPrimary)),
+                subtitle: Text(
+                    'সকাল ৭টায় আজকের হাদিস · আজ পড়া ${ReportAutoAdd.hadithReadToday()}টি',
+                    style: TextStyle(color: c.textSecondary)),
+                value: DeenNotifications.hadithDailyEnabled,
+                onChanged: (v) async {
+                  await DeenNotifications.setHadithDaily(v);
+                  if (mounted) setState(() {});
+                },
+              ),
+            ),
+            const SizedBox(height: 16),
+          ]);
+        }),
+        _sectionTitle(c, '📂 বিষয় অনুযায়ী'),
+        GridView.count(
+          crossAxisCount: 2,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 12,
+          childAspectRatio: 1.25,
+          children: [
+            for (final t in _topics)
+              LibraryCategoryCard(
+                style: hadithStyle(t),
+                name: t,
+                count: _hadiths.where((h) => h.topic == t).length,
+                onTap: () => setState(() => _topic = t),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
 
   Widget _list(AppColors c) {
     final items = _filtered;
     if (items.isEmpty) {
       return Center(
-        child: Text('কিছু পাওয়া যায়নি — অন্য ফিল্টার বা শব্দে খুঁজুন', style: TextStyle(fontSize: 13, color: c.textSecondary)),
+        child: Text(
+          'কিছু পাওয়া যায়নি — অন্য ফিল্টার বা শব্দে খুঁজুন',
+          style: TextStyle(fontSize: 13, color: c.textSecondary),
+        ),
       );
     }
     return ListView.builder(
@@ -216,74 +360,15 @@ class _HadithScreenState extends State<HadithScreen> {
       itemBuilder: (context, i) {
         final h = items[i];
         return Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Material(
-            color: c.cardColor,
-            borderRadius: BorderRadius.circular(16),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: () => _detail(context, h),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: _gradeColor(c, h.grade).withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(9),
-                      ),
-                      child: Text(
-                        h.grade.isEmpty ? '—' : h.grade,
-                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: _gradeColor(c, h.grade)),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            h.bangla,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 13.5, height: 1.5, color: c.textPrimary),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '${h.topic} · ${h.sourceLabel}',
-                            style: TextStyle(fontSize: 11, color: c.textSecondary),
-                          ),
-                        ],
-                      ),
-                    ),
-                    ListenableBuilder(
-                      listenable: Hive.box('deen_meta').listenable(),
-                      builder: (context, _) {
-                        final saved = DeenStore.isBookmarked('hadith:${h.id}');
-                        return IconButton(
-                          visualDensity: VisualDensity.compact,
-                          onPressed: () => DeenStore.toggleBookmark('hadith:${h.id}'),
-                          icon: Icon(
-                            saved ? Icons.bookmark_rounded : Icons.bookmark_add_outlined,
-                            size: 20,
-                            color: saved ? c.glow : c.textSecondary.withValues(alpha: 0.6),
-                          ),
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
+          padding: const EdgeInsets.only(bottom: 14),
+          child: h.card(compact: true, onTap: () => _detail(context, h)),
         );
       },
     );
   }
 
   void _detail(BuildContext context, HadithItem h) {
+    DeenStore.markRecentLibrary('hadith', h.id);
     final c = AppTheme.of(context);
     showModalBottomSheet(
       context: context,
@@ -292,124 +377,65 @@ class _HadithScreenState extends State<HadithScreen> {
       builder: (_) => SafeArea(
         child: Container(
           margin: const EdgeInsets.all(12),
-          padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
-          decoration: BoxDecoration(
-            color: c.surfaceColor,
-            borderRadius: BorderRadius.circular(22),
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(context).size.height * 0.92,
           ),
           child: SingleChildScrollView(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(h.topic, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: c.textSecondary)),
-                          const SizedBox(height: 3),
-                          Text(
-                            h.grade.isEmpty ? 'শ্রেণি অজানা' : h.grade,
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: _gradeColor(c, h.grade)),
-                          ),
-                        ],
-                      ),
-                    ),
-                    ListenableBuilder(
-                      listenable: Hive.box('deen_meta').listenable(),
-                      builder: (context, _) {
-                        final saved = DeenStore.isBookmarked('hadith:${h.id}');
-                        return IconButton(
-                          tooltip: saved ? 'সংরক্ষণ মুছে ফেলুন' : 'সংরক্ষণ করুন',
-                          onPressed: () => DeenStore.toggleBookmark('hadith:${h.id}'),
-                          icon: Icon(
-                            saved ? Icons.bookmark_rounded : Icons.bookmark_add_outlined,
-                            color: saved ? c.glow : c.textSecondary,
-                          ),
-                        );
+                h.card(),
+                const SizedBox(height: 12),
+                Row(children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: () async {
+                        final isNew = await ReportAutoAdd.hadithRead(h.id);
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                                content: Text(isNew
+                                    ? 'পড়া হয়েছে — রিপোর্টে যোগ হয়েছে'
+                                    : 'আজ আগেই পড়া হয়েছে')),
+                          );
+                          setState(() {});
+                        }
                       },
+                      icon: const Icon(Icons.check_rounded),
+                      label: const Text('পড়া হয়েছে'),
                     ),
-                  ],
-                ),
-                if (h.arabic.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    h.arabic,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700, color: c.textPrimary, height: 1.9),
                   ),
+                  const SizedBox(width: 8),
+                  IconButton(
+                    tooltip: 'শেয়ার',
+                    onPressed: () => SharePlus.instance.share(ShareParams(
+                        text: '${h.bangla}\n— ${h.sourceLabel}')),
+                    icon: Icon(Icons.share_rounded, color: c.primary),
+                  ),
+                ]),
+                if (h.rules.isNotEmpty || h.conditions.isNotEmpty) ...[
                   const SizedBox(height: 12),
-                ],
-                _label(c, 'অর্থ (সারমর্ম)'),
-                Text(h.bangla, style: TextStyle(fontSize: 14.5, height: 1.7, color: c.textPrimary)),
-                if (h.rules.isNotEmpty) ...[
-                  const SizedBox(height: 14),
-                  _label(c, 'নিয়ম'),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (final r in h.rules)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 2),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text('• ', style: TextStyle(height: 1.6)),
-                              Expanded(
-                                child: Text(r, style: TextStyle(fontSize: 13.5, height: 1.6, color: c.textPrimary)),
-                              ),
-                            ],
-                          ),
-                        ),
-                    ],
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+                    decoration: BoxDecoration(
+                      color: c.surfaceColor,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (h.rules.isNotEmpty) ...[
+                          _label(c, 'নিয়ম'),
+                          for (final r in h.rules) _bullet(c, r),
+                        ],
+                        if (h.conditions.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          _label(c, 'শর্ত'),
+                          for (final cnd in h.conditions) _bullet(c, cnd),
+                        ],
+                      ],
+                    ),
                   ),
                 ],
-                if (h.conditions.isNotEmpty) ...[
-                  const SizedBox(height: 14),
-                  _label(c, 'শর্ত'),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (final cnd in h.conditions)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 2),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text('• ', style: TextStyle(height: 1.6)),
-                              Expanded(
-                                child: Text(cnd, style: TextStyle(fontSize: 13.5, height: 1.6, color: c.textPrimary)),
-                              ),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-                const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: c.cardColor,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: c.textSecondary.withValues(alpha: 0.15)),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text('📚 ', style: TextStyle(fontSize: 13)),
-                      Text(
-                        h.sourceLabel,
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: h.hasSource ? c.textSecondary : c.mediumPriority,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
               ],
             ),
           ),
@@ -418,8 +444,365 @@ class _HadithScreenState extends State<HadithScreen> {
     );
   }
 
+  Widget _bullet(AppColors c, String s) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('• ', style: TextStyle(height: 1.6)),
+            Expanded(
+              child: Text(
+                s,
+                style: TextStyle(fontSize: 13.5, height: 1.6, color: c.textPrimary),
+              ),
+            ),
+          ],
+        ),
+      );
+
   Widget _label(AppColors c, String s) => Padding(
         padding: const EdgeInsets.only(bottom: 4),
-        child: Text(s, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: c.textSecondary)),
+        child: Text(
+          s,
+          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: c.textSecondary),
+        ),
       );
+}
+
+/// কিতাবের অধ্যায় তালিকা।
+class HadithBookScreen extends StatefulWidget {
+  final HadithBook book;
+  const HadithBookScreen({super.key, required this.book});
+
+  @override
+  State<HadithBookScreen> createState() => _HadithBookScreenState();
+}
+
+class _HadithBookScreenState extends State<HadithBookScreen> {
+  List<HadithSection>? _sections;
+  String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    HadithLibrary.sections(widget.book.id).then((s) {
+      if (mounted) setState(() => _sections = s);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppTheme.of(context);
+    final sections = (_sections ?? const <HadithSection>[])
+        .where((s) =>
+            _query.isEmpty ||
+            s.name.toLowerCase().contains(_query.toLowerCase()) ||
+            s.number.toString() == _query)
+        .toList();
+    return AppBackground(
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 8, 16, 0),
+              child: Row(children: [
+                IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: Icon(Icons.arrow_back_rounded,
+                      color: c.textSecondary),
+                ),
+                Expanded(
+                  child: Text(widget.book.nameBn,
+                      style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: c.textPrimary)),
+                ),
+              ]),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+              child: TextField(
+                onChanged: (v) => setState(() => _query = v),
+                style: TextStyle(fontSize: 14, color: c.textPrimary),
+                decoration: InputDecoration(
+                  hintText: 'অধ্যায় খুঁজুন…',
+                  hintStyle: TextStyle(
+                      fontSize: 13,
+                      color: c.textSecondary.withValues(alpha: 0.7)),
+                  prefixIcon: Icon(Icons.search_rounded,
+                      size: 18, color: c.textSecondary),
+                  filled: true,
+                  fillColor: c.cardColor,
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              ),
+            ),
+            Expanded(
+              child: _sections == null
+                  ? Center(
+                      child: CircularProgressIndicator(
+                          color: c.glow, strokeWidth: 2.5))
+                  : sections.isEmpty
+                      ? Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Text(
+                              'অধ্যায় আনা যায়নি — internet চালু করে আবার চেষ্টা করুন। '
+                              'একবার এলে offline-ও থাকবে।',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(color: c.textSecondary),
+                            ),
+                          ),
+                        )
+                      : ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                          cacheExtent: 600,
+                          itemCount: sections.length,
+                          itemBuilder: (context, i) {
+                            final s = sections[i];
+                            return Card(
+                              color: c.cardColor,
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12)),
+                              child: ListTile(
+                                leading: CircleAvatar(
+                                  radius: 16,
+                                  backgroundColor: c.surfaceColor,
+                                  child: Text('${s.number}',
+                                      style: TextStyle(
+                                          fontSize: 12,
+                                          color: c.textPrimary)),
+                                ),
+                                title: Text(s.name,
+                                    style: TextStyle(color: c.textPrimary)),
+                                trailing: Icon(Icons.chevron_right_rounded,
+                                    color: c.textSecondary),
+                                onTap: () =>
+                                    Navigator.of(context).push(
+                                        MaterialPageRoute(
+                                            builder: (_) =>
+                                                HadithSectionScreen(
+                                                    book: widget.book,
+                                                    section: s))),
+                              ),
+                            );
+                          },
+                        ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// এক অধ্যায়ের হাদিস — lazy list, পড়া টিকে রিপোর্টে যোগ।
+class HadithSectionScreen extends StatefulWidget {
+  final HadithBook book;
+  final HadithSection section;
+  const HadithSectionScreen(
+      {super.key, required this.book, required this.section});
+
+  @override
+  State<HadithSectionScreen> createState() => _HadithSectionScreenState();
+}
+
+class _HadithSectionScreenState extends State<HadithSectionScreen> {
+  List<LibraryHadith>? _hadiths;
+  String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    HadithLibrary.sectionHadiths(widget.book.id, widget.section.number)
+        .then((h) {
+      if (mounted) setState(() => _hadiths = h);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppTheme.of(context);
+    final items = (_hadiths ?? const <LibraryHadith>[])
+        .where((h) =>
+            _query.isEmpty ||
+            h.bangla.contains(_query) ||
+            h.arabic.contains(_query) ||
+            h.number.toString() == _query)
+        .toList();
+    final read = ReportAutoAdd.hadithReadAll();
+    return AppBackground(
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 8, 16, 0),
+              child: Row(children: [
+                IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: Icon(Icons.arrow_back_rounded,
+                      color: c.textSecondary),
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(widget.section.name,
+                          style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: c.textPrimary)),
+                      Text(widget.book.nameBn,
+                          style: TextStyle(
+                              fontSize: 11.5, color: c.textSecondary)),
+                    ],
+                  ),
+                ),
+              ]),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+              child: TextField(
+                onChanged: (v) => setState(() => _query = v),
+                style: TextStyle(fontSize: 14, color: c.textPrimary),
+                decoration: InputDecoration(
+                  hintText: 'এই অধ্যায়ে খুঁজুন…',
+                  hintStyle: TextStyle(
+                      fontSize: 13,
+                      color: c.textSecondary.withValues(alpha: 0.7)),
+                  prefixIcon: Icon(Icons.search_rounded,
+                      size: 18, color: c.textSecondary),
+                  filled: true,
+                  fillColor: c.cardColor,
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              ),
+            ),
+            Expanded(
+              child: _hadiths == null
+                  ? Center(
+                      child: CircularProgressIndicator(
+                          color: c.glow, strokeWidth: 2.5))
+                  : items.isEmpty
+                      ? Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Text(
+                              'হাদিস আনা যায়নি — internet চালু করে আবার চেষ্টা করুন। '
+                              'একবার এলে offline-ও পড়া যাবে।',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(color: c.textSecondary),
+                            ),
+                          ),
+                        )
+                      : ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                          cacheExtent: 800,
+                          itemCount: items.length,
+                          itemBuilder: (context, i) {
+                            final h = items[i];
+                            final isRead = read.contains(h.id);
+                            return Card(
+                              color: c.cardColor,
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12)),
+                              child: Padding(
+                                padding: const EdgeInsets.all(14),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                  children: [
+                                    Row(children: [
+                                      Text(
+                                          '${widget.book.nameBn} ${h.number}',
+                                          style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w800,
+                                              color: c.primary)),
+                                      if (h.grade.isNotEmpty) ...[
+                                        const SizedBox(width: 8),
+                                        Text(h.grade,
+                                            style: TextStyle(
+                                                fontSize: 11,
+                                                color: c.textSecondary)),
+                                      ],
+                                      const Spacer(),
+                                      IconButton(
+                                        tooltip: 'শেয়ার',
+                                        onPressed: () =>
+                                            SharePlus.instance.share(
+                                                ShareParams(
+                                                    text:
+                                                        '${h.bangla}\n— ${widget.book.nameBn} ${h.number}')),
+                                        icon: Icon(Icons.share_rounded,
+                                            size: 18, color: c.primary),
+                                      ),
+                                    ]),
+                                    if (h.arabic.isNotEmpty) ...[
+                                      const SizedBox(height: 6),
+                                      Text(h.arabic,
+                                          textDirection: TextDirection.rtl,
+                                          style: TextStyle(
+                                              fontSize: 17,
+                                              height: 1.9,
+                                              fontFamily:
+                                                  DeenStore.arabicFont,
+                                              color: c.textPrimary)),
+                                    ],
+                                    if (h.bangla.isNotEmpty) ...[
+                                      const SizedBox(height: 8),
+                                      Text(h.bangla,
+                                          style: TextStyle(
+                                              fontSize: 14,
+                                              height: 1.65,
+                                              color: c.textPrimary)),
+                                    ],
+                                    const SizedBox(height: 10),
+                                    FilledButton.icon(
+                                      onPressed: isRead
+                                          ? null
+                                          : () async {
+                                              final isNew =
+                                                  await ReportAutoAdd
+                                                      .hadithRead(h.id);
+                                              if (context.mounted) {
+                                                ScaffoldMessenger.of(context)
+                                                    .showSnackBar(SnackBar(
+                                                        content: Text(isNew
+                                                            ? 'পড়া হয়েছে — রিপোর্টে যোগ হয়েছে'
+                                                            : 'আজ আগেই পড়া হয়েছে')));
+                                                setState(() {});
+                                              }
+                                            },
+                                      icon: Icon(isRead
+                                          ? Icons.check_circle_rounded
+                                          : Icons.check_rounded),
+                                      label: Text(
+                                          isRead ? 'পড়া হয়েছে' : 'পড়া হয়েছে টিক দিন'),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

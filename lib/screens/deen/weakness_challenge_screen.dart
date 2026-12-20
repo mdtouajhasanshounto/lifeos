@@ -147,7 +147,7 @@ class _WeaknessChallengeScreenState extends State<WeaknessChallengeScreen> {
                                     16,
                                     18,
                                   ),
-                                  borderRadius: BorderRadius.circular(18),
+                                  borderRadius: BorderRadius.circular(12),
                                   child: Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.stretch,
@@ -385,7 +385,7 @@ class _WeaknessChallengeScreenState extends State<WeaknessChallengeScreen> {
         const SizedBox(height: 50),
         GlassCard(
           padding: const EdgeInsets.all(20),
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(12),
           child: Column(
             children: [
               Text(

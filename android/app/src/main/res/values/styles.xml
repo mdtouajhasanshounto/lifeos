@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Theme applied to the Android Window while the process is starting when the OS's Dark Mode setting is off -->
-    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
-        <!-- Show a splash screen on the activity. Automatically removed when
-             the Flutter engine draws its first frame -->
+    <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
+        <!-- Native launch পর্দা গাঢ় (#060218) — সাদা flash নয়।
+             আসল লোগো/splash Flutter-এ, Settings থেকে বদলানো যায়। -->
         <item name="android:windowBackground">@drawable/launch_background</item>
+        <item name="android:statusBarColor">#060218</item>
+        <item name="android:navigationBarColor">#060218</item>
     </style>
     <!-- Theme applied to the Android Window as soon as the process has started.
          This theme determines the color of the Android Window while your
@@ -16,13 +18,15 @@
         <item name="android:windowBackground">?android:colorBackground</item>
     </style>
 
+    <!-- App Lock পর্দা: পুরোপুরি opaque গাঢ়। Translucent হলে পেছনের
+         locked অ্যাপের content আবছা দেখা যেত — privacy-র জন্য বন্ধ। -->
     <style name="LockTheme" parent="@android:style/Theme.Black.NoTitleBar.Fullscreen">
-        <item name="android:windowIsTranslucent">true</item>
-        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">false</item>
+        <item name="android:windowBackground">#07070E</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowContentOverlay">@null</item>
-        <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:statusBarColor">#07070E</item>
+        <item name="android:navigationBarColor">#07070E</item>
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
     </style>
 </resources>

@@ -199,11 +199,11 @@ class _KnowledgeScreenState extends State<KnowledgeScreen> {
     final private = NoteMeta.isPrivate(n.id);
     return InkWell(
       onTap: () => _preview(c, n),
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(12),
       child: Container(
         margin: const EdgeInsets.only(bottom: 8),
         padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: c.cardColor.withValues(alpha: 0.85), borderRadius: BorderRadius.circular(14)),
+        decoration: BoxDecoration(color: c.cardColor.withValues(alpha: 0.85), borderRadius: BorderRadius.circular(12)),
         child: Row(
           children: [
             Container(
@@ -306,7 +306,7 @@ class _KnowledgeScreenState extends State<KnowledgeScreen> {
           child: Container(
             margin: const EdgeInsets.only(bottom: 8),
             padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(color: c.cardColor.withValues(alpha: 0.85), borderRadius: BorderRadius.circular(14)),
+            decoration: BoxDecoration(color: c.cardColor.withValues(alpha: 0.85), borderRadius: BorderRadius.circular(12)),
             child: Row(
               children: [
                 Expanded(child: Text(aN?.title ?? '—', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700))),
@@ -351,7 +351,7 @@ class _KnowledgeScreenState extends State<KnowledgeScreen> {
                 padding: EdgeInsets.symmetric(horizontal: 10 + (e.value / maxCount) * 10, vertical: 6 + (e.value / maxCount) * 4),
                 decoration: BoxDecoration(
                   color: c.primary.withValues(alpha: 0.10 + (e.value / maxCount) * 0.2),
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: c.primary.withValues(alpha: 0.25)),
                 ),
                 child: Text(
