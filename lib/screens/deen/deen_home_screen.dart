@@ -32,6 +32,7 @@ import 'package:lifeos/widgets/content_gate.dart';
 import 'package:lifeos/widgets/entrance_item.dart';
 import 'package:lifeos/widgets/glass_card.dart';
 import 'package:lifeos/widgets/moon_background.dart';
+import 'package:lifeos/widgets/multi_box_listenable.dart';
 
 class DeenHomeScreen extends StatelessWidget {
   const DeenHomeScreen({super.key});
@@ -45,295 +46,306 @@ class DeenHomeScreen extends StatelessWidget {
           children: [
             const MoonBackground(),
             SafeArea(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
-                children: [
-                  Text(
-                    '🌙 DEEN',
-                    style: TextStyle(
-                      fontSize: 26,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.5,
-                      color: c.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    _bnDate(DateTime.now()),
-                    style: TextStyle(fontSize: 13, color: c.textSecondary),
-                  ),
-                  const SizedBox(height: 18),
-                  const _NextPrayerCard(),
-                  const SizedBox(height: 18),
-                  const _RoutineCard(),
-                  const SizedBox(height: 10),
-                  ListTile(
-                    leading: const Text('🧠', style: TextStyle(fontSize: 20)),
-                    title: const Text('Rules & Discipline'),
-                    subtitle: const Text('নিজের অঙ্গীকার, Review ও Recovery'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const RulesHomeScreen(),
+              // শিবির চালু/বন্ধ settings-এ — শুনতে হবে, নইলে কার্ড
+              // সঙ্গে সঙ্গে আসে/যায় না।
+              child: MultiBoxListenable.boxes(
+                names: const ['settings'],
+                keys: const {
+                  'settings': ['shibir_enabled'],
+                },
+                builder: (context) => ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
+                  children: [
+                    Text(
+                      '🌙 DEEN',
+                      style: TextStyle(
+                        fontSize: 26,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.5,
+                        color: c.textPrimary,
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 18),
-                  const _TodaySummary(),
-                  const SizedBox(height: 10),
-                  const UpcomingSpecialDayCard(),
-                  const SizedBox(height: 18),
-                  const _PostPrayerResumeCard(),
-                  const SizedBox(height: 18),
-                  Text(
-                    'ইবাদাত',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.6,
-                      color: c.textSecondary,
+                    const SizedBox(height: 4),
+                    Text(
+                      _bnDate(DateTime.now()),
+                      style: TextStyle(fontSize: 13, color: c.textSecondary),
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  _moduleCard(
-                    c,
-                    emoji: '🕌',
-                    title: 'নামাজ ট্র্যাকার',
-                    subtitle: 'আজকের ৫ ওয়াক্ত, ইতিহাস, সেটিংস',
-                    ready: true,
-                    color: c.glow,
-                    onTap: () =>
-                        Navigator.of(context)
-                            .push(FadeRoute(const SalahScreen())),
-                  ),
-                  if (ShibirStore.enabled)
-                    _moduleCard(
-                      c,
-                      emoji: '📋',
-                      title: 'শিবির রিপোর্ট',
-                      subtitle: 'দৈনিক ফরম, মাসিক পরিকল্পনা, দায়িত্বশীলের সই',
-                      ready: true,
-                      color: c.income,
-                      onTap: () =>
-                          Navigator.of(context)
-                              .push(FadeRoute(const ShibirReportScreen())),
+                    const SizedBox(height: 18),
+                    const _NextPrayerCard(),
+                    const SizedBox(height: 18),
+                    const _RoutineCard(),
+                    const SizedBox(height: 10),
+                    ListTile(
+                      leading: const Text('🧠', style: TextStyle(fontSize: 20)),
+                      title: const Text('Rules & Discipline'),
+                      subtitle: const Text('নিজের অঙ্গীকার, Review ও Recovery'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const RulesHomeScreen(),
+                        ),
+                      ),
                     ),
-                  if (ShibirStore.enabled)
-                    _moduleCard(
-                      c,
-                      emoji: '📚',
-                      title: 'ডিজিটাল সিলেবাস',
-                      subtitle: 'স্তর, বই পড়া, মুখস্থ সূরা',
-                      ready: true,
-                      color: c.secondary,
-                      onTap: () => Navigator.of(context)
-                          .push(FadeRoute(const SyllabusScreen())),
-                    ),
-                  _moduleCard(
-                    c,
-                    emoji: '⏰',
-                    title: 'স্মার্ট অ্যালার্ম',
-                    subtitle: 'ওয়াক্তের আগে, তাহাজ্জুদ, mission, ঘুমের হিসাব',
-                    ready: true,
-                    color: c.highPriority,
-                    onTap: () =>
-                        Navigator.of(context)
-                            .push(FadeRoute(const AlarmCenterScreen())),
-                  ),
-                  _moduleCard(
-                    c,
-                    emoji: '🧭',
-                    title: 'কিবলা কম্পাস',
-                    subtitle: 'কাবার দিক, দূরত্ব, ঠিক দিকে সবুজ সংকেত',
-                    ready: true,
-                    color: c.lowPriority,
-                    onTap: () =>
-                        Navigator.of(context)
-                            .push(FadeRoute(const QiblaScreen())),
-                  ),
-                  _moduleCard(
-                    c,
-                    emoji: '🕌',
-                    title: 'নামাজ শিক্ষা',
-                    subtitle: 'অজু থেকে সালাম — ধাপে ধাপে দুআসহ',
-                    ready: true,
-                    color: c.primary,
-                    onTap: () =>
-                        Navigator.of(context)
-                            .push(FadeRoute(const NamazShikkhaScreen())),
-                  ),
-                  _moduleCard(
-                    c,
-                    emoji: '💰',
-                    title: 'যাকাত হিসাব',
-                    subtitle: 'নিসাব, ২.৫% যাকাত, দেওয়ার হিসাব',
-                    ready: true,
-                    color: c.mediumPriority,
-                    onTap: () =>
-                        Navigator.of(context)
-                            .push(FadeRoute(const ZakatScreen())),
-                  ),
-                  _moduleCard(
-                    c,
-                    emoji: '📅',
-                    title: 'ক্যালেন্ডার ও বিশেষ দিন',
-                    subtitle: 'হিজরি · বাংলা · ইংরেজি, ঈদ-রমজান-জাতীয় দিবস',
-                    ready: true,
-                    color: c.secondary,
-                    onTap: () =>
-                        Navigator.of(context)
-                            .push(FadeRoute(const CalendarScreen())),
-                  ),
-                  _moduleCard(
-                    c,
-                    emoji: '✨',
-                    title: 'আল্লাহর ৯৯ নাম',
-                    subtitle: 'আজকের নাম, অর্থ, শেখার অগ্রগতি',
-                    ready: true,
-                    color: c.lowPriority,
-                    onTap: () =>
-                        Navigator.of(context)
-                            .push(FadeRoute(const AsmaScreen())),
-                  ),
-                  _moduleCard(
-                    c,
-                    emoji: '🕌',
-                    title: 'জুমুআর আমল',
-                    subtitle: 'checklist, কাহফ, দরুদ, দুআ কবুলের সময়',
-                    ready: true,
-                    color: c.secondary,
-                    onTap: () =>
-                        Navigator.of(context)
-                            .push(FadeRoute(const JumuaScreen())),
-                  ),
-                  _moduleCard(
-                    c,
-                    emoji: '🌙',
-                    title: 'রমজান',
-                    subtitle: 'সেহরি-ইফতার countdown, দিনের আমল, চাঁদ দেখা',
-                    ready: true,
-                    color: c.secondary,
-                    onTap: () =>
-                        Navigator.of(context)
-                            .push(FadeRoute(const RamadanScreen())),
-                  ),
-                  _moduleCard(
-                    c,
-                    emoji: '📿',
-                    title: 'স্মার্ট তাসবিহ',
-                    subtitle: 'টোকা টোকা গননা, হিসাব',
-                    ready: true,
-                    color: c.secondary,
-                    onTap: () =>
-                        Navigator.of(context)
-                            .push(FadeRoute(const TasbihScreen())),
-                  ),
-                  _moduleCard(
-                    c,
-                    emoji: '🤲',
-                    title: 'দুআ লাইব্রেরি',
-                    subtitle: 'সোর্সসহ, সেকশন অনুযায়ী',
-                    ready: true,
-                    color: c.primary,
-                    onTap: () =>
-                        Navigator.of(context)
-                            .push(FadeRoute(const DuaScreen())),
-                  ),
-                  _moduleCard(
-                    c,
-                    emoji: '📜',
-                    title: 'হাদিস লাইব্রেরি',
-                    subtitle: 'কিতাব-নম্বর + শ্রেণি ফিল্টার',
-                    ready: true,
-                    color: c.mediumPriority,
-                    onTap: () =>
-                        Navigator.of(context)
-                            .push(FadeRoute(const HadithScreen())),
-                  ),
-                  _moduleCard(
-                    c,
-                    emoji: '🌅',
-                    title: 'সকাল-সন্ধ্যার আজকার ও আজকের আমল',
-                    subtitle: 'যিকির ট্র্যাক + নামাজ/কুরআন/মুখস্থ রেকর্ড',
-                    ready: true,
-                    color: c.highPriority,
-                    onTap: () =>
-                        Navigator.of(context)
-                            .push(FadeRoute(const AdhkarScreen())),
-                  ),
-                  _moduleCard(
-                    c,
-                    emoji: '🧠',
-                    title: 'মুখস্থ বিদ্যা',
-                    subtitle: 'ধাপ ১→৫, পরের দিন আবার recall',
-                    ready: true,
-                    color: c.secondary,
-                    onTap: () =>
-                        Navigator.of(context)
-                            .push(FadeRoute(const MemorizeScreen())),
-                  ),
-                  _moduleCard(
-                    c,
-                    emoji: '📚',
-                    title: 'আজকের শিক্ষা',
-                    subtitle: 'প্রতিদিন একটি দুয়া + Quick Recall',
-                    ready: true,
-                    color: c.primary,
-                    onTap: () =>
-                        Navigator.of(context)
-                            .push(FadeRoute(const LearnScreen())),
-                  ),
-                  const SizedBox(height: 18),
-                  Text(
-                    'শিখা — আরবি পড়া (কুরআন)',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.6,
-                      color: c.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  _moduleCard(
-                    c,
-                    emoji: '🟢',
-                    title: 'আরবি পড়া — কুরআন',
-                    subtitle:
-                        'ধাপে ধাপে lesson · অক্ষর → হরকত → শব্দ → সূরা পড়া',
-                    ready: true,
-                    color: c.lowPriority,
-                    onTap: () =>
-                        Navigator.of(context)
-                            .push(FadeRoute(const ArabicPathScreen())),
-                  ),
-                  const SizedBox(height: 14),
-                  _moduleCard(
-                    c,
-                    emoji: '📖',
-                    title: 'কুরআনের সূরা — তালিকা ও পড়া',
-                    subtitle:
-                        '১১৪ সূরা · যার পাঠ আছে তা থেকে পড়ুন (আরবি + অর্থ)',
-                    ready: true,
-                    color: c.mediumPriority,
-                    onTap: () =>
-                        Navigator.of(context)
-                            .push(FadeRoute(const SurahListScreen())),
-                  ),
-                  const SizedBox(height: 14),
-                  GlassCard(
-                    padding: const EdgeInsets.all(12),
-                    borderRadius: BorderRadius.circular(12),
-                    child: Text(
-                      'নামাজের সময় আনুমানিক গাণিতিক হিসাব — জামাতের নির্ভুল সময় আপনার মসজিদের রুটিন অনুযায়ী মিলিয়ে নিন।',
+                    const SizedBox(height: 18),
+                    const _TodaySummary(),
+                    const SizedBox(height: 10),
+                    const UpcomingSpecialDayCard(),
+                    const SizedBox(height: 18),
+                    const _PostPrayerResumeCard(),
+                    const SizedBox(height: 18),
+                    Text(
+                      'ইবাদাত',
                       style: TextStyle(
-                        fontSize: 11.5,
-                        height: 1.5,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.6,
                         color: c.textSecondary,
                       ),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 10),
+                    _moduleCard(
+                      c,
+                      emoji: '🕌',
+                      title: 'নামাজ ট্র্যাকার',
+                      subtitle: 'আজকের ৫ ওয়াক্ত, ইতিহাস, সেটিংস',
+                      ready: true,
+                      color: c.glow,
+                      onTap: () =>
+                          Navigator.of(context)
+                              .push(FadeRoute(const SalahScreen())),
+                    ),
+                    if (ShibirStore.enabled)
+                      _moduleCard(
+                        c,
+                        emoji: '📋',
+                        title: 'শিবির রিপোর্ট',
+                        subtitle:
+                            'দৈনিক ফরম, মাসিক পরিকল্পনা, দায়িত্বশীলের সই',
+                        ready: true,
+                        color: c.income,
+                        onTap: () =>
+                            Navigator.of(context)
+                                .push(FadeRoute(const ShibirReportScreen())),
+                      ),
+                    if (ShibirStore.enabled)
+                      _moduleCard(
+                        c,
+                        emoji: '📚',
+                        title: 'ডিজিটাল সিলেবাস',
+                        subtitle: 'স্তর, বই পড়া, মুখস্থ সূরা',
+                        ready: true,
+                        color: c.secondary,
+                        onTap: () =>
+                            Navigator.of(context)
+                                .push(FadeRoute(const SyllabusScreen())),
+                      ),
+                    _moduleCard(
+                      c,
+                      emoji: '⏰',
+                      title: 'স্মার্ট অ্যালার্ম',
+                      subtitle:
+                          'ওয়াক্তের আগে, তাহাজ্জুদ, mission, ঘুমের হিসাব',
+                      ready: true,
+                      color: c.highPriority,
+                      onTap: () =>
+                          Navigator.of(context)
+                              .push(FadeRoute(const AlarmCenterScreen())),
+                    ),
+                    _moduleCard(
+                      c,
+                      emoji: '🧭',
+                      title: 'কিবলা কম্পাস',
+                      subtitle: 'কাবার দিক, দূরত্ব, ঠিক দিকে সবুজ সংকেত',
+                      ready: true,
+                      color: c.lowPriority,
+                      onTap: () =>
+                          Navigator.of(context)
+                              .push(FadeRoute(const QiblaScreen())),
+                    ),
+                    _moduleCard(
+                      c,
+                      emoji: '🕌',
+                      title: 'নামাজ শিক্ষা',
+                      subtitle: 'অজু থেকে সালাম — ধাপে ধাপে দুআসহ',
+                      ready: true,
+                      color: c.primary,
+                      onTap: () =>
+                          Navigator.of(context)
+                              .push(FadeRoute(const NamazShikkhaScreen())),
+                    ),
+                    _moduleCard(
+                      c,
+                      emoji: '💰',
+                      title: 'যাকাত হিসাব',
+                      subtitle: 'নিসাব, ২.৫% যাকাত, দেওয়ার হিসাব',
+                      ready: true,
+                      color: c.mediumPriority,
+                      onTap: () =>
+                          Navigator.of(context)
+                              .push(FadeRoute(const ZakatScreen())),
+                    ),
+                    _moduleCard(
+                      c,
+                      emoji: '📅',
+                      title: 'ক্যালেন্ডার ও বিশেষ দিন',
+                      subtitle: 'হিজরি · বাংলা · ইংরেজি, ঈদ-রমজান-জাতীয় দিবস',
+                      ready: true,
+                      color: c.secondary,
+                      onTap: () =>
+                          Navigator.of(context)
+                              .push(FadeRoute(const CalendarScreen())),
+                    ),
+                    _moduleCard(
+                      c,
+                      emoji: '✨',
+                      title: 'আল্লাহর ৯৯ নাম',
+                      subtitle: 'আজকের নাম, অর্থ, শেখার অগ্রগতি',
+                      ready: true,
+                      color: c.lowPriority,
+                      onTap: () =>
+                          Navigator.of(context)
+                              .push(FadeRoute(const AsmaScreen())),
+                    ),
+                    _moduleCard(
+                      c,
+                      emoji: '🕌',
+                      title: 'জুমুআর আমল',
+                      subtitle: 'checklist, কাহফ, দরুদ, দুআ কবুলের সময়',
+                      ready: true,
+                      color: c.secondary,
+                      onTap: () =>
+                          Navigator.of(context)
+                              .push(FadeRoute(const JumuaScreen())),
+                    ),
+                    _moduleCard(
+                      c,
+                      emoji: '🌙',
+                      title: 'রমজান',
+                      subtitle: 'সেহরি-ইফতার countdown, দিনের আমল, চাঁদ দেখা',
+                      ready: true,
+                      color: c.secondary,
+                      onTap: () =>
+                          Navigator.of(context)
+                              .push(FadeRoute(const RamadanScreen())),
+                    ),
+                    _moduleCard(
+                      c,
+                      emoji: '📿',
+                      title: 'স্মার্ট তাসবিহ',
+                      subtitle: 'টোকা টোকা গননা, হিসাব',
+                      ready: true,
+                      color: c.secondary,
+                      onTap: () =>
+                          Navigator.of(context)
+                              .push(FadeRoute(const TasbihScreen())),
+                    ),
+                    _moduleCard(
+                      c,
+                      emoji: '🤲',
+                      title: 'দুআ লাইব্রেরি',
+                      subtitle: 'সোর্সসহ, সেকশন অনুযায়ী',
+                      ready: true,
+                      color: c.primary,
+                      onTap: () =>
+                          Navigator.of(context)
+                              .push(FadeRoute(const DuaScreen())),
+                    ),
+                    _moduleCard(
+                      c,
+                      emoji: '📜',
+                      title: 'হাদিস লাইব্রেরি',
+                      subtitle: 'কিতাব-নম্বর + শ্রেণি ফিল্টার',
+                      ready: true,
+                      color: c.mediumPriority,
+                      onTap: () =>
+                          Navigator.of(context)
+                              .push(FadeRoute(const HadithScreen())),
+                    ),
+                    _moduleCard(
+                      c,
+                      emoji: '🌅',
+                      title: 'সকাল-সন্ধ্যার আজকার ও আজকের আমল',
+                      subtitle: 'যিকির ট্র্যাক + নামাজ/কুরআন/মুখস্থ রেকর্ড',
+                      ready: true,
+                      color: c.highPriority,
+                      onTap: () =>
+                          Navigator.of(context)
+                              .push(FadeRoute(const AdhkarScreen())),
+                    ),
+                    _moduleCard(
+                      c,
+                      emoji: '🧠',
+                      title: 'মুখস্থ বিদ্যা',
+                      subtitle: 'ধাপ ১→৫, পরের দিন আবার recall',
+                      ready: true,
+                      color: c.secondary,
+                      onTap: () =>
+                          Navigator.of(context)
+                              .push(FadeRoute(const MemorizeScreen())),
+                    ),
+                    _moduleCard(
+                      c,
+                      emoji: '📚',
+                      title: 'আজকের শিক্ষা',
+                      subtitle: 'প্রতিদিন একটি দুয়া + Quick Recall',
+                      ready: true,
+                      color: c.primary,
+                      onTap: () =>
+                          Navigator.of(context)
+                              .push(FadeRoute(const LearnScreen())),
+                    ),
+                    const SizedBox(height: 18),
+                    Text(
+                      'শিখা — আরবি পড়া (কুরআন)',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.6,
+                        color: c.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    _moduleCard(
+                      c,
+                      emoji: '🟢',
+                      title: 'আরবি পড়া — কুরআন',
+                      subtitle:
+                          'ধাপে ধাপে lesson · অক্ষর → হরকত → শব্দ → সূরা পড়া',
+                      ready: true,
+                      color: c.lowPriority,
+                      onTap: () =>
+                          Navigator.of(context)
+                              .push(FadeRoute(const ArabicPathScreen())),
+                    ),
+                    const SizedBox(height: 14),
+                    _moduleCard(
+                      c,
+                      emoji: '📖',
+                      title: 'কুরআনের সূরা — তালিকা ও পড়া',
+                      subtitle:
+                          '১১৪ সূরা · যার পাঠ আছে তা থেকে পড়ুন (আরবি + অর্থ)',
+                      ready: true,
+                      color: c.mediumPriority,
+                      onTap: () =>
+                          Navigator.of(context)
+                              .push(FadeRoute(const SurahListScreen())),
+                    ),
+                    const SizedBox(height: 14),
+                    GlassCard(
+                      padding: const EdgeInsets.all(12),
+                      borderRadius: BorderRadius.circular(12),
+                      child: Text(
+                        'নামাজের সময় আনুমানিক গাণিতিক হিসাব — জামাতের নির্ভুল সময় আপনার মসজিদের রুটিন অনুযায়ী মিলিয়ে নিন।',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          height: 1.5,
+                          color: c.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ],

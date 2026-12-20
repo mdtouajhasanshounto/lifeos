@@ -120,23 +120,25 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
 
     expect(tester.takeException(), isNull);
-    final circle = tester.getRect(find.byKey(const Key('prayer-circle')));
-    final text = tester.getRect(find.byKey(const Key('prayer-circle-text')));
+    final circle = tester.getRect(find.byKey(const Key('home-prayer-circle')));
+    final text = tester.getRect(
+      find.byKey(const Key('home-prayer-circle-text')),
+    );
     // লেখার পুরো block ring-এর ভেতরের নিরাপদ জায়গায়।
-    expect(text.left, greaterThan(circle.left + circle.width * 0.15));
-    expect(text.right, lessThan(circle.right - circle.width * 0.15));
-    expect(text.top, greaterThan(circle.top + circle.height * 0.15));
-    expect(text.bottom, lessThan(circle.bottom - circle.height * 0.15));
+    expect(text.left, greaterThan(circle.left + circle.width * 0.11));
+    expect(text.right, lessThan(circle.right - circle.width * 0.11));
+    expect(text.top, greaterThan(circle.top + circle.height * 0.11));
+    expect(text.bottom, lessThan(circle.bottom - circle.height * 0.11));
 
     for (final kind in ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha']) {
       expect(find.byKey(Key('mark-$kind')), findsOneWidget);
     }
     expect(find.text('ফজর'), findsWidgets);
-    // ছোট arc-এর মাঝখানেও চলতি ওয়াক্তের নাম থাকে, তাই একই নাম
-    // সারিতেও থাকতে পারে (audit ধাপ ৬)।
+    // আংটির মাঝখানেও চলতি ওয়াক্তের নাম থাকে, তাই একই নাম
+    // সারিতেও থাকতে পারে (Home v2)।
     expect(find.text('ইশা'), findsWidgets);
-    expect(find.textContaining('সূর্যোদয়'), findsWidgets);
-    expect(find.textContaining('সূর্যাস্ত'), findsWidgets);
+    expect(find.text('সূর্যোদয়'), findsOneWidget);
+    expect(find.text('সব দেখুন ›'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
   });

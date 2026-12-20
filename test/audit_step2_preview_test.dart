@@ -166,17 +166,20 @@ void main() {
     expect(find.text('আরও (More)'), findsNothing);
     expect(find.text('Theme Engine'), findsNothing);
     await expectLater(
-      find.byType(MainScreen),
+      find.byKey(const Key('workspace-page')),
       matchesGoldenFile('goldens/audit_step2_workspace.png'),
     );
     // তালিকার শেষে Backup ও Settings আছে কিনা।
     await tester.scrollUntilVisible(
-      find.text('Backup & Sync'),
+      find.text('Backup'),
       200,
-      scrollable: find.byType(Scrollable).last,
+      scrollable: find.descendant(
+        of: find.byKey(const Key('workspace-scroll')),
+        matching: find.byType(Scrollable),
+      ),
     );
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('Backup & Sync'), findsOneWidget);
+    expect(find.text('Backup'), findsOneWidget);
     expect(find.text('সব খুঁজুন'), findsWidgets);
     expect(find.text('অভ্যাস'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());

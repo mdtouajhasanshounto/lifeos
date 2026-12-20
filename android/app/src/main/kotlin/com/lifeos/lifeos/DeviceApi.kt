@@ -1,7 +1,6 @@
 package com.lifeos.lifeos
 
 import android.app.Activity
-import android.app.usage.UsageEvents
 import android.app.usage.UsageStats
 import android.app.usage.UsageStatsManager
 import android.content.Context
@@ -292,25 +291,15 @@ object DeviceApi {
             try {
                 val now = toArg ?: System.currentTimeMillis()
                 val um = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-                val stats: MutableMap<String, UsageStats> = HashMap()
+                // আগে lastUsed-এর জন্য পুরো সময়ের সব usage event
+                // ঘাঁটা হতো — সপ্তাহের হিসাবে সেটাই সবচেয়ে ধীর ছিল,
+                // আর মানটা পর্দায় ব্যবহারই হয় না। সরাসরি stats নিই।
                 um.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, from, now).forEach { s ->
-                    stats[s.packageName] = s
-                }
-                val events = um.queryEvents(from, now)
-                val lastUsed = HashMap<String, Long>()
-                val event = UsageEvents.Event()
-                while (events.hasNextEvent()) {
-                    events.getNextEvent(event)
-                    if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) {
-                        lastUsed[event.packageName] = event.timeStamp
-                    }
-                }
-                stats.forEach { (pkg, s) ->
                     out.add(
                         mapOf(
-                            "pkg" to pkg,
+                            "pkg" to s.packageName,
                             "totalTime" to s.totalTimeInForeground,
-                            "lastTime" to (lastUsed[pkg] ?: s.lastTimeUsed)
+                            "lastTime" to s.lastTimeUsed
                         )
                     )
                 }
@@ -420,7 +409,7 @@ object DeviceApi {
     private fun iconBase64(drawable: Drawable?): String? {
         return try {
             if (drawable == null) return null
-            val size = 96
+            val size = 72
             val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bmp)
             drawable.setBounds(0, 0, size, size)
@@ -430,6 +419,14 @@ object DeviceApi {
             bmp.recycle()
             Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
         } catch (_: Exception) { null }
+    }
+
+
+    // অ্যাপ তালিকার cache থেকে icon — permission/data হিসাবে একই
+    // icon আবার render+encode করা নয়।
+    private fun cachedIcon(pkg: String, fallback: () -> String?): String? {
+        val hit = appsCache?.firstOrNull { it["pkg"] == pkg }?.get("iconPng") as? String
+        return hit ?: fallback()
     }
 
     private fun permissionRisks(context: Context): List<Map<String, Any?>> {
@@ -474,7 +471,7 @@ object DeviceApi {
                     out.add(mapOf(
                         "pkg" to pkg,
                         "label" to ri.loadLabel(pm).toString(),
-                        "iconPng" to iconBase64(ri.loadIcon(pm)),
+                        "iconPng" to cachedIcon(pkg) { iconBase64(ri.loadIcon(pm)) },
                         "permissions" to granted
                     ))
                 }
@@ -583,7 +580,7 @@ object DeviceApi {
                     out.add(mapOf(
                         "pkg" to pkg,
                         "label" to ri.loadLabel(pm).toString(),
-                        "iconPng" to iconBase64(ri.loadIcon(pm)),
+                        "iconPng" to cachedIcon(pkg) { iconBase64(ri.loadIcon(pm)) },
                         "rxBytes" to arr[0], "txBytes" to arr[1]
                     ))
                 }

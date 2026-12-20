@@ -7,7 +7,6 @@ library;
 
 import 'package:lifeos/core/sync/module_registry.dart';
 import 'package:lifeos/core/sync/privacy_policy.dart';
-import 'package:lifeos/core/sync/sync_status.dart';
 
 const Map<String, String> _deenSettingExclusions = {
   'lat': PrivacyPolicy.reasonPreciseLocation,
@@ -20,10 +19,7 @@ const Map<String, String> _deenSettingExclusions = {
 
 RecordOutcome _encodeSalahLog(Object key, Object raw) {
   if (raw is! Map) {
-    return const RecordBlocked(
-      SyncErrorCodes.unsupportedValue,
-      'salah_log value is not a map.',
-    );
+    return wrappedRecord(key, raw);
   }
   return RecordDraft(
     data: <String, Object?>{
@@ -36,10 +32,7 @@ RecordOutcome _encodeSalahLog(Object key, Object raw) {
 
 RecordOutcome _encodeAmalLog(Object key, Object raw) {
   if (raw is! Map) {
-    return const RecordBlocked(
-      SyncErrorCodes.unsupportedValue,
-      'amal_log value is not a map.',
-    );
+    return wrappedRecord(key, raw);
   }
   return RecordDraft(
     data: <String, Object?>{'date': key.toString(), 'entry': pruneNested(raw)},
@@ -55,10 +48,7 @@ RecordOutcome _encodeAmalRoutines(Object key, Object raw) {
     );
   }
   if (raw is! List) {
-    return const RecordBlocked(
-      SyncErrorCodes.unsupportedValue,
-      'amal_routines value is not a list.',
-    );
+    return wrappedRecord(key, raw);
   }
   return RecordDraft(
     data: <String, Object?>{'key': 'v1', 'items': pruneNested(raw)},
@@ -67,10 +57,7 @@ RecordOutcome _encodeAmalRoutines(Object key, Object raw) {
 
 RecordOutcome _encodeMemorization(Object key, Object raw) {
   if (raw is! Map) {
-    return const RecordBlocked(
-      SyncErrorCodes.unsupportedValue,
-      'memorization value is not a map.',
-    );
+    return wrappedRecord(key, raw);
   }
   final projection = projectMap(
     raw,

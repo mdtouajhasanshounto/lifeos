@@ -1,5 +1,8 @@
+import 'package:lifeos/services/arabic_bangla_transliteration.dart';
 import 'package:lifeos/services/arabic_quran_text.dart';
 import 'package:lifeos/services/content_repository.dart';
+import 'package:lifeos/services/quran_fallback.dart';
+import 'package:lifeos/services/quran_meta_data.dart';
 import 'package:lifeos/services/dua_hadith_titles.dart';
 import 'package:lifeos/services/hisnul_muslim_adhkar.dart';
 
@@ -208,6 +211,10 @@ class SurahItem {
   final String transliteration;
   final List<SurahAyah> ayahs;
 
+  /// আয়াত দ্বিতীয় উৎস (alquran.cloud) থেকে এসেছে কিনা —
+  /// পর্দায় উৎসের কথা লেখার জন্য।
+  final bool fromFallback;
+
   const SurahItem({
     required this.id,
     required this.index,
@@ -221,7 +228,25 @@ class SurahItem {
     required this.bangla,
     required this.transliteration,
     this.ayahs = const [],
+    this.fromFallback = false,
   });
+
+  SurahItem withAyahs(List<SurahAyah> ayahs, {bool fromFallback = false}) =>
+      SurahItem(
+        id: id,
+        index: index,
+        name: name,
+        arabicName: arabicName,
+        nameMeaning: nameMeaning,
+        revelation: revelation,
+        ayahCount: ayahCount,
+        tags: tags,
+        arabic: arabic,
+        bangla: bangla,
+        transliteration: transliteration,
+        ayahs: ayahs,
+        fromFallback: fromFallback,
+      );
 
   /// সুরার সোর্স সবসময় থাকে — কুরআন।
   String get source => 'সূরা $name ($arabicName) · কুরআন';
@@ -262,6 +287,17 @@ class DeenSeed {
   static List<HadithItem>? _hadiths;
   static List<AdhkarItem>? _adhkar;
   static List<SurahItem>? _surahs;
+  static List<SurahItem>? _surahIndex;
+  static final Map<int, SurahItem> _surahCache = {};
+  static final Map<int, Future<SurahItem>> _surahLoading = {};
+
+  /// Test-এ static cache পরিষ্কার করা।
+  static void resetSurahCacheForTest() {
+    _surahs = null;
+    _surahIndex = null;
+    _surahCache.clear();
+    _surahLoading.clear();
+  }
 
   static Future<List<PostPrayerStep>> postPrayer() async {
     if (_postPrayer != null) return _postPrayer!;
@@ -406,69 +442,257 @@ class DeenSeed {
     return (ar: r.ar, tl: r.tl);
   }
 
-  static Future<List<SurahItem>> surahs() async {
+  static SurahItem _metaSurah(Map<String, dynamic> im) => SurahItem(
+    id: (im['id'] as String? ?? '').trim(),
+    index: ((im['index'] as num?) ?? 0).toInt(),
+    name: (im['name'] as String? ?? '').trim(),
+    arabicName: (im['arabicName'] as String? ?? '').trim(),
+    nameMeaning: (im['nameMeaning'] as String? ?? '').trim(),
+    revelation: (im['revelation'] as String? ?? '').trim(),
+    ayahCount: ((im['ayahCount'] as num?) ?? 0).toInt(),
+    tags: [
+      for (final t in (im['tags'] as List? ?? const [])) t.toString().trim(),
+    ],
+    arabic: '',
+    bangla: '',
+    transliteration: '',
+  );
+
+  /// শুধু ১১৪ সূরার metadata — কোনো সূরার পাঠ decode হয় না।
+  /// তালিকা/reader খোলা তাই হালকা; পাঠ [surahByIndex] দিয়ে
+  /// একটা একটা করে আসে। আগে reader খুললেই ১১৪ ফাইল (~৫.৭MB
+  /// JSON) পরপর decode হতো, প্রথমবার ঢুকতে lag করত।
+  static Future<List<SurahItem>> surahIndex() async {
     if (_surahs != null) return _surahs!;
+    if (_surahIndex != null) return _surahIndex!;
     final indexData = await ContentRepository.loadMap(
       'quran/surahs_index.json',
     );
-    final index = indexData?['surahs'] as List? ?? const [];
-    final list = <SurahItem>[];
-    for (final s in index) {
-      final im = s as Map<String, dynamic>;
-      final id = (im['id'] as String? ?? '').trim();
-      final idx = ((im['index'] as num?) ?? 0).toInt();
-      final fileKey = 'quran/${idx.toString().padLeft(3, '0')}_$id.json';
-      final m = await ContentRepository.loadMap(fileKey);
-      list.add(
-        SurahItem(
-          id: id,
-          index: idx,
-          name: (m?['name'] as String? ?? im['name'] as String? ?? '').trim(),
-          arabicName: (m?['arabicName'] as String? ?? '').trim(),
-          nameMeaning: (m?['nameMeaning'] as String? ?? '').trim(),
-          revelation: (m?['revelation'] as String? ?? '').trim(),
-          ayahCount: ((m?['ayahCount'] as num?) ?? 0).toInt(),
-          tags: [
-            for (final t in (m?['tags'] as List? ?? const []))
-              t.toString().trim(),
-          ],
-          arabic: _stripSurahBasmala(
-            idx,
-            (m?['arabic'] as String? ?? '').trim(),
-            (m?['transliteration'] as String? ?? '').trim(),
-          ).ar,
-          bangla: (m?['bangla'] as String? ?? '').trim(),
-          transliteration: _stripSurahBasmala(
-            idx,
-            (m?['arabic'] as String? ?? '').trim(),
-            (m?['transliteration'] as String? ?? '').trim(),
-          ).tl,
-          ayahs: [
-            for (final a in (m?['ayahs'] as List? ?? const []))
-              () {
-                final am = a as Map<String, dynamic>;
-                final n = ((am['n'] as num?)?.toInt() ?? 0);
-                final ar = (am['ar'] as String? ?? '').trim();
-                final tl = (am['tl'] as String? ?? '').trim();
-                // ১ নং আয়াতের শুরুতে বসা বিসমিল্লাহ header-এ আলাদা দেখানো
-                // হয়, তাই আয়াত থেকে ছেঁটে ফেলি (ফাতিহা ১-এ আয়াতটাই
-                // বিসমিল্লাহ, তাওবাহ ৯-এ নেই — দুটোই অপরিবর্তিত)।
-                final stripped = (n == 1 && idx != 1 && idx != 9)
-                    ? stripBasmala(ar, tl, isFirstAyah: true)
-                    : null;
-                return SurahAyah(
-                  n: n,
-                  ar: stripped?.ar ?? ar,
-                  bn: (am['bn'] as String? ?? '').trim(),
-                  tl: stripped?.tl ?? tl,
-                );
-              }(),
-          ],
-        ),
-      );
+    // Repo থেকে index না এলে (repo বন্ধ/প্রথম sync ব্যর্থ)
+    // অ্যাপে রাখা metadata দিয়েই ১১৪ সূরার তালিকা থাকে;
+    // পাঠ ensureSurahAyahs দ্বিতীয় উৎস থেকে আনে।
+    final raw =
+        indexData?['surahs'] as List? ??
+        [
+          for (final m in kSurahMeta)
+            {
+              'id': m.id,
+              'index': m.index,
+              'name': m.name,
+              'arabicName': m.arabicName,
+              'nameMeaning': m.nameMeaning,
+              'revelation': m.revelation,
+              'ayahCount': m.ayahCount,
+              'tags': const <String>[],
+            },
+        ];
+    final list = [
+      for (final e in raw)
+        _surahCache[((e as Map)['index'] as num).toInt()] ??
+            _metaSurah(Map<String, dynamic>.from(e)),
+    ];
+    _surahIndex = list;
+    return list;
+  }
+
+  static SurahItem _parseSurahFile(SurahItem meta, Map<String, dynamic>? m) {
+    final idx = meta.index;
+    final strippedWhole = _stripSurahBasmala(
+      idx,
+      (m?['arabic'] as String? ?? '').trim(),
+      (m?['transliteration'] as String? ?? '').trim(),
+    );
+    return SurahItem(
+      id: meta.id,
+      index: idx,
+      name: (m?['name'] as String? ?? meta.name).trim(),
+      arabicName: (m?['arabicName'] as String? ?? meta.arabicName).trim(),
+      nameMeaning: (m?['nameMeaning'] as String? ?? meta.nameMeaning).trim(),
+      revelation: (m?['revelation'] as String? ?? meta.revelation).trim(),
+      ayahCount: ((m?['ayahCount'] as num?) ?? meta.ayahCount).toInt(),
+      tags: [
+        for (final t in (m?['tags'] as List? ?? meta.tags)) t.toString().trim(),
+      ],
+      arabic: strippedWhole.ar,
+      bangla: (m?['bangla'] as String? ?? '').trim(),
+      transliteration: strippedWhole.tl,
+      ayahs: [
+        for (final a in (m?['ayahs'] as List? ?? const []))
+          () {
+            final am = a as Map<String, dynamic>;
+            final n = ((am['n'] as num?)?.toInt() ?? 0);
+            final ar = (am['ar'] as String? ?? '').trim();
+            final tl = (am['tl'] as String? ?? '').trim();
+            // ১ নং আয়াতের শুরুতে বসা বিসমিল্লাহ header-এ আলাদা দেখানো
+            // হয়, তাই আয়াত থেকে ছেঁটে ফেলি (ফাতিহা ১-এ আয়াতটাই
+            // বিসমিল্লাহ, তাওবাহ ৯-এ নেই — দুটোই অপরিবর্তিত)।
+            final stripped = (n == 1 && idx != 1 && idx != 9)
+                ? stripBasmala(ar, tl, isFirstAyah: true)
+                : null;
+            return SurahAyah(
+              n: n,
+              ar: stripped?.ar ?? ar,
+              bn: (am['bn'] as String? ?? '').trim(),
+              tl: stripped?.tl ?? tl,
+            );
+          }(),
+      ],
+    );
+  }
+
+  static void _rememberSurah(SurahItem surah) {
+    if (surah.ayahs.isEmpty) return;
+    _surahCache[surah.index] = surah;
+    final index = _surahIndex;
+    if (index != null) {
+      final i = index.indexWhere((s) => s.index == surah.index);
+      if (i >= 0) index[i] = surah;
+    }
+    final all = _surahs;
+    if (all != null) {
+      final i = all.indexWhere((s) => s.index == surah.index);
+      if (i >= 0) all[i] = surah;
+    }
+  }
+
+  /// একটা সূরার পাঠ repo cache থেকে; না থাকলে দ্বিতীয় উৎস
+  /// থেকে টেনে cache। একই সূরা একসঙ্গে চাইলে একবারই load হয়।
+  static Future<SurahItem> surahByIndex(int index, {bool allowNetwork = true}) {
+    final cached = _surahCache[index];
+    if (cached != null && cached.ayahs.isNotEmpty) {
+      return Future.value(cached);
+    }
+    return _surahLoading.putIfAbsent(index, () async {
+      try {
+        final meta = (await surahIndex())
+            .where((s) => s.index == index)
+            .firstOrNull;
+        if (meta == null) {
+          throw RangeError.range(index, 1, 114, 'index');
+        }
+        if (meta.ayahs.isNotEmpty) {
+          _rememberSurah(meta);
+          return meta;
+        }
+        final fileKey =
+            'quran/${index.toString().padLeft(3, '0')}_${meta.id}.json';
+        final parsed = _parseSurahFile(
+          meta,
+          await ContentRepository.loadMap(fileKey),
+        );
+        if (parsed.ayahs.isNotEmpty) {
+          _rememberSurah(parsed);
+          return parsed;
+        }
+        // Repo-তে পাঠ নেই: আগেরবারের fallback cache, তারপর network।
+        // Prefetch-এ network নয় — শুধু cache থাকলেই তৈরি রাখে।
+        final cachedFallback = await QuranFallback.cachedAyahs(index);
+        final raw = cachedFallback.isNotEmpty
+            ? cachedFallback
+            : allowNetwork
+            ? await QuranFallback.ayahs(index)
+            : const <FallbackAyah>[];
+        if (raw.isEmpty) return parsed;
+        final filled = parsed.withAyahs(
+          _fallbackAyahs(index, raw),
+          fromFallback: true,
+        );
+        _rememberSurah(filled);
+        return filled;
+      } finally {
+        _surahLoading.remove(index);
+      }
+    });
+  }
+
+  /// পেছনে সূরাটা তৈরি রাখা (পরের সূরা/চালিয়ে যান) — ব্যর্থ
+  /// হলে চুপ, আসল খোলার সময় আবার চেষ্টা হবে।
+  static void prefetchSurah(int index) {
+    if (index < 1 || index > 114) return;
+    surahByIndex(index, allowNetwork: false).then((_) {}, onError: (_) {});
+  }
+
+  /// পুরো কুরআন (বিষয় খোঁজা/Creator-এর মতো কাজে)। ছোট
+  /// দলে ভাগ করে load হয় যাতে একটানা UI আটকে না থাকে।
+  static Future<List<SurahItem>> surahs() async {
+    if (_surahs != null) return _surahs!;
+    final index = await surahIndex();
+    final list = List<SurahItem>.of(index);
+    const chunk = 8;
+    for (var i = 0; i < list.length; i += chunk) {
+      final end = (i + chunk).clamp(0, list.length);
+      final loaded = await Future.wait([
+        for (var j = i; j < end; j++)
+          list[j].ayahs.isNotEmpty
+              ? Future.value(list[j])
+              : surahByIndex(list[j].index),
+      ]);
+      for (var j = i; j < end; j++) {
+        list[j] = loaded[j - i];
+      }
+      // Frame-কে শ্বাস নিতে দাও — বড় decode-এর মাঝে lag কমে।
+      await Future<void>.delayed(Duration.zero);
     }
     _surahs = list;
+    _surahIndex = list;
     return list;
+  }
+
+  static List<SurahAyah> _fallbackAyahs(
+    int surahIndex,
+    List<FallbackAyah> raw,
+  ) => [
+    for (final a in raw)
+      () {
+        // repo পাঠের মতোই ১ নং আয়াতের বিসমিল্লাহ header-এ
+        // আলাদা, আয়াত থেকে ছাঁটা (ফাতিহা/তাওবাহ বাদে)।
+        final stripped = (a.n == 1 && surahIndex != 1 && surahIndex != 9)
+            ? stripBasmala(a.ar, '', isFirstAyah: true)
+            : null;
+        final ar = stripped?.ar ?? a.ar;
+        return SurahAyah(
+          n: a.n,
+          ar: ar,
+          bn: a.bn,
+          // উচ্চারণ দ্বিতীয় উৎসে নেই — অক্ষরভিত্তিক আনুমানিক,
+          // পর্দায় উৎসের নোটে তা লেখা থাকে।
+          tl: ArabicBanglaTransliteration.of(ar),
+        );
+      }(),
+  ];
+
+  /// সূরার পাঠ না থাকলে repo file, তারপর দ্বিতীয় উৎস
+  /// (alquran.cloud) থেকে টেনে cache করে ফেরত। Reader সূরা
+  /// খোলার সময় ডাকে — শুধু খোলা সূরাটাই load হয়।
+  static Future<SurahItem> ensureSurahAyahs(SurahItem surah) async {
+    if (surah.ayahs.isNotEmpty) {
+      _rememberSurah(surah);
+      return surah;
+    }
+    final loaded = await surahByIndex(surah.index);
+    // Caller-এর নাম/তথ্য থাকলে সেটাই রাখি, পাঠ loaded থেকে।
+    if (loaded.ayahs.isEmpty || surah.name.isEmpty) return loaded;
+    return SurahItem(
+      id: surah.id.isEmpty ? loaded.id : surah.id,
+      index: surah.index,
+      name: surah.name,
+      arabicName: surah.arabicName.isEmpty
+          ? loaded.arabicName
+          : surah.arabicName,
+      nameMeaning: surah.nameMeaning.isEmpty
+          ? loaded.nameMeaning
+          : surah.nameMeaning,
+      revelation: surah.revelation.isEmpty
+          ? loaded.revelation
+          : surah.revelation,
+      ayahCount: surah.ayahCount == 0 ? loaded.ayahCount : surah.ayahCount,
+      tags: surah.tags.isEmpty ? loaded.tags : surah.tags,
+      arabic: loaded.arabic,
+      bangla: loaded.bangla,
+      transliteration: loaded.transliteration,
+      ayahs: loaded.ayahs,
+      fromFallback: loaded.fromFallback,
+    );
   }
 
   /// 🧠 মুখস্থ পুল — দুআ + ছোট সুরা দুটোই (hive-এ সংরক্ষণ key: `dua:<id>`/`surah:<id>`)।

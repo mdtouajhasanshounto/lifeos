@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 
 /// PhoneX widget-এর হিসাব — native widget একই নিয়মে আঁকে,
 /// এখানে খাঁটি হিসাব test করা যায়।
+///
+/// মোট = আজকের screen-on সময়। অ্যাপের সময় screen-on-এর ভেতরেই
+/// গোনা হয়; split-screen/PiP-তে যোগফল screen-on ছাড়ালে
+/// অনুপাতে কমিয়ে আনা হয় — মোট কখনো screen-on-এর বেশি নয়।
 class PhonexWidgetRow {
   final String pkg;
   final String label;
@@ -11,32 +15,50 @@ class PhonexWidgetRow {
 
 class PhonexWidgetData {
   final List<PhonexWidgetRow> rows;
-  final int totalMinutes;
+
+  /// আজকের screen-on মিনিট — widget-এর বড় সংখ্যা এটাই।
+  final int screenOnMinutes;
+
+  /// গতকালের screen-on মিনিট (তুলনার জন্য)।
   final int yesterdayMinutes;
 
   const PhonexWidgetData({
     required this.rows,
-    required this.totalMinutes,
+    required this.screenOnMinutes,
     required this.yesterdayMinutes,
   });
 
-  /// usage হিসাব থেকে: মোট, বেশি ব্যবহারের ক্রম, systemui বাদ।
+  int get totalMinutes => screenOnMinutes;
+
+  /// [minutesByPkg] = screen-on-এর ভেতরে প্রতি অ্যাপের foreground মিনিট।
   factory PhonexWidgetData.fromUsage(
     Map<String, int> minutesByPkg,
     Map<String, String> labels, {
+    required int screenOnMinutes,
     required int yesterdayMinutes,
   }) {
-    final entries =
+    final screenOn = screenOnMinutes < 0 ? 0 : screenOnMinutes;
+    var entries =
         minutesByPkg.entries
             .where((e) => e.value > 0 && e.key != 'com.android.systemui')
+            .map((e) => MapEntry(e.key, e.value > screenOn ? screenOn : e.value))
             .toList()
           ..sort((a, b) => b.value.compareTo(a.value));
+    final sum = entries.fold(0, (s, e) => s + e.value);
+    if (sum > screenOn && sum > 0) {
+      // একসঙ্গে একাধিক অ্যাপ foreground (split-screen/PiP) —
+      // অনুপাতে কমিয়ে যোগফল screen-on-এর মধ্যে রাখা হয়।
+      entries = [
+        for (final e in entries)
+          MapEntry(e.key, (e.value * screenOn) ~/ sum),
+      ]..removeWhere((e) => e.value <= 0);
+    }
     return PhonexWidgetData(
       rows: [
         for (final e in entries.take(4))
           PhonexWidgetRow(e.key, labels[e.key] ?? e.key, e.value),
       ],
-      totalMinutes: entries.fold(0, (sum, e) => sum + e.value),
+      screenOnMinutes: screenOn,
       yesterdayMinutes: yesterdayMinutes,
     );
   }
@@ -44,11 +66,11 @@ class PhonexWidgetData {
   List<PhonexWidgetRow> visibleRows({required bool large}) =>
       rows.take(large ? 4 : 3).toList();
 
-  String get totalText => formatMinutes(totalMinutes);
+  String get totalText => formatMinutes(screenOnMinutes);
 
   String? get compareText {
     if (yesterdayMinutes <= 0) return null;
-    final diff = totalMinutes - yesterdayMinutes;
+    final diff = screenOnMinutes - yesterdayMinutes;
     if (diff > 0) return 'গতকালের চেয়ে ${bn(diff)} মিনিট বেশি';
     if (diff < 0) return 'গতকালের চেয়ে ${bn(-diff)} মিনিট কম';
     return 'গতকালের সমান';

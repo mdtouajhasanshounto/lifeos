@@ -325,6 +325,9 @@ class SyncWriteEngine {
           'issues': snapshot.blockingIssues.length,
           'box': first.box,
           if (first.module != null) 'module': first.module,
+          // Detail carries only type/path names, never payload text.
+          'detail': first.detail,
+          if (first.path != null) 'path': first.path,
         },
       );
     }

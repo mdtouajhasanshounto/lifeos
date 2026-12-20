@@ -1,6 +1,8 @@
 package com.lifeos.lifeos
 
+import android.app.AppOpsManager
 import android.app.PendingIntent
+import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -13,17 +15,27 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.os.Build
 import android.os.Bundle
+import android.os.Process
 import android.widget.RemoteViews
 import java.util.Calendar
 import kotlin.concurrent.thread
 
 /**
- * PhoneX home-screen widget — আজ ফোন কতক্ষণ চলেছে, বেশি ব্যবহারের
- * অ্যাপগুলো icon/সময়/barসহ। বড় আকারে ৪টা + গতকালের তুলনা,
- * ছোট আকারে ৩টা। Theme (Glass/গাঢ়/খাতা) lock theme bridge-এর
- * SharedPreferences থেকে পড়ে; theme বদলালে MainActivity refresh করে।
+ * PhoneX home-screen widget — আজ স্ক্রিন কতক্ষণ অন ছিল (screen-on),
+ * বেশি ব্যবহারের অ্যাপগুলো icon/সময়/barসহ। বড় আকারে ৪টা +
+ * গতকালের screen-on-এর তুলনা, ছোট আকারে ৩টা। Theme
+ * (Glass/গাঢ়/খাতা) lock theme bridge-এর SharedPreferences থেকে
+ * পড়ে; theme বদলালে MainActivity refresh করে।
  * প্রতি ৩০ মিনিটে ও অ্যাপ খুললে হালনাগাদ।
+ *
+ * হিসাব UsageEvents থেকে: SCREEN_INTERACTIVE/NON_INTERACTIVE দিয়ে
+ * screen-on সময়, ACTIVITY_RESUMED/PAUSED দিয়ে অ্যাপের foreground
+ * সময় শুধু screen-on-এর ভেতরে। আগের queryUsageStats bucket
+ * যোগে একই সময় একাধিক bucket-এ এসে দ্বিগুণ গোনা হতো আর
+ * screen বন্ধের সময়ও ঢুকত — তাই মোট ফোনের screen time-এর
+ * চেয়ে অনেক বেশি দেখাত।
  */
 class PhonexWidgetProvider : AppWidgetProvider() {
 
@@ -84,11 +96,51 @@ class PhonexWidgetProvider : AppWidgetProvider() {
 
         private data class Row(val pkg: String, val label: String, val ms: Long)
 
-        /** (আজকের তালিকা, আজ মোট, গতকাল মোট) — usage access না থাকলে null। */
+        private fun hasUsageAccess(context: Context): Boolean {
+            return try {
+                val appOps = context.getSystemService(
+                    Context.APP_OPS_SERVICE
+                ) as AppOpsManager
+                val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    appOps.unsafeCheckOpNoThrow(
+                        AppOpsManager.OPSTR_GET_USAGE_STATS,
+                        Process.myUid(), context.packageName
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    appOps.checkOpNoThrow(
+                        AppOpsManager.OPSTR_GET_USAGE_STATS,
+                        Process.myUid(), context.packageName
+                    )
+                }
+                mode == AppOpsManager.MODE_ALLOWED
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        // UsageEvents.Event-এর মান — পুরোনো Android-এও চলার জন্য
+        // সরাসরি সংখ্যা (SCREEN_* API 28, ACTIVITY_STOPPED API 29 থেকে আসে;
+        // না এলে ওই event-ই আসবে না, হিসাব বাকিগুলো দিয়ে চলবে)।
+        private const val EV_RESUMED = 1 // ACTIVITY_RESUMED
+        private const val EV_PAUSED = 2 // ACTIVITY_PAUSED
+        private const val EV_SCREEN_ON = 15 // SCREEN_INTERACTIVE
+        private const val EV_SCREEN_OFF = 16 // SCREEN_NON_INTERACTIVE
+        private const val EV_STOPPED = 23 // ACTIVITY_STOPPED
+
+        private data class Ev(val time: Long, val type: Int, val pkg: String)
+
+        /**
+         * (আজকের তালিকা, আজ screen-on, গতকাল screen-on) —
+         * usage access না থাকলে null। অ্যাপের সময় screen-on-এর
+         * ভেতরেই গোনা; যোগফল screen-on ছাড়ালে (split-screen/PiP)
+         * অনুপাতে কমে — মোট কখনো screen-on-এর বেশি নয়।
+         */
         private fun usage(
             context: Context
         ): Triple<List<Row>, Long, Long>? {
             return try {
+                if (!hasUsageAccess(context)) return null
                 val um = context.getSystemService(
                     Context.USAGE_STATS_SERVICE
                 ) as UsageStatsManager
@@ -96,16 +148,107 @@ class PhonexWidgetProvider : AppWidgetProvider() {
                     set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
                     set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
                 }
+                val todayStart = today.timeInMillis
+                val yesterdayStart = todayStart - 86400000L
                 val now = System.currentTimeMillis()
-                val stats = um.queryUsageStats(
-                    UsageStatsManager.INTERVAL_DAILY, today.timeInMillis, now
-                )
-                if (stats.isNullOrEmpty()) return null
-                val byPkg = stats.groupBy { it.packageName }
-                    .mapValues { (_, v) -> v.sumOf { it.totalTimeInForeground } }
-                    .filter { it.value > 0 && it.key != "com.android.systemui" }
+
+                val events = ArrayList<Ev>()
+                val raw = um.queryEvents(yesterdayStart, now)
+                val event = UsageEvents.Event()
+                while (raw.hasNextEvent()) {
+                    raw.getNextEvent(event)
+                    when (event.eventType) {
+                        EV_RESUMED, EV_PAUSED, EV_STOPPED ->
+                            events.add(
+                                Ev(
+                                    event.timeStamp, event.eventType,
+                                    event.packageName ?: ""
+                                )
+                            )
+                        EV_SCREEN_ON, EV_SCREEN_OFF ->
+                            events.add(Ev(event.timeStamp, event.eventType, ""))
+                    }
+                }
+                if (events.isEmpty()) return null
+                events.sortBy { it.time }
+
+                // শুরুর অবস্থা: প্রথম screen event OFF হলে স্ক্রিন আগে
+                // থেকেই অন ছিল; কোনো অ্যাপের প্রথম event PAUSED/STOPPED
+                // হলে সেটি আগে থেকেই foreground-এ ছিল।
+                val hasScreenEvents = events.any {
+                    it.type == EV_SCREEN_ON || it.type == EV_SCREEN_OFF
+                }
+                var screenOn = events.firstOrNull {
+                    it.type == EV_SCREEN_ON || it.type == EV_SCREEN_OFF
+                }?.type == EV_SCREEN_OFF
+                val foreground = HashSet<String>()
+                val seenPkg = HashSet<String>()
+                for (ev in events) {
+                    if (ev.pkg.isEmpty() || !seenPkg.add(ev.pkg)) continue
+                    if (ev.type == EV_PAUSED || ev.type == EV_STOPPED) {
+                        foreground.add(ev.pkg)
+                    }
+                }
+
+                // [0] = গতকাল, [1] = আজ
+                val screenMs = longArrayOf(0L, 0L)
+                val appMs = HashMap<String, Long>()
+                var last = yesterdayStart
+
+                fun accrue(to: Long) {
+                    var from = last
+                    while (from < to) {
+                        // মাঝরাতে ভাগ করে দুই দিনে আলাদা হিসাব।
+                        val segEnd = if (from < todayStart) {
+                            minOf(to, todayStart)
+                        } else to
+                        val day = if (from < todayStart) 0 else 1
+                        // পুরোনো Android-এ screen event না এলে
+                        // foreground থাকা সময়টাই screen-on ধরা হয়।
+                        val counting = if (hasScreenEvents) {
+                            screenOn
+                        } else foreground.isNotEmpty()
+                        if (counting && segEnd > from) {
+                            screenMs[day] += segEnd - from
+                            if (day == 1) {
+                                for (pkg in foreground) {
+                                    if (pkg == "com.android.systemui") continue
+                                    appMs[pkg] = (appMs[pkg] ?: 0L) +
+                                        (segEnd - from)
+                                }
+                            }
+                        }
+                        from = segEnd
+                    }
+                    last = to
+                }
+
+                for (ev in events) {
+                    if (ev.time < last) continue
+                    accrue(ev.time)
+                    when (ev.type) {
+                        EV_SCREEN_ON -> screenOn = true
+                        EV_SCREEN_OFF -> screenOn = false
+                        EV_RESUMED -> foreground.add(ev.pkg)
+                        EV_PAUSED, EV_STOPPED -> foreground.remove(ev.pkg)
+                    }
+                }
+                accrue(now)
+
+                val todayScreen = screenMs[1]
+                // প্রতিটি অ্যাপ screen-on-এ সীমাবদ্ধ; যোগফল ছাড়ালে
+                // অনুপাতে কমানো হয় (Dart-এর PhonexWidgetData-র নিয়মই)।
+                var capped = appMs.entries
+                    .filter { it.value > 0 }
+                    .map { it.key to minOf(it.value, todayScreen) }
+                val sum = capped.sumOf { it.second }
+                if (sum > todayScreen && sum > 0) {
+                    capped = capped.map {
+                        it.first to (it.second * todayScreen / sum)
+                    }.filter { it.second > 0 }
+                }
                 val pm = context.packageManager
-                val rows = byPkg.entries.sortedByDescending { it.value }
+                val rows = capped.sortedByDescending { it.second }
                     .take(4).map { (pkg, ms) ->
                         val label = try {
                             val info = pm.getApplicationInfo(pkg, 0)
@@ -113,16 +256,7 @@ class PhonexWidgetProvider : AppWidgetProvider() {
                         } catch (_: Exception) { pkg }
                         Row(pkg, label, ms)
                     }
-                val yesterdayStats = um.queryUsageStats(
-                    UsageStatsManager.INTERVAL_DAILY,
-                    today.timeInMillis - 86400000L, today.timeInMillis
-                )
-                val yesterday = yesterdayStats
-                    ?.filter { it.packageName != "com.android.systemui" }
-                    ?.groupBy { it.packageName }
-                    ?.values?.sumOf { v -> v.sumOf { it.totalTimeInForeground } }
-                    ?: 0L
-                Triple(rows, byPkg.values.sum(), yesterday)
+                Triple(rows, todayScreen, screenMs[0])
             } catch (_: Exception) {
                 null
             }
@@ -231,7 +365,7 @@ class PhonexWidgetProvider : AppWidgetProvider() {
                 color = sub
                 textSize = dp(13f)
             }
-            canvas.drawText("আজ ফোন চলেছে", pad, pad + dp(13f), titlePaint)
+            canvas.drawText("আজ স্ক্রিন অন ছিল", pad, pad + dp(13f), titlePaint)
             // PhoneX chip
             val chipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.parseColor("#0E9F6E")

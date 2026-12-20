@@ -54,7 +54,17 @@ abstract final class SyllabusData {
   /// মুখস্থ সূরা (সাথী স্তরে ফাতিহা ও ফিল থেকে নাস — প্রকাশিত
   /// সিলেবাস সারাংশ অনুযায়ী)। সূরা নম্বর।
   static const memorizeSurahs = <int>[
-    1, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114,
+    1,
+    105,
+    106,
+    107,
+    108,
+    109,
+    110,
+    111,
+    112,
+    113,
+    114,
   ];
 }
 
@@ -63,16 +73,14 @@ class SyllabusStore {
 
   static Box get _box => Hive.box('deen_meta');
 
-  static String get level =>
-      _box.get('syllabus_level')?.toString() ?? 'sathi';
+  static String get level => _box.get('syllabus_level')?.toString() ?? 'sathi';
   static Future<void> setLevel(String v) => _box.put('syllabus_level', v);
 
   // ─── বইয়ের অগ্রগতি ────────────────────────────────────────────────
   static int pagesRead(String bookId) =>
       (_box.get('book_pages_$bookId') as num?)?.toInt() ?? 0;
 
-  static bool bookDone(String bookId) =>
-      _box.get('book_done_$bookId') == true;
+  static bool bookDone(String bookId) => _box.get('book_done_$bookId') == true;
 
   static int lastPage(String bookId) =>
       (_box.get('book_lastpage_$bookId') as num?)?.toInt() ?? 1;
@@ -86,11 +94,17 @@ class SyllabusStore {
   /// (একই পৃষ্ঠা আবার পড়লে দ্বিগুণ নয় — সর্বোচ্চ পৃষ্ঠা ধরে)।
   static Future<void> setPagesRead(SyllabusBook book, int pages) async {
     final before = pagesRead(book.id);
-    final clamped = pages.clamp(0, book.totalPages == 0 ? 99999 : book.totalPages);
+    final clamped = pages.clamp(
+      0,
+      book.totalPages == 0 ? 99999 : book.totalPages,
+    );
     await _box.put('book_pages_${book.id}', clamped);
     if (clamped > before) {
-      await ReportAutoAdd.add('lit_islamic', (clamped - before).toDouble(),
-          source: 'book:${book.id}');
+      await ReportAutoAdd.add(
+        'lit_islamic',
+        (clamped - before).toDouble(),
+        source: 'book:${book.id}',
+      );
     }
     if (book.totalPages > 0 && clamped >= book.totalPages) {
       await _box.put('book_done_${book.id}', true);
@@ -169,21 +183,27 @@ abstract final class ReportAutoAdd {
   }
 
   /// কুরআন পড়া: আয়াত দেখা হলে একবারই গোনা (সূরা:আয়াত ধরে)।
-  static Future<void> quranAyahSeen(int surah, int ayah) async {
+  static Future<void> quranAyahSeen(int surah, int ayah) =>
+      quranAyahsSeen(surah, [ayah]);
+
+  /// একসঙ্গে অনেক আয়াত — reader scroll থামলে একবারই লেখে।
+  /// আগে প্রতি কার্ড build-এ আলাদা Hive লেখা হতো, scroll-এ lag।
+  static Future<void> quranAyahsSeen(int surah, Iterable<int> ayahs) async {
     if (!ShibirStore.enabled) return;
     final today = DateTime.now();
     final key = 'quran_seen_${DeenStore.dayKey(today)}';
     final seen = <String>{
       for (final e in (_box.get(key) as List? ?? const [])) e.toString(),
     };
-    final id = '$surah:$ayah';
-    if (seen.contains(id)) return;
-    seen.add(id);
+    var added = 0;
+    for (final ayah in ayahs) {
+      if (seen.add('$surah:$ayah')) added++;
+    }
+    if (added == 0) return;
     await _box.put(key, seen.toList());
     final surahsToday = seen.map((s) => s.split(':').first).toSet().length;
     final values = ShibirStore.day(today);
-    values['quran_ayah'] =
-        ((values['quran_ayah'] ?? 0) + 1).clamp(0, 6236);
+    values['quran_ayah'] = ((values['quran_ayah'] ?? 0) + added).clamp(0, 6236);
     if ((values['quran_surah'] ?? 0) < surahsToday) {
       values['quran_surah'] = surahsToday.toDouble();
     }

@@ -6,7 +6,6 @@ library;
 
 import 'package:lifeos/core/sync/module_registry.dart';
 import 'package:lifeos/core/sync/privacy_policy.dart';
-import 'package:lifeos/core/sync/sync_status.dart';
 
 const Set<String> _categoryAllowlist = {
   'schemaVersion',
@@ -62,10 +61,7 @@ const Set<String> _templateAllowlist = {
 
 RecordOutcome _encodeCategory(Object key, Object raw) {
   if (raw is! Map) {
-    return const RecordBlocked(
-      SyncErrorCodes.unsupportedValue,
-      'collection_categories value is not a map.',
-    );
+    return wrappedRecord(key, raw);
   }
   final projection = projectMap(raw, allowlist: _categoryAllowlist);
   return RecordDraft(
@@ -77,10 +73,7 @@ RecordOutcome _encodeCategory(Object key, Object raw) {
 
 RecordOutcome _encodeItem(Object key, Object raw) {
   if (raw is! Map) {
-    return const RecordBlocked(
-      SyncErrorCodes.unsupportedValue,
-      'collection_items value is not a map.',
-    );
+    return wrappedRecord(key, raw);
   }
   final exclusions = <FieldExclusion>[];
   final projection = projectMap(
@@ -130,10 +123,7 @@ RecordOutcome _encodeItem(Object key, Object raw) {
 
 RecordOutcome _encodeTemplate(Object key, Object raw) {
   if (raw is! Map) {
-    return const RecordBlocked(
-      SyncErrorCodes.unsupportedValue,
-      'collection_templates value is not a map.',
-    );
+    return wrappedRecord(key, raw);
   }
   final exclusions = <FieldExclusion>[];
   final projection = projectMap(raw, allowlist: _templateAllowlist);

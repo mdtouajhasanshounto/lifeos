@@ -38,6 +38,7 @@ Widget _panel(String style, bool large) {
       'com.android.chrome': 'Chrome',
       'com.example.other': 'অন্যান্য',
     },
+    screenOnMinutes: 340,
     yesterdayMinutes: 315,
   );
   final rows = data.visibleRows(large: large);
@@ -62,7 +63,7 @@ Widget _panel(String style, bool large) {
             Row(
               children: [
                 Text(
-                  'আজ ফোন চলেছে',
+                  'আজ স্ক্রিন অন ছিল',
                   style: TextStyle(fontSize: 13, color: colors.sub),
                 ),
                 const Spacer(),

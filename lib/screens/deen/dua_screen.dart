@@ -7,6 +7,7 @@ import 'package:lifeos/services/deen_store.dart';
 import 'package:lifeos/services/dua_recommender.dart';
 import 'package:lifeos/theme/app_theme.dart';
 import 'package:lifeos/widgets/app_background.dart';
+import 'package:lifeos/widgets/multi_box_listenable.dart';
 import 'package:lifeos/widgets/deen_library_card.dart';
 import 'package:lifeos/widgets/moon_background.dart';
 
@@ -66,6 +67,14 @@ class _DuaScreenState extends State<DuaScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // অন্য পর্দা/sheet-এ বদলালে সঙ্গে সঙ্গে refresh।
+    return MultiBoxListenable.boxes(
+      names: const ['deen_meta', 'deen_arabic'],
+      builder: (context) => _buildLive(context),
+    );
+  }
+
+  Widget _buildLive(BuildContext context) {
     final c = AppTheme.of(context);
     return AppBackground(
       child: Stack(
@@ -92,7 +101,10 @@ class _DuaScreenState extends State<DuaScreen> {
                             Navigator.of(context).pop();
                           }
                         },
-                        icon: Icon(Icons.arrow_back_rounded, color: c.textSecondary),
+                        icon: Icon(
+                          Icons.arrow_back_rounded,
+                          color: c.textSecondary,
+                        ),
                       ),
                       const SizedBox(width: 2),
                       Expanded(
@@ -109,15 +121,22 @@ class _DuaScreenState extends State<DuaScreen> {
                             ),
                             Text(
                               'সোর্সসহ যাচাইকৃত সংগ্রহ — AI নয়',
-                              style: TextStyle(fontSize: 11.5, color: c.textSecondary),
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: c.textSecondary,
+                              ),
                             ),
                           ],
                         ),
                       ),
                       PopupMenuButton<String>(
                         tooltip: 'আরবি font',
-                        icon: Icon(Icons.font_download_rounded, color: c.textSecondary),
-                        onSelected: (v) => setState(() => DeenStore.saveArabicFont(v)),
+                        icon: Icon(
+                          Icons.font_download_rounded,
+                          color: c.textSecondary,
+                        ),
+                        onSelected: (v) =>
+                            setState(() => DeenStore.saveArabicFont(v)),
                         itemBuilder: (_) => [
                           CheckedPopupMenuItem(
                             value: 'Amiri',
@@ -145,10 +164,17 @@ class _DuaScreenState extends State<DuaScreen> {
                         fontSize: 13,
                         color: c.textSecondary.withValues(alpha: 0.7),
                       ),
-                      prefixIcon: Icon(Icons.search_rounded, size: 18, color: c.textSecondary),
+                      prefixIcon: Icon(
+                        Icons.search_rounded,
+                        size: 18,
+                        color: c.textSecondary,
+                      ),
                       filled: true,
                       fillColor: c.cardColor,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                         borderSide: BorderSide.none,
@@ -160,22 +186,33 @@ class _DuaScreenState extends State<DuaScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                   child: Row(
                     children: [
-                      _toggleChip(c, '🔖 বুকমার্ক', _onlySaved,
-                          () => setState(() => _onlySaved = !_onlySaved)),
+                      _toggleChip(
+                        c,
+                        '🔖 বুকমার্ক',
+                        _onlySaved,
+                        () => setState(() => _onlySaved = !_onlySaved),
+                      ),
                       const SizedBox(width: 8),
-                      _toggleChip(c, '✓ আমার পড়া', _onlyLearned,
-                          () => setState(() => _onlyLearned = !_onlyLearned)),
+                      _toggleChip(
+                        c,
+                        '✓ আমার পড়া',
+                        _onlyLearned,
+                        () => setState(() => _onlyLearned = !_onlyLearned),
+                      ),
                     ],
                   ),
                 ),
                 Expanded(
                   child: !_loaded
                       ? Center(
-                          child: CircularProgressIndicator(color: c.glow, strokeWidth: 2.5),
+                          child: CircularProgressIndicator(
+                            color: c.glow,
+                            strokeWidth: 2.5,
+                          ),
                         )
                       : _browsing
-                          ? _list(c)
-                          : _home(c),
+                      ? _list(c)
+                      : _home(c),
                 ),
               ],
             ),
@@ -185,7 +222,12 @@ class _DuaScreenState extends State<DuaScreen> {
     );
   }
 
-  Widget _toggleChip(AppColors c, String label, bool active, VoidCallback onTap) {
+  Widget _toggleChip(
+    AppColors c,
+    String label,
+    bool active,
+    VoidCallback onTap,
+  ) {
     return Material(
       color: active ? c.glow.withValues(alpha: 0.16) : c.cardColor,
       borderRadius: BorderRadius.circular(11),
@@ -210,10 +252,11 @@ class _DuaScreenState extends State<DuaScreen> {
   Widget _home(AppColors c) {
     final recentIds = DeenStore.recentLibrary('dua');
     final recent = [
-      for (final id in recentIds)
-        ..._duas.where((d) => d.id == id),
+      for (final id in recentIds) ..._duas.where((d) => d.id == id),
     ];
-    final saved = _duas.where((d) => DeenStore.isBookmarked('dua:${d.id}')).toList();
+    final saved = _duas
+        .where((d) => DeenStore.isBookmarked('dua:${d.id}'))
+        .toList();
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       children: [
@@ -273,16 +316,16 @@ class _DuaScreenState extends State<DuaScreen> {
   }
 
   Widget _sectionTitle(AppColors c, String s) => Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: Text(
-          s,
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w800,
-            color: c.textPrimary,
-          ),
-        ),
-      );
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Text(
+      s,
+      style: TextStyle(
+        fontSize: 15,
+        fontWeight: FontWeight.w800,
+        color: c.textPrimary,
+      ),
+    ),
+  );
 
   Widget _list(AppColors c) {
     final items = _filtered;
@@ -350,7 +393,11 @@ class _DuaScreenState extends State<DuaScreen> {
                             tooltip: 'উচ্চারণ শুনুন',
                             visualDensity: VisualDensity.compact,
                             onPressed: () => speakPron(d.arabic),
-                            icon: Icon(Icons.volume_up_rounded, size: 20, color: c.glow),
+                            icon: Icon(
+                              Icons.volume_up_rounded,
+                              size: 20,
+                              color: c.glow,
+                            ),
                           ),
                         ],
                       ),
@@ -380,7 +427,7 @@ class _DuaScreenState extends State<DuaScreen> {
 
   Widget _learnedRow(AppColors c, DuaItem d) {
     return ListenableBuilder(
-      listenable: Hive.box('deen_meta').listenable(),
+      listenable: Hive.box('deen_arabic').listenable(),
       builder: (context, _) {
         final learned = DeenStore.isArabicKnown('dua-learn:${d.id}');
         return Material(
@@ -396,14 +443,18 @@ class _DuaScreenState extends State<DuaScreen> {
               child: Row(
                 children: [
                   Icon(
-                    learned ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                    learned
+                        ? Icons.check_circle_rounded
+                        : Icons.radio_button_unchecked_rounded,
                     size: 18,
                     color: learned ? c.glow : c.textSecondary,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      learned ? 'মুখস্থ করার চেষ্টা হচ্ছে… ট্যাপ করলে বাদ যাবে' : 'আমি মুখস্থ করেছি ✓',
+                      learned
+                          ? 'মুখস্থ করার চেষ্টা হচ্ছে… ট্যাপ করলে বাদ যাবে'
+                          : 'আমি মুখস্থ করেছি ✓',
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,

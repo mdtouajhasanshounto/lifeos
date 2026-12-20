@@ -9,6 +9,7 @@ import 'package:lifeos/services/command_parser.dart';
 import 'package:lifeos/services/money_intel.dart';
 import 'package:lifeos/theme/app_theme.dart';
 import 'package:lifeos/widgets/app_background.dart';
+import 'package:lifeos/widgets/multi_box_listenable.dart';
 import 'package:lifeos/widgets/glass_card.dart';
 import 'package:lifeos/widgets/money_tree.dart';
 import 'package:lifeos/screens/debts_screen.dart';
@@ -186,10 +187,18 @@ class _MoneyScreenState extends State<MoneyScreen> {
       case 5:
         return const TimelineScreen(embedded: true);
       default:
-        return ValueListenableBuilder(
-          valueListenable: Hive.box<Expense>('expenses').listenable(),
-          builder: (context, Box<Expense> box, _) =>
-              _buildBody(context, c, box),
+        // সারাংশে দেনা (debts), বাজার (bazar) ও বাজেট
+        // (money_settings)-ও থাকে — সব শুনতে হবে।
+        return MultiBoxListenable(
+          listenables: [
+            Hive.box<Expense>('expenses').listenable(),
+            if (Hive.isBoxOpen('debts')) Hive.box('debts').listenable(),
+            if (Hive.isBoxOpen('bazar')) Hive.box('bazar').listenable(),
+            if (Hive.isBoxOpen('money_settings'))
+              Hive.box('money_settings').listenable(),
+          ],
+          builder: (context) =>
+              _buildBody(context, c, Hive.box<Expense>('expenses')),
         );
     }
   }
@@ -551,8 +560,10 @@ class _MoneyScreenState extends State<MoneyScreen> {
     final borrowed = debts
         .where((d) => !d.isLent)
         .fold(0.0, (s, d) => s + d.amount);
-    final shop = BazarStore.lists()
-        .fold(0, (sum, l) => sum + l.items.where((i) => !i.bought).length);
+    final shop = BazarStore.lists().fold(
+      0,
+      (sum, l) => sum + l.items.where((i) => !i.bought).length,
+    );
     return Row(
       children: [
         Expanded(
@@ -875,102 +886,112 @@ class _MoneyScreenState extends State<MoneyScreen> {
   }
 
   void _showDaySheet(AppColors c, Box<Expense> box, DateTime day) {
-    final items =
-        box.values
-            .where(
-              (e) =>
-                  e.date.year == day.year &&
-                  e.date.month == day.month &&
-                  e.date.day == day.day,
-            )
-            .toList()
-          ..sort((a, b) => b.date.compareTo(a.date));
-    final spend = MoneyIntel.spendOf(items);
-    final cats = MoneyIntel.categoryTotals(items);
-
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(ctx).size.height * 0.7,
-        ),
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-        decoration: BoxDecoration(
-          color: c.surfaceColor,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: c.textSecondary.withValues(alpha: 0.3),
-                borderRadius: BorderRadius.circular(2),
+      // ভেতর থেকে delete/edit করলে sheet-এই সঙ্গে সঙ্গে বদলাবে।
+      builder: (ctx) => ValueListenableBuilder(
+        valueListenable: box.listenable(),
+        builder: (ctx, Box<Expense> liveBox, _) {
+          final items =
+              liveBox.values
+                  .where(
+                    (e) =>
+                        e.date.year == day.year &&
+                        e.date.month == day.month &&
+                        e.date.day == day.day,
+                  )
+                  .toList()
+                ..sort((a, b) => b.date.compareTo(a.date));
+          final spend = MoneyIntel.spendOf(items);
+          final cats = MoneyIntel.categoryTotals(items);
+          return Container(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(ctx).size.height * 0.7,
+            ),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+            decoration: BoxDecoration(
+              color: c.surfaceColor,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(24),
               ),
             ),
-            const SizedBox(height: 14),
-            Row(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  _dayMonth.format(day),
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: c.textPrimary,
+                Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: c.textSecondary.withValues(alpha: 0.3),
+                    borderRadius: BorderRadius.circular(2),
                   ),
                 ),
-                const Spacer(),
-                Text(
-                  MoneyIntel.fmt(spend),
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: c.expense,
-                  ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Text(
+                      _dayMonth.format(day),
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: c.textPrimary,
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      MoneyIntel.fmt(spend),
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: c.expense,
+                      ),
+                    ),
+                  ],
                 ),
+                const SizedBox(height: 6),
+                if (cats.isNotEmpty)
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final cct in cats)
+                        Chip(
+                          label: Text(
+                            '${catOf(cct.category).label} ${MoneyIntel.fmt(cct.total)}',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: c.textSecondary,
+                            ),
+                          ),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                    ],
+                  ),
+                const SizedBox(height: 10),
+                if (items.isEmpty)
+                  Expanded(
+                    child: Center(
+                      child: Text(
+                        'কোনো লেনদেন নেই',
+                        style: TextStyle(fontSize: 13, color: c.textSecondary),
+                      ),
+                    ),
+                  )
+                else
+                  Flexible(
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: items.length,
+                      separatorBuilder: (_, _) => const Divider(height: 1),
+                      itemBuilder: (context, i) => _dayRow(c, items[i]),
+                    ),
+                  ),
               ],
             ),
-            const SizedBox(height: 6),
-            if (cats.isNotEmpty)
-              Wrap(
-                spacing: 8,
-                children: [
-                  for (final cct in cats)
-                    Chip(
-                      label: Text(
-                        '${catOf(cct.category).label} ${MoneyIntel.fmt(cct.total)}',
-                        style: TextStyle(fontSize: 11, color: c.textSecondary),
-                      ),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                ],
-              ),
-            const SizedBox(height: 10),
-            if (items.isEmpty)
-              Expanded(
-                child: Center(
-                  child: Text(
-                    'কোনো লেনদেন নেই',
-                    style: TextStyle(fontSize: 13, color: c.textSecondary),
-                  ),
-                ),
-              )
-            else
-              Flexible(
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  itemCount: items.length,
-                  separatorBuilder: (_, _) => const Divider(height: 1),
-                  itemBuilder: (context, i) => _dayRow(c, items[i]),
-                ),
-              ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }

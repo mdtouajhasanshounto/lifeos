@@ -360,7 +360,11 @@ class _ArabicPathScreenState extends State<ArabicPathScreen> {
   /// পুরোনো আরবি পর্দাগুলো — আগে আলাদা home থেকে খুলত, এখন
   /// path-এর ভেতর থেকেই (একটাই প্রবেশদ্বার, audit ধাপ ৩)।
   List<Widget> _practiceSection(AppColors c) {
-    void go(Widget page) => Navigator.of(context).push(FadeRoute(page));
+    void go(Widget page) async {
+      await Navigator.of(context).push(FadeRoute(page));
+      if (mounted) setState(() {});
+    }
+
     final hard = DeenStore.arabicHard().length;
     final entries = <(IconData, String, String, Color, Widget)>[
       (

@@ -46,37 +46,28 @@ void main() {
       expect(CanonicalJson.hashHex(data), CanonicalJson.hashHex(data));
     });
 
-    test('rejects non-finite doubles', () {
+    test('tags non-finite doubles instead of blocking backup', () {
+      expect(CanonicalJson.encode({'v': double.nan}), contains('NaN'));
       expect(
-        () => CanonicalJson.encode({'v': double.nan}),
-        throwsA(isA<SyncException>()),
-      );
-      expect(
-        () => CanonicalJson.encode({'v': double.infinity}),
-        throwsA(isA<SyncException>()),
+        CanonicalJson.encode({'v': double.infinity}),
+        contains('Infinity'),
       );
     });
 
-    test('rejects integers outside the JSON-safe range', () {
-      expect(
-        () => CanonicalJson.encode({'v': 1 << 54}),
-        throwsA(isA<SyncException>()),
-      );
+    test('tags integers outside the JSON-safe range', () {
+      expect(CanonicalJson.encode({'v': 1 << 54}), contains('bigint'));
     });
 
-    test('rejects non-string map keys instead of guessing', () {
-      expect(
-        () => CanonicalJson.encode({1: 'x'}),
-        throwsA(isA<SyncException>()),
-      );
+    test('stringifies non-string map keys', () {
+      expect(CanonicalJson.encode({1: 'x'}), '{"1":"x"}');
     });
 
-    test('rejects unsupported value types', () {
+    test('tags set values instead of blocking backup', () {
       expect(
-        () => CanonicalJson.encode({
+        CanonicalJson.encode({
           'v': <int>{1, 2},
         }),
-        throwsA(isA<SyncException>()),
+        contains('"__lifeos_type":"set"'),
       );
     });
 

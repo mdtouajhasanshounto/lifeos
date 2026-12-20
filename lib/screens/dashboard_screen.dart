@@ -13,7 +13,6 @@ import 'package:lifeos/screens/deen/learn_screen.dart';
 import 'package:lifeos/screens/deen/salah_screen.dart';
 import 'package:lifeos/screens/deen/tasbih_screen.dart';
 import 'package:lifeos/services/deen_store.dart';
-import 'package:lifeos/services/dua_recommender.dart';
 import 'package:lifeos/services/pray_times.dart';
 import 'package:lifeos/services/prayer_day_service.dart';
 import 'package:lifeos/services/tasbih_store.dart';
@@ -29,12 +28,16 @@ import 'package:lifeos/widgets/app_background.dart';
 import 'package:lifeos/widgets/command_sheet.dart';
 import 'package:lifeos/widgets/glass_card.dart';
 import 'package:lifeos/widgets/dot_matrix.dart';
+import 'package:lifeos/widgets/multi_box_listenable.dart';
 import 'package:lifeos/core/sync/ui/sync_status_chip.dart';
 
-/// মূল পর্দা — audit ধাপ ৬ সাজানো: মৌসুমি কার্ড (রমজান/জুমুআ),
-/// নামাজের ছোট arc কার্ড, বিশেষ দিন, আজকের কাজ ও আজকের শিক্ষার
-/// বড় কার্ড, নিচে তাসবিহ/দুআ/খরচের ছোট shortcut সারি।
-/// Tools সব Workspace-এ।
+/// মূল পর্দা — Home v2 layout সব theme pack-এ একই (dot/notebook/
+/// glass/friday/ramadan): শুভেচ্ছা+বড় তারিখ header, নামাজ hero কার্ড
+/// (বিন্দু-আংটি + ওয়াক্ত সারি), আজকের অগ্রগতি (কাজ/শিক্ষা আংটি +
+/// আমল bar), আজকের হিসাব (তসবিহ/দোয়া/খরচ), আজকের কাজ তালিকা।
+/// রঙ সবসময় AppColors থেকে — dot-এ coral, অন্য pack-এ নিজের রঙ।
+/// মৌসুমি কার্ড, বিশেষ দিন, sync chip, command, ওয়াক্ত mark sheet,
+/// alarm চিহ্ন ও সব tap আগের মতোই। Tools সব Workspace-এ।
 class DashboardScreen extends StatelessWidget {
   final ValueNotifier<int> themeIndex;
   final ValueChanged<int> onOpenTab;
@@ -103,79 +106,53 @@ class DashboardScreen extends StatelessWidget {
     void openLearn() => _push(context, const LearnScreen());
     void openTasbih() => _push(context, const TasbihScreen());
     void openDua() => _push(context, const DuaScreen());
-    // কালো বিন্দু pack-এ কার্ড-ঘেরা নয়, খোলা বিন্দু layout (preview
-    // অনুযায়ী)। অন্য সব pack (glass/notebook/friday/ramadan) হুবহু
-    // আগের কার্ড layout — নিচের অংশ অপরিবর্তিত।
-    if (c.dot) {
-      return AppBackground(
-        child: SafeArea(
-          bottom: false,
-          child: SingleChildScrollView(
-            key: const Key('dot-dashboard'),
-            physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 170),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _DotHeader(c: c, onCommand: () => _openCommandCenter(context)),
-                const SizedBox(height: 26),
-                ..._seasonalCards(context, c),
-                _DotPrayerSection(c: c, onTap: openPrayer),
-                const SizedBox(height: 16),
-                const UpcomingSpecialDayCard(),
-                const SizedBox(height: 28),
-                _DotProgressSection(
-                  c: c,
-                  onTasks: () => onOpenTab(1),
-                  onLearn: openLearn,
-                ),
-                const SizedBox(height: 28),
-                _DotHisabSection(
-                  c: c,
-                  onTasbih: openTasbih,
-                  onDua: openDua,
-                  onExpense: () => onOpenTab(3),
-                ),
-                const SizedBox(height: 28),
-                _DotTasksSection(c: c, onTap: () => onOpenTab(1)),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
     return AppBackground(
       child: SafeArea(
         bottom: false,
-        child: SingleChildScrollView(
+        // ListView: পর্দার বাইরের section build হয় না — আগে
+        // SingleChildScrollView সব section একসঙ্গে বানাত, lag হতো।
+        child: ListView(
+          key: const Key('home-dashboard'),
           physics: const BouncingScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 110),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _Header(c: c, onCommand: () => _openCommandCenter(context)),
-              const SizedBox(height: 14),
-              ..._seasonalCards(context, c),
-              _PrayerCard(c: c, onTap: openPrayer),
-              const SizedBox(height: 10),
-              const UpcomingSpecialDayCard(),
-              const SizedBox(height: 10),
-              _TasksCard(c: c, onTap: () => onOpenTab(1)),
-              const SizedBox(height: 10),
-              _LearnCard(c: c, onTap: openLearn),
-              const SizedBox(height: 10),
-              _ShortcutRow(
-                c: c,
-                onTasbih: openTasbih,
-                onDua: openDua,
-                onExpense: () => onOpenTab(3),
-              ),
-            ],
-          ),
+          cacheExtent: 700,
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 160),
+          children: [
+            _HomeHeader(c: c, onCommand: () => _openCommandCenter(context)),
+            const SizedBox(height: 24),
+            ..._seasonalCards(context, c),
+            _HomePrayerSection(c: c, onTap: openPrayer),
+            const SizedBox(height: 14),
+            const UpcomingSpecialDayCard(),
+            const SizedBox(height: 24),
+            _HomeProgressSection(
+              c: c,
+              onTasks: () => onOpenTab(1),
+              onLearn: openLearn,
+            ),
+            const SizedBox(height: 28),
+            _HomeHisabSection(
+              c: c,
+              onTasbih: openTasbih,
+              onDua: openDua,
+              onExpense: () => onOpenTab(3),
+            ),
+            const SizedBox(height: 28),
+            _HomeTasksSection(c: c, onTap: () => onOpenTab(1)),
+          ],
         ),
       ),
     );
   }
+}
+
+/// Home v2-এর রঙ AppColors থেকে: accent = pack-এর glow (dot-এ
+/// coral, notebook-এ মার্জিন-কালি, friday/ramadan-এ সোনালি, glass-এ
+/// theme-এর primary ধাঁচ), টিক = income সবুজ, track = পটভূমি থেকে
+/// সহায়ক লেখার দিকে হালকা ধাপ — সব pack-এই পড়া যায়।
+extension _HomeColors on AppColors {
+  Color get accent => glow;
+  Color get tick => income;
+  Color get track => Color.lerp(background, textSecondary, dot ? 0.34 : 0.30)!;
 }
 
 // ─── বাংলা সংখ্যা ও তারিখ ────────────────────────────────────────────────────
@@ -254,147 +231,7 @@ const _banglaMonths = [
   return (day: remaining + 1, month: _banglaMonths[month], year: year);
 }
 
-// ─── Header: সালাম, হিজরি/বাংলা তারিখ, জায়গা ─────────────────────────────
-class _Header extends StatelessWidget {
-  final AppColors c;
-  final VoidCallback onCommand;
-
-  const _Header({required this.c, required this.onCommand});
-
-  @override
-  Widget build(BuildContext context) {
-    final now = DateTime.now();
-    final bangla = banglaDate(now);
-    final hijri = PrayerDayService.hijriOf(now);
-    final place = DeenStore.placeName;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (c.dot) ...[
-                    const DotMatrixText(
-                      'LIFEOS',
-                      height: 17,
-                      accentColor: Color(0xFFFF7A6B),
-                      accentFrom: 4,
-                    ),
-                    const SizedBox(height: 5),
-                  ],
-                  ValueListenableBuilder(
-                    valueListenable: Hive.box('settings')
-                        .listenable(keys: const [UserName.key]),
-                    builder: (context, Box<dynamic> box, _) => Text(
-                      UserName.greeting(),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12.5, color: c.textSecondary),
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${_weekdays[now.weekday - 1]}, ${bnNum(hijri.day)} '
-                    '${PrayerDayService.hijriMonthNames[hijri.month - 1]}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: c.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${bnNum(now.day)} ${_gregMonths[now.month - 1]}, '
-                    '${bnNum(bangla.day)} ${bangla.month}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13, color: c.textSecondary),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Container(
-                  constraints: const BoxConstraints(maxWidth: 132),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 7,
-                  ),
-                  decoration: BoxDecoration(
-                    color: c.dot
-                        ? const Color(0xFF24252B)
-                        : const Color(0xFF0E9F84),
-                    borderRadius: BorderRadius.circular(20),
-                    border: c.dot
-                        ? Border.all(
-                            color: Colors.white.withValues(alpha: 0.14),
-                          )
-                        : null,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.place_rounded,
-                        size: 15,
-                        color: Colors.white,
-                      ),
-                      const SizedBox(width: 4),
-                      Flexible(
-                        child: Text(
-                          place ?? 'অবস্থান নেই',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-                GestureDetector(
-                  onTap: onCommand,
-                  child: Container(
-                    width: 36,
-                    height: 36,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: c.cardColor.withValues(
-                        alpha: c.notebook ? 0.9 : 0.55,
-                      ),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: c.textSecondary.withValues(alpha: 0.25),
-                      ),
-                    ),
-                    child: Icon(Icons.bolt_rounded, size: 18, color: c.glow),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        const Align(alignment: Alignment.centerRight, child: SyncStatusChip()),
-      ],
-    );
-  }
-}
-
-// ─── নামাজের ভাগ করা হিসাব (কার্ড layout ও বিন্দু layout দুটোই ব্যবহার করে) ──
+// ─── নামাজের ভাগ করা হিসাব (Home v2-এর সব অংশ ব্যবহার করে) ──
 String _countdownAscii(Duration d) {
   if (d.isNegative) d = Duration.zero;
   final h = d.inHours.toString().padLeft(2, '0');
@@ -466,7 +303,7 @@ _PrayerNow _prayerNow(DateTime now) {
   );
 }
 
-/// ওয়াক্তে চাপ দিলে আদায়ের চিহ্নের sheet — দুই layout-এ একই।
+/// ওয়াক্তে চাপ দিলে আদায়ের চিহ্নের sheet।
 void _showMarkSheet(
   BuildContext context,
   AppColors c,
@@ -555,460 +392,14 @@ void _showMarkSheet(
   );
 }
 
-// ─── নামাজ: ছোট arc কার্ড (পরের ওয়াক্ত + countdown + ওয়াক্তের ছোট সারি) ────
-/// আগের বড় circle + লম্বা তালিকার বদলে একটা slim কার্ড: বাঁয়ে ছোট arc,
-/// ডানে চলতি/পরের ওয়াক্ত ও countdown, নিচে পাঁচ ওয়াক্তের ছোট সারি।
-/// কার্ডে চাপ দিলে নামাজ পর্দা (সব বিস্তারিত সেখানে); সারির ওয়াক্তে
-/// চাপ দিলে আগের মতোই আদায়ের চিহ্ন দেওয়া যায় — তথ্য/কাজ হারায় না।
-class _PrayerCard extends StatefulWidget {
-  final AppColors c;
-  final VoidCallback onTap;
-
-  const _PrayerCard({required this.c, required this.onTap});
-
-  @override
-  State<_PrayerCard> createState() => _PrayerCardState();
-}
-
-class _PrayerCardState extends State<_PrayerCard> {
-  final _now = ValueNotifier<DateTime>(DateTime.now());
-  Timer? _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    // শুধু এই কার্ডটাই প্রতি সেকেন্ডে বদলায়, পুরো পর্দা নয়।
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      _now.value = DateTime.now();
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    _now.dispose();
-    super.dispose();
-  }
-
-  IconData _iconFor(PrayerKind kind) => switch (kind) {
-    PrayerKind.fajr => Icons.wb_twilight_rounded,
-    PrayerKind.dhuhr => Icons.wb_sunny_rounded,
-    PrayerKind.asr => Icons.light_mode_rounded,
-    PrayerKind.maghrib => Icons.wb_twilight_outlined,
-    PrayerKind.isha => Icons.nightlight_round,
-    PrayerKind.sunrise => Icons.wb_twilight_rounded,
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<DateTime>(
-      valueListenable: _now,
-      builder: (context, now, _) {
-        final p = _prayerNow(now);
-        final windows = p.windows;
-        final current = p.current;
-        final next = p.next;
-        final times = p.times;
-        final shown = p.shown;
-        final progress = p.progress;
-        return GlassCard(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
-          borderRadius: BorderRadius.circular(12),
-          onTap: widget.onTap,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  _arc(now, shown, progress),
-                  const SizedBox(width: 12),
-                  Expanded(child: _details(now, shown, current, next, times)),
-                ],
-              ),
-              const SizedBox(height: 10),
-              _waqtStrip(now, windows, current),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  /// ছোট খোলা arc — মাঝখানে ওয়াক্তের icon ও নাম।
-  Widget _arc(DateTime now, WaqtWindow shown, double progress) {
-    final c = widget.c;
-    const d = 104.0;
-    return RepaintBoundary(
-      child: SizedBox(
-        key: const Key('prayer-circle'),
-        width: d,
-        height: d,
-        child: CustomPaint(
-          painter: _ArcPainter(
-            progress: progress,
-            dot: c.dot,
-            track: c.notebook
-                ? (c.inkColor ?? c.textPrimary).withValues(alpha: 0.14)
-                : c.isLight
-                ? const Color(0xFFD8E4DA)
-                : Colors.white.withValues(alpha: 0.14),
-          ),
-          child: Center(
-            child: Column(
-              key: const Key('prayer-circle-text'),
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (c.dot)
-                  DotIcon(_iconFor(shown.kind), size: 24, color: c.textPrimary)
-                else
-                  Icon(_iconFor(shown.kind), size: 22, color: c.glow),
-                const SizedBox(height: 2),
-                SizedBox(
-                  width: d * 0.56,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      _waqtDisplayName(shown, now),
-                      maxLines: 1,
-                      style: TextStyle(
-                        fontSize: 17,
-                        height: 1.1,
-                        fontWeight: FontWeight.w800,
-                        color: c.textPrimary,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _details(
-    DateTime now,
-    WaqtWindow shown,
-    WaqtWindow? current,
-    WaqtWindow next,
-    PrayerTimeResult times,
-  ) {
-    final c = widget.c;
-    final isCurrent = current != null;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                isCurrent
-                    ? 'এখন ${_waqtDisplayName(shown, now)} চলছে'
-                    : 'পরের ওয়াক্ত ${_waqtDisplayName(shown, now)}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12.5, color: c.textSecondary),
-              ),
-            ),
-            Icon(Icons.chevron_right_rounded, size: 18, color: c.textSecondary),
-          ],
-        ),
-        const SizedBox(height: 2),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: c.dot
-              // কালো বিন্দু pack-এ countdown বিন্দু সংখ্যায়।
-              ? Semantics(
-                  label: _countdownBn(
-                    isCurrent
-                        ? shown.end.difference(now)
-                        : shown.start.difference(now),
-                  ),
-                  child: DotMatrixText(
-                    _countdownAscii(
-                      isCurrent
-                          ? shown.end.difference(now)
-                          : shown.start.difference(now),
-                    ),
-                    height: 27,
-                    color: c.textPrimary,
-                  ),
-                )
-              : Text(
-                  _countdownBn(
-                    isCurrent
-                        ? shown.end.difference(now)
-                        : shown.start.difference(now),
-                  ),
-                  maxLines: 1,
-                  style: TextStyle(
-                    fontSize: 30,
-                    height: 1.1,
-                    fontWeight: FontWeight.w800,
-                    color: c.textPrimary,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-        ),
-        Text(
-          isCurrent
-              ? 'শেষ হতে বাকি · ${bnTime(shown.start)} – ${bnTime(shown.end)}'
-              : 'শুরু হতে বাকি · ${bnTime(shown.start)} – ${bnTime(shown.end)}',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 12,
-            color: c.textSecondary,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          isCurrent
-              ? 'পরের: ${_waqtDisplayName(next, now)} ${bnTime(next.start)}\n'
-                    'সূর্যোদয় ${bnTime(times.sunrise)}'
-                    '  ·  সূর্যাস্ত ${bnTime(times.maghrib)}'
-              : 'সূর্যোদয় ${bnTime(times.sunrise)}'
-                    '  ·  সূর্যাস্ত ${bnTime(times.maghrib)}',
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 11.5,
-            fontWeight: FontWeight.w600,
-            color: c.textPrimary,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-      ],
-    );
-  }
-
-  /// পাঁচ ওয়াক্তের ছোট সারি — নাম, শুরুর সময়, আদায়ের চিহ্ন।
-  /// ওয়াক্তে চাপ দিলে আদায়ের চিহ্নের sheet (কার্ডের বাকি জায়গায়
-  /// চাপ দিলে নামাজ পর্দা)।
-  Widget _waqtStrip(
-    DateTime now,
-    List<WaqtWindow> windows,
-    WaqtWindow? current,
-  ) {
-    // কালো বিন্দু pack-এ চলতি ওয়াক্তের চিহ্ন লাল, নইলে teal।
-    final teal = widget.c.dot
-        ? const Color(0xFFFF7A6B)
-        : const Color(0xFF0E9F84);
-    return ValueListenableBuilder(
-      valueListenable: Hive.box('salah_log').listenable(),
-      builder: (context, Box box, _) {
-        final log = DeenStore.dayLog(DeenStore.dayKey(now));
-        final alarmOn = DeenStore.notifEnabled && DeenStore.alarmWaqt;
-        return Row(
-          children: [
-            for (var i = 0; i < windows.length; i++) ...[
-              if (i > 0) const SizedBox(width: 6),
-              Expanded(
-                child: _waqtChip(
-                  now,
-                  windows[i],
-                  current?.kind == windows[i].kind,
-                  log[windows[i].kind.name] ?? const SalahEntry(),
-                  alarmOn && DeenStore.waqtEnabled(windows[i].kind.name),
-                  teal,
-                ),
-              ),
-            ],
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _waqtChip(
-    DateTime now,
-    WaqtWindow w,
-    bool isCurrent,
-    SalahEntry entry,
-    bool hasAlarm,
-    Color teal,
-  ) {
-    final c = widget.c;
-    return Material(
-      color: isCurrent
-          ? teal.withValues(alpha: c.notebook || c.isLight ? 0.14 : 0.22)
-          : c.textSecondary.withValues(alpha: 0.07),
-      borderRadius: BorderRadius.circular(10),
-      child: InkWell(
-        key: Key('mark-${w.kind.name}'),
-        borderRadius: BorderRadius.circular(10),
-        onTap: () => _showMarkSheet(context, widget.c, w, now, entry),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: Text(
-                      _waqtDisplayName(w, now),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: isCurrent
-                            ? FontWeight.w800
-                            : FontWeight.w600,
-                        color: c.textPrimary,
-                      ),
-                    ),
-                  ),
-                  if (hasAlarm) ...[
-                    const SizedBox(width: 3),
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFF5B43C),
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 2),
-              Text(
-                bnTime(w.start),
-                maxLines: 1,
-                style: TextStyle(
-                  fontSize: 11,
-                  color: c.textSecondary,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-              const SizedBox(height: 3),
-              Container(
-                width: 16,
-                height: 16,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: entry.done ? teal : Colors.transparent,
-                  border: Border.all(
-                    color: entry.done
-                        ? teal
-                        : c.textSecondary.withValues(alpha: 0.55),
-                    width: 1.4,
-                  ),
-                ),
-                child: entry.done
-                    ? const Icon(
-                        Icons.check_rounded,
-                        size: 11,
-                        color: Colors.white,
-                      )
-                    : null,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Minimal খোলা arc: পাতলা gradient (teal→সবুজ→হলুদ), নামাজ পর্দার
-/// arc-এর একই ধাঁচ — শুধু ছোট।
-class _ArcPainter extends CustomPainter {
-  final double progress;
-  final Color track;
-
-  /// কালো বিন্দু pack: track ধূসর বিন্দু, অগ্রগতি লাল বিন্দু।
-  final bool dot;
-
-  const _ArcPainter({
-    required this.progress,
-    required this.track,
-    this.dot = false,
-  });
-
-  static const _gradient = [
-    Color(0xFF14B8A6),
-    Color(0xFF22C55E),
-    Color(0xFFFACC15),
-  ];
-
-  Color _colorAt(double t) {
-    if (t < 0.5) return Color.lerp(_gradient[0], _gradient[1], t * 2)!;
-    return Color.lerp(_gradient[1], _gradient[2], (t - 0.5) * 2)!;
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final stroke = size.width * 0.055;
-    final radius = math.min(size.width, size.height) / 2 - stroke / 2 - 2;
-    final rect = Rect.fromCircle(center: center, radius: radius);
-    // উপর থেকে শুরু করে নিচে খোলা arc (সালাহ পর্দার মতো ২২০°)।
-    const startAngle = -math.pi / 2 - 110 * math.pi / 180;
-    const sweepAngle = 220 * math.pi / 180;
-    canvas.drawArc(
-      rect,
-      startAngle,
-      sweepAngle,
-      false,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = stroke
-        ..strokeCap = StrokeCap.round
-        ..color = track,
-    );
-    final p = progress.clamp(0.0, 1.0);
-    const steps = 90;
-    final paint = Paint()..style = PaintingStyle.fill;
-    if (dot) {
-      // পুরো arc ধূসর বিন্দুতে, তার ওপরে অগ্রগতির লাল বিন্দু।
-      for (var i = 0; i < steps; i++) {
-        final t = i / steps;
-        final a = startAngle + sweepAngle * t;
-        paint.color = t <= p
-            ? const Color(0xFFFF7A6B)
-            : const Color(0xFF45464E);
-        canvas.drawCircle(
-          center + Offset(math.cos(a) * radius, math.sin(a) * radius),
-          stroke / 2,
-          paint,
-        );
-      }
-      return;
-    }
-    for (var i = 0; i < steps * p; i++) {
-      final t = i / steps;
-      final a = startAngle + sweepAngle * t;
-      paint.color = _colorAt(t);
-      canvas.drawCircle(
-        center + Offset(math.cos(a) * radius, math.sin(a) * radius),
-        stroke / 2,
-        paint,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_ArcPainter old) =>
-      old.progress != progress || old.track != track || old.dot != dot;
-}
-
-// ─── ভাগ করা আজকের হিসাব (কার্ড layout ও বিন্দু layout দুটোই ব্যবহার করে) ──
+// ─── ভাগ করা আজকের হিসাব (Home v2-এর সব অংশ ব্যবহার করে) ──
 class _TaskStats {
   final int dueToday;
   final int doneToday;
   final int overdue;
   final Task? nextTask;
 
-  /// বিন্দু layout-এর তালিকা: মেয়াদ পেরোনো/আজকের বাকি কাজ আগে
+  /// Home v2 তালিকা: মেয়াদ পেরোনো/আজকের বাকি কাজ আগে
   /// (deadline, তারপর priority), তারপর আজ শেষ করা কাজ।
   final List<Task> todayTasks;
 
@@ -1165,525 +556,22 @@ _ExpenseStats _expenseStats(Box<Expense> box, DateTime now) {
   );
 }
 
-/// আজকের দোয়ার Future একবারই তৈরি — rebuild-এ আবার load/flicker নয়।
-/// কার্ডের _DuaTile ও বিন্দু layout-এর হিসাব দুটোই এটা ব্যবহার করে।
-class _TodayDuaBuilder extends StatefulWidget {
-  final Widget Function(
-    BuildContext context,
-    DuaSuggestion? suggestion,
-    bool waiting,
-  )
-  builder;
-
-  const _TodayDuaBuilder({required this.builder});
-
-  @override
-  State<_TodayDuaBuilder> createState() => _TodayDuaBuilderState();
-}
-
-class _TodayDuaBuilderState extends State<_TodayDuaBuilder> {
-  late final Future<DuaSuggestion?> _today = DuaRecommender.today();
-
-  @override
-  Widget build(BuildContext context) {
-    return FutureBuilder<DuaSuggestion?>(
-      future: _today,
-      builder: (context, snapshot) => widget.builder(
-        context,
-        snapshot.data,
-        snapshot.connectionState == ConnectionState.waiting,
-      ),
-    );
-  }
-}
-
-// ─── বড় কার্ড: আজকের কাজ ────────────────────────────────────────────────────
-/// আজকের কাজ কয়টা, শেষ কয়টা, পরের কাজটা কোনটা — চাপ দিলে কাজ tab।
-class _TasksCard extends StatelessWidget {
-  final AppColors c;
-  final VoidCallback onTap;
-
-  const _TasksCard({required this.c, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder(
-      valueListenable: Hive.box<Task>('tasks').listenable(),
-      builder: (context, Box<Task> box, _) {
-        final now = DateTime.now();
-        final today = DateTime(now.year, now.month, now.day);
-        final stats = _taskStats(box, now);
-        final dueToday = stats.dueToday;
-        final doneToday = stats.doneToday;
-        final overdue = stats.overdue;
-        final totalToday = stats.totalToday;
-        final String headline;
-        if (totalToday == 0 && overdue == 0) {
-          headline = 'আজ কোনো কাজ নেই';
-        } else if (dueToday == 0 && overdue == 0) {
-          headline = 'আজকের সব কাজ শেষ';
-        } else {
-          headline =
-              'আজ ${bnNum(totalToday)}টার মধ্যে ${bnNum(doneToday)}টা শেষ';
-        }
-        final next = stats.nextTask;
-        final String nextLine;
-        if (next != null) {
-          final d = next.deadline!;
-          final day = DateTime(d.year, d.month, d.day);
-          final when = day.isBefore(today)
-              ? 'মেয়াদ পেরিয়েছে'
-              : (d.hour == 0 && d.minute == 0 ? 'আজ' : 'আজ ${bnTime(d)}');
-          nextLine = 'পরের: ${next.title} · $when';
-        } else if (totalToday > 0 || overdue > 0) {
-          nextLine = 'বাকি কাজ নেই — আলহামদুলিল্লাহ';
-        } else {
-          nextLine = 'কাজ tab-এ নতুন কাজ যোগ করুন';
-        }
-        return _BigCard(
-          c: c,
-          icon: Icons.fact_check_rounded,
-          title: 'আজকের কাজ',
-          headline: headline,
-          detail: nextLine,
-          badge: overdue > 0 ? '${bnNum(overdue)}টা মেয়াদ পেরিয়েছে' : null,
-          fraction: totalToday == 0 ? null : doneToday / totalToday,
-          accent: c.primary,
-          onTap: onTap,
-        );
-      },
-    );
-  }
-}
-
-// ─── বড় কার্ড: আজকের শিক্ষা ─────────────────────────────────────────────────
-/// আজকের প্যাকেজের অগ্রগতি (আয়াত/দুআ/হাদিস/আরবি শব্দ) — চাপ দিলে
-/// আজকের শিক্ষা পর্দা। Dashboard-এ পুরো প্যাকেজ load করা হয় না
-/// (ভারী data parse) — শুধু deen_meta-র done তালিকা থেকে হিসাব,
-/// তাই মূল পর্দা ধীর হয় না।
-class _LearnCard extends StatelessWidget {
-  final AppColors c;
-  final VoidCallback onTap;
-
-  const _LearnCard({required this.c, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: _deenMetaListenable(),
-      builder: (context, _) {
-        final stats = _learnStats(DateTime.now());
-        final total = stats.total;
-        final doneCount = stats.doneCount;
-        final remaining = stats.remaining;
-        final streak = stats.streak;
-        final String headline;
-        final String detail;
-        if (doneCount >= total) {
-          headline = 'আজকের শিক্ষা সম্পূর্ণ';
-          detail = 'আয়াত · দুআ · হাদিস · আরবি শব্দ — সব শেষ';
-        } else if (doneCount == 0) {
-          headline = 'আজকের প্যাকেজ বাকি';
-          detail = 'আয়াত · দুআ · হাদিস · আরবি শব্দ';
-        } else {
-          headline = '${bnNum(total)}টির মধ্যে ${bnNum(doneCount)}টি শেষ';
-          detail = 'বাকি: ${remaining.join(' · ')}';
-        }
-        return _BigCard(
-          c: c,
-          icon: Icons.school_rounded,
-          title: 'আজকের শিক্ষা',
-          headline: headline,
-          detail: detail,
-          badge: streak > 0 ? 'টানা ${bnNum(streak)} দিন' : null,
-          fraction: total == 0 ? null : doneCount / total,
-          accent: c.secondary,
-          onTap: onTap,
-        );
-      },
-    );
-  }
-}
-
-/// বড় কার্ডের সাধারণ কাঠামো: icon লেখার পাশে, headline, detail,
-/// অগ্রগতির পাতলা bar — slim, হালকা radius, সব pack-এ একই।
-class _BigCard extends StatelessWidget {
-  final AppColors c;
-  final IconData icon;
-  final String title;
-  final String headline;
-  final String detail;
-  final String? badge;
-  final double? fraction;
-  final Color accent;
-  final VoidCallback onTap;
-
-  const _BigCard({
-    required this.c,
-    required this.icon,
-    required this.title,
-    required this.headline,
-    required this.detail,
-    this.badge,
-    this.fraction,
-    required this.accent,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GlassCard(
-      padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
-      borderRadius: BorderRadius.circular(12),
-      onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: c.dot
-                      ? Colors.transparent
-                      : accent.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: c.dot
-                    ? DotIcon(icon, size: 26, color: c.textPrimary)
-                    : Icon(icon, size: 18, color: accent),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: c.textSecondary,
-                      ),
-                    ),
-                    Text(
-                      headline,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w800,
-                        color: c.textPrimary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (badge != null) ...[
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: accent.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    badge!,
-                    maxLines: 1,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: c.textPrimary,
-                    ),
-                  ),
-                ),
-              ],
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 18,
-                color: c.textSecondary,
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            detail,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 12.5, color: c.textSecondary),
-          ),
-          if (fraction != null) ...[
-            const SizedBox(height: 8),
-            if (c.dot)
-              DotProgress(fraction: fraction!)
-            else
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: fraction!.clamp(0.0, 1.0),
-                  minHeight: 6,
-                  backgroundColor: c.textSecondary.withValues(alpha: 0.15),
-                  valueColor: AlwaysStoppedAnimation(accent),
-                ),
-              ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-// ─── ছোট shortcut সারি: তাসবিহ / দুআ / খরচ ──────────────────────────────────
-class _ShortcutRow extends StatelessWidget {
-  final AppColors c;
-  final VoidCallback onTasbih;
-  final VoidCallback onDua;
-  final VoidCallback onExpense;
-
-  const _ShortcutRow({
-    required this.c,
-    required this.onTasbih,
-    required this.onDua,
-    required this.onExpense,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: _TasbihTile(c: c, onTap: onTasbih),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: _DuaTile(c: c, onTap: onDua),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: _ExpenseTile(c: c, onTap: onExpense),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ShortcutTile extends StatelessWidget {
-  final AppColors c;
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final Color accent;
-  final double? fraction;
-  final VoidCallback onTap;
-
-  const _ShortcutTile({
-    required this.c,
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.accent,
-    this.fraction,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GlassCard(
-      padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
-      borderRadius: BorderRadius.circular(12),
-      onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 28,
-                height: 28,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: c.dot
-                      ? Colors.transparent
-                      : accent.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(9),
-                ),
-                child: c.dot
-                    ? DotIcon(icon, size: 22, color: c.textPrimary)
-                    : Icon(icon, size: 15, color: accent),
-              ),
-              const SizedBox(width: 7),
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w800,
-                    color: c.textPrimary,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            subtitle,
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 11,
-              height: 1.35,
-              color: c.textSecondary,
-            ),
-          ),
-          if (fraction != null) ...[
-            const SizedBox(height: 7),
-            if (c.dot)
-              DotProgress(fraction: fraction!, dots: 12)
-            else
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: fraction!.clamp(0.0, 1.0),
-                  minHeight: 5,
-                  backgroundColor: c.textSecondary.withValues(alpha: 0.15),
-                  valueColor: AlwaysStoppedAnimation(
-                    fraction! >= 1 ? c.expense : accent,
-                  ),
-                ),
-              ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _TasbihTile extends StatelessWidget {
-  final AppColors c;
-  final VoidCallback onTap;
-
-  const _TasbihTile({required this.c, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder(
-      valueListenable: Hive.box('tasbih_session').listenable(),
-      builder: (context, Box box, _) {
-        final total = _tasbihTodayTotal();
-        return _ShortcutTile(
-          c: c,
-          icon: Icons.circle_outlined,
-          title: 'তাসবিহ',
-          subtitle: total == 0 ? 'আজ শুরু হয়নি' : 'আজ ${bnNum(total)} বার',
-          accent: c.secondary,
-          onTap: onTap,
-        );
-      },
-    );
-  }
-}
-
-class _DuaTile extends StatelessWidget {
-  final AppColors c;
-  final VoidCallback onTap;
-
-  const _DuaTile({required this.c, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return _TodayDuaBuilder(
-      builder: (context, suggestion, waiting) => _ShortcutTile(
-        c: c,
-        icon: Icons.volunteer_activism_rounded,
-        title: 'আজকের দোয়া',
-        subtitle:
-            suggestion?.dua.displayTitle ??
-            (waiting ? 'লোড হচ্ছে…' : 'দোয়া লাইব্রেরি খুলুন'),
-        accent: c.glow,
-        onTap: onTap,
-      ),
-    );
-  }
-}
-
-/// খরচ shortcut: আজকের খরচ + মাসের বাজেট অবস্থা (বাজেট সেট থাকলে
-/// কত % খরচ ও বাকি কত; না থাকলে সেট করার ইঙ্গিত) — বিস্তারিত অর্থ tab-এ।
-class _ExpenseTile extends StatelessWidget {
-  final AppColors c;
-  final VoidCallback onTap;
-
-  const _ExpenseTile({required this.c, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder(
-      valueListenable: Hive.box<Expense>('expenses').listenable(),
-      builder: (context, Box<Expense> box, _) {
-        final stats = _expenseStats(box, DateTime.now());
-        final todayTotal = stats.todayTotal;
-        final monthSpend = stats.monthSpend;
-        final budgetTotal = stats.budgetTotal;
-        final todayLine = todayTotal == 0
-            ? 'আজ খরচ নেই'
-            : 'আজ ${bnNum(MoneyIntel.fmt(todayTotal))}';
-        final String subtitle;
-        double? fraction;
-        if (budgetTotal > 0) {
-          final ratio = monthSpend / budgetTotal;
-          fraction = ratio;
-          final left = budgetTotal - monthSpend;
-          subtitle =
-              '$todayLine\nবাজেটের ${bnNum((ratio * 100).round())}% খরচ\n'
-              '${left >= 0 ? 'বাকি ${bnNum(MoneyIntel.fmt(left))}' : 'বেশি ${bnNum(MoneyIntel.fmt(-left))}'}';
-        } else {
-          subtitle = '$todayLine\nবাজেট সেট নেই';
-        }
-        return _ShortcutTile(
-          c: c,
-          icon: Icons.account_balance_wallet_rounded,
-          title: 'খরচ',
-          subtitle: subtitle,
-          accent: c.income,
-          fraction: fraction,
-          onTap: onTap,
-        );
-      },
-    );
-  }
-}
-
-// ─── কালো বিন্দু pack: খোলা layout (কার্ড-ঘেরা নয়, preview অনুযায়ী) ──────
-const _dotRed = Color(0xFFFF7A6B);
-const _dotTrack = Color(0xFF45464E);
-
-/// বিন্দু আংটির circle progress: ভরা অংশ সাদা বিন্দু, বাকিটা ধূসর;
-/// নামাজের বৃত্তে লাল কাঁটা বর্তমান অবস্থান দেখায়।
-class _DotRing extends StatelessWidget {
+// ─── Home v2: বিন্দু-আংটি ও অংশের শিরোনাম ────────────────────────────────────
+/// বিন্দু-আংটি circle progress: ভরা অংশ accent বিন্দু, বাকিটা track
+/// বিন্দু — একটিমাত্র drawPoints call-এ (smooth, lag নয়)।
+class _HomeRing extends StatelessWidget {
   final double size;
   final double progress;
-  final bool hand;
+  final Color accent;
+  final Color track;
   final Widget? child;
 
-  const _DotRing({
+  const _HomeRing({
     super.key,
     required this.size,
     required this.progress,
-    this.hand = false,
+    required this.accent,
+    required this.track,
     this.child,
   });
 
@@ -1694,9 +582,10 @@ class _DotRing extends StatelessWidget {
         width: size,
         height: size,
         child: CustomPaint(
-          painter: _DotRingPainter(
+          painter: _HomeRingPainter(
             progress: progress.clamp(0.0, 1.0),
-            hand: hand,
+            accent: accent,
+            track: track,
           ),
           child: child == null ? null : Center(child: child),
         ),
@@ -1705,22 +594,29 @@ class _DotRing extends StatelessWidget {
   }
 }
 
-class _DotRingPainter extends CustomPainter {
+class _HomeRingPainter extends CustomPainter {
   final double progress;
-  final bool hand;
+  final Color accent;
+  final Color track;
 
-  const _DotRingPainter({required this.progress, required this.hand});
+  const _HomeRingPainter({
+    required this.progress,
+    required this.accent,
+    required this.track,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
-    final dotRadius = (size.width * 0.021).clamp(1.5, 3.4);
+    final dotRadius = (size.width * 0.028).clamp(2.0, 4.2);
     final radius = size.width / 2 - dotRadius - 1;
-    final count = (2 * math.pi * radius / (dotRadius * 3.1)).round().clamp(
-      18,
+    final count = (2 * math.pi * radius / (dotRadius * 3.0)).round().clamp(
+      24,
       64,
     );
-    final filled = (progress * count).round();
+    var filled = (progress * count).round();
+    if (progress > 0 && filled == 0) filled = 1;
+    if (progress >= 1) filled = count;
     Offset at(int i) {
       final a = -math.pi / 2 + 2 * math.pi * i / count;
       return center + Offset(math.cos(a) * radius, math.sin(a) * radius);
@@ -1730,213 +626,173 @@ class _DotRingPainter extends CustomPainter {
       canvas,
       [for (var i = filled; i < count; i++) at(i)],
       dotRadius,
-      _dotTrack,
+      track,
     );
     drawDots(
       canvas,
       [for (var i = 0; i < filled; i++) at(i)],
       dotRadius,
-      Colors.white,
+      accent,
     );
-    final paint = Paint()..style = PaintingStyle.fill;
-    if (hand) {
-      // ছোট লাল দাগ শুধু আংটির কাছে — মাঝের লেখার ওপর দিয়ে নয়।
-      final a = -math.pi / 2 + 2 * math.pi * progress;
-      final dir = Offset(math.cos(a), math.sin(a));
-      final tip = center + dir * radius;
-      canvas.drawLine(
-        center + dir * (radius - size.width * 0.09),
-        tip,
-        Paint()
-          ..color = _dotRed
-          ..strokeWidth = 3.4
-          ..strokeCap = StrokeCap.round,
-      );
-      paint.color = _dotRed;
-      canvas.drawCircle(tip, dotRadius * 1.5, paint);
-    }
   }
 
   @override
-  bool shouldRepaint(_DotRingPainter old) =>
-      old.progress != progress || old.hand != hand;
+  bool shouldRepaint(_HomeRingPainter old) =>
+      old.progress != progress || old.accent != accent || old.track != track;
 }
 
 /// অংশের শিরোনাম — নিচে কোনো রেখা নয়, ফাঁকা জায়গাই বিভাজক।
-class _DotSectionTitle extends StatelessWidget {
+class _HomeSectionTitle extends StatelessWidget {
   final AppColors c;
   final String title;
   final VoidCallback? onTap;
 
-  const _DotSectionTitle({required this.c, required this.title, this.onTap});
+  const _HomeSectionTitle({required this.c, required this.title, this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    final head = Row(
-      children: [
-        Expanded(
-          child: Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 19,
-              fontWeight: FontWeight.w800,
-              color: c.textPrimary,
-            ),
-          ),
-        ),
-        if (onTap != null)
-          Icon(Icons.chevron_right_rounded, size: 20, color: c.textSecondary),
-      ],
+    final head = Text(
+      title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: 20,
+        fontWeight: FontWeight.w800,
+        color: c.textPrimary,
+      ),
     );
     if (onTap == null) return head;
     return InkWell(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 2),
-        child: head,
+        child: Align(alignment: Alignment.centerLeft, child: head),
       ),
     );
   }
 }
 
-/// বিন্দু layout-এর header: শুভেচ্ছা পুরো প্রস্থে (কাটে না), নিচে
-/// তারিখ, তার নিচে জায়গা + sync pill + command এক সারিতে — sync
-/// pill আর লেখার ওপরে ভাসে না, নিজের জায়গা পায়।
-class _DotHeader extends StatelessWidget {
+/// Home v2 header: শুভেচ্ছা+নাম ছোট এক লাইন ও ডানে জায়গার pill,
+/// বড় দিন-তারিখ, নিচে হিজরি/বাংলা ছোট — একই সারির ডানে sync chip
+/// ও command বোতাম (আগের feature, নিজের জায়গায়)।
+class _HomeHeader extends StatelessWidget {
   final AppColors c;
   final VoidCallback onCommand;
 
-  const _DotHeader({required this.c, required this.onCommand});
+  const _HomeHeader({required this.c, required this.onCommand});
 
   @override
   Widget build(BuildContext context) {
+    // নাম (settings) ও অবস্থান (deen_settings) বদলালে header
+    // সঙ্গে সঙ্গে বদলাবে — back দিয়ে ফিরতে হবে না।
+    return MultiBoxListenable.boxes(
+      names: const ['settings', 'deen_settings'],
+      keys: const {
+        'settings': [UserName.key],
+      },
+      builder: (context) => _build(context),
+    );
+  }
+
+  Widget _build(BuildContext context) {
     final now = DateTime.now();
     final bangla = banglaDate(now);
     final hijri = PrayerDayService.hijriOf(now);
     final place = DeenStore.placeName;
     return Column(
-      key: const Key('dot-header'),
+      key: const Key('home-header'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ValueListenableBuilder(
-          valueListenable: Hive.box('settings')
-              .listenable(keys: const [UserName.key]),
-          builder: (context, Box<dynamic> box, _) {
-            final name = UserName.name;
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'আসসালামু আলাইকুম',
-                  maxLines: 1,
-                  style: TextStyle(
-                    fontSize: name.isEmpty ? 26 : 15,
-                    height: 1.2,
-                    fontWeight: name.isEmpty
-                        ? FontWeight.w800
-                        : FontWeight.w600,
-                    color: name.isEmpty ? c.textPrimary : c.textSecondary,
-                  ),
-                ),
-                if (name.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 26,
-                      height: 1.2,
-                      fontWeight: FontWeight.w800,
-                      color: c.textPrimary,
-                    ),
-                  ),
-                ],
-              ],
-            );
-          },
-        ),
-        const SizedBox(height: 8),
-        Text(
-          '${_weekdays[now.weekday - 1]} · ${bnNum(now.day)} '
-          '${_gregMonths[now.month - 1]} ${bnNum(now.year)}',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 14.5, color: c.textSecondary),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          '${bnNum(hijri.day)} '
-          '${PrayerDayService.hijriMonthNames[hijri.month - 1]} '
-          '${bnNum(hijri.year)} হিজরি · ${bnNum(bangla.day)} ${bangla.month}',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 12.5, color: c.textSecondary),
-        ),
-        const SizedBox(height: 14),
         Row(
           children: [
-            Flexible(
-              child: Container(
-                key: const Key('dot-place'),
-                constraints: const BoxConstraints(maxWidth: 190),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF24252B),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.14),
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.place_rounded,
-                      size: 15,
-                      color: Colors.white,
-                    ),
-                    const SizedBox(width: 4),
-                    Flexible(
-                      child: Text(
-                        place ?? 'অবস্থান নেই',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ],
+            Expanded(
+              child: ValueListenableBuilder(
+                valueListenable: Hive.box('settings')
+                    .listenable(keys: const [UserName.key]),
+                builder: (context, Box<dynamic> box, _) => Text(
+                  UserName.greeting(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13.5, color: c.textSecondary),
                 ),
               ),
             ),
+            const SizedBox(width: 10),
+            Container(
+              key: const Key('home-place'),
+              constraints: const BoxConstraints(maxWidth: 118),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              decoration: BoxDecoration(
+                color: Color.lerp(c.background, c.cardColor, 0.65),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: c.textSecondary.withValues(alpha: 0.18),
+                ),
+              ),
+              child: Text(
+                place ?? 'অবস্থান নেই',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: c.textPrimary,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            '${_weekdays[now.weekday - 1]} · ${bnNum(now.day)} '
+            '${_gregMonths[now.month - 1]}',
+            maxLines: 1,
+            style: TextStyle(
+              fontSize: 28,
+              height: 1.15,
+              fontWeight: FontWeight.w800,
+              color: c.textPrimary,
+            ),
+          ),
+        ),
+        const SizedBox(height: 3),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '${bnNum(hijri.day)} '
+                '${PrayerDayService.hijriMonthNames[hijri.month - 1]} '
+                '${bnNum(hijri.year)} হিজরি · ${bnNum(bangla.day)} '
+                '${bangla.month}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12.5, color: c.textSecondary),
+              ),
+            ),
             const SizedBox(width: 8),
-            const Flexible(child: SyncStatusChip()),
-            const Spacer(),
+            const SyncStatusChip(),
+            const SizedBox(width: 8),
             GestureDetector(
-              key: const Key('dot-command'),
+              key: const Key('home-command'),
               onTap: onCommand,
               child: Container(
-                width: 36,
-                height: 36,
+                width: 32,
+                height: 32,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: c.cardColor.withValues(alpha: 0.55),
-                  borderRadius: BorderRadius.circular(12),
+                  color: c.cardColor.withValues(
+                    alpha: c.notebook || c.dot ? 0.9 : 0.55,
+                  ),
+                  borderRadius: BorderRadius.circular(11),
                   border: Border.all(
                     color: c.textSecondary.withValues(alpha: 0.25),
                   ),
                 ),
-                child: const Icon(Icons.bolt_rounded, size: 18, color: _dotRed),
+                child: Icon(Icons.bolt_rounded, size: 17, color: c.accent),
               ),
             ),
           ],
@@ -1966,23 +822,24 @@ String _remainingShort(Duration d) {
   return bnNum('${d.inMinutes}:$ss');
 }
 
-/// বিন্দু layout-এর নামাজ অংশ: বড় বিন্দু-আংটি বৃত্ত (কাঁটা, মাঝে
-/// ওয়াক্ত + বাকি সময়) ও পাশে ফজর/সূর্যোদয়/যোহর(শুক্রবারে জুমআ)/
-/// আসর/মাগরিব/এশার লম্বা তালিকা। ওয়াক্তে চাপে আদায়ের sheet,
-/// শিরোনাম/বৃত্তে চাপে নামাজ পর্দা। Countdown প্রতি সেকেন্ডে শুধু
-/// এই অংশটাই rebuild হয়।
-class _DotPrayerSection extends StatefulWidget {
+/// Home v2 নামাজ hero কার্ড: শিরোনাম + সব দেখুন ›, বাঁয়ে accent
+/// বিন্দু-আংটি (মাঝে ওয়াক্ত + বাকি সময় বড় + শেষ/শুরু), ডানে
+/// ফজর/সূর্যোদয়/যোহর(শুক্রবারে জুমআ)/আসর/মাগরিব/এশার সারি —
+/// divider ছাড়া, আদায়ে সবুজ টিক, চলতি ওয়াক্ত accent bold।
+/// ওয়াক্তে চাপে আদায়ের sheet, কার্ডের বাকি জায়গায় নামাজ পর্দা।
+/// Countdown প্রতি সেকেন্ডে শুধু আংটিটাই rebuild হয়।
+class _HomePrayerSection extends StatefulWidget {
   final AppColors c;
   final VoidCallback onTap;
 
-  const _DotPrayerSection({required this.c, required this.onTap});
+  const _HomePrayerSection({required this.c, required this.onTap});
 
   @override
-  State<_DotPrayerSection> createState() => _DotPrayerSectionState();
+  State<_HomePrayerSection> createState() => _HomePrayerSectionState();
 }
 
-class _DotPrayerSectionState extends State<_DotPrayerSection> {
-  // প্রতি সেকেন্ডে শুধু বৃত্তের countdown বদলায়; ওয়াক্ত তালিকা
+class _HomePrayerSectionState extends State<_HomePrayerSection> {
+  // প্রতি সেকেন্ডে শুধু আংটির countdown বদলায়; ওয়াক্ত তালিকা
   // মিনিট বদলালেই কেবল rebuild — পুরো অংশ নয়, lag কমে।
   final _now = ValueNotifier<DateTime>(DateTime.now());
   final _minute = ValueNotifier<int>(DateTime.now().minute);
@@ -2009,13 +866,43 @@ class _DotPrayerSectionState extends State<_DotPrayerSection> {
   @override
   Widget build(BuildContext context) {
     final c = widget.c;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _DotSectionTitle(c: c, title: 'নামাজ', onTap: widget.onTap),
-        const SizedBox(height: 16),
-        _content(context),
-      ],
+    return GlassCard(
+      key: const Key('home-prayer-card'),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+      borderRadius: BorderRadius.circular(16),
+      onTap: widget.onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'নামাজ',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                    color: c.textPrimary,
+                  ),
+                ),
+              ),
+              Text(
+                'সব দেখুন ›',
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: c.accent,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          _content(context),
+        ],
+      ),
     );
   }
 
@@ -2023,85 +910,78 @@ class _DotPrayerSectionState extends State<_DotPrayerSection> {
     final c = widget.c;
     return LayoutBuilder(
       builder: (context, cons) {
-        final circleSize = (cons.maxWidth * 0.40).clamp(104.0, 152.0);
+        final ringSize = (cons.maxWidth * 0.42).clamp(100.0, 152.0);
         return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             ValueListenableBuilder<DateTime>(
               valueListenable: _now,
               builder: (context, now, _) {
                 final p = _prayerNow(now);
-                return GestureDetector(
-                  onTap: widget.onTap,
-                  child: _DotRing(
-                    key: const Key('dot-prayer-circle'),
-                    size: circleSize,
-                    progress: p.progress,
-                    hand: true,
-                    child: SizedBox(
-                      width: circleSize * 0.74,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              _waqtDisplayName(p.shown, now),
-                              maxLines: 1,
-                              style: TextStyle(
-                                fontSize: 16,
-                                height: 1.1,
-                                fontWeight: FontWeight.w800,
-                                color: c.textPrimary,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            'বাকি',
+                return _HomeRing(
+                  key: const Key('home-prayer-circle'),
+                  size: ringSize,
+                  progress: p.progress,
+                  accent: c.accent,
+                  track: c.track,
+                  child: SizedBox(
+                    width: ringSize * 0.76,
+                    child: Column(
+                      key: const Key('home-prayer-circle-text'),
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            _waqtDisplayName(p.shown, now),
                             maxLines: 1,
                             style: TextStyle(
-                              fontSize: 11.5,
-                              color: c.textSecondary,
+                              fontSize: 16.5,
+                              height: 1.1,
+                              fontWeight: FontWeight.w800,
+                              color: c.textPrimary,
                             ),
                           ),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Semantics(
-                              label: 'বাকি ${_countdownBn(p.remaining(now))}',
-                              child: Text(
-                                _remainingShort(p.remaining(now)),
-                                maxLines: 1,
-                                style: const TextStyle(
-                                  fontSize: 24,
-                                  height: 1.1,
-                                  fontWeight: FontWeight.w800,
-                                  color: _dotRed,
-                                  fontFeatures: [FontFeature.tabularFigures()],
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
+                        ),
+                        const SizedBox(height: 3),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Semantics(
+                            label: 'বাকি ${_countdownBn(p.remaining(now))}',
                             child: Text(
-                              p.isCurrent
-                                  ? 'শেষ ${bnTime(p.shown.end)}'
-                                  : '${_periodOf(p.shown.start)} '
-                                        '${bnTime(p.shown.start)}',
+                              'বাকি ${_remainingShort(p.remaining(now))}',
                               maxLines: 1,
                               style: TextStyle(
-                                fontSize: 11.5,
-                                color: c.textSecondary,
+                                fontSize: 21,
+                                height: 1.1,
+                                fontWeight: FontWeight.w800,
+                                color: c.accent,
                                 fontFeatures: const [
                                   FontFeature.tabularFigures(),
                                 ],
                               ),
                             ),
                           ),
-                        ],
-                      ),
+                        ),
+                        const SizedBox(height: 2),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            p.isCurrent
+                                ? 'শেষ ${bnTime(p.shown.end)}'
+                                : 'শুরু ${_periodOf(p.shown.start)} '
+                                      '${bnTime(p.shown.start)}',
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: c.textSecondary,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 );
@@ -2162,96 +1042,85 @@ class _DotPrayerSectionState extends State<_DotPrayerSection> {
     final done = isSunrise ? now.isAfter(w.start) : entry.done;
     final isShown = p.shown.kind == w.kind;
     final nameColor = isShown
-        ? _dotRed
+        ? c.accent
         : done
         ? c.textSecondary
         : c.textPrimary;
-    return Column(
-      children: [
-        InkWell(
-          key: Key('mark-${w.kind.name}'),
-          onTap: isSunrise
-              ? widget.onTap
-              : () => _showMarkSheet(context, c, w, now, entry),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 22,
-                  child: done
-                      ? const Icon(
-                          Icons.check_rounded,
-                          size: 18,
-                          color: _dotRed,
-                        )
-                      : null,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          _waqtDisplayName(w, now),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 15.5,
-                            fontWeight: isShown
-                                ? FontWeight.w800
-                                : FontWeight.w600,
-                            color: nameColor,
-                          ),
-                        ),
-                      ),
-                      if (!isSunrise &&
-                          alarmOn &&
-                          DeenStore.waqtEnabled(w.kind.name)) ...[
-                        const SizedBox(width: 4),
-                        const Icon(
-                          Icons.notifications_rounded,
-                          size: 13,
-                          color: Color(0xFFF5B43C),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  bnTime(w.start),
-                  maxLines: 1,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: isShown ? FontWeight.w800 : FontWeight.w600,
-                    color: isShown ? _dotRed : c.textPrimary,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ],
+    return InkWell(
+      key: Key('mark-${w.kind.name}'),
+      onTap: isSunrise
+          ? widget.onTap
+          : () => _showMarkSheet(context, c, w, now, entry),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8.5),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 22,
+              child: done
+                  ? Icon(Icons.check_rounded, size: 19, color: c.tick)
+                  : null,
             ),
-          ),
+            const SizedBox(width: 4),
+            Expanded(
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      _waqtDisplayName(w, now),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: isShown ? FontWeight.w800 : FontWeight.w600,
+                        color: nameColor,
+                      ),
+                    ),
+                  ),
+                  if (!isSunrise &&
+                      alarmOn &&
+                      DeenStore.waqtEnabled(w.kind.name)) ...[
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.notifications_rounded,
+                      size: 13,
+                      color: c.mediumPriority,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              bnTime(w.start),
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: isShown ? FontWeight.w800 : FontWeight.w600,
+                color: isShown
+                    ? c.accent
+                    : done
+                    ? c.textSecondary
+                    : c.textPrimary,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
         ),
-        Divider(
-          height: 1,
-          thickness: 1,
-          color: Colors.white.withValues(alpha: 0.07),
-        ),
-      ],
+      ),
     );
   }
 }
 
-/// বিন্দু layout-এর আজকের অগ্রগতি: কাজ ও শিক্ষার দুটো বড় বিন্দু-আংটি
-/// circle progress (%সহ), নিচে আজকের আমলের লম্বা বিন্দু progress bar
+/// Home v2 আজকের অগ্রগতি: কাজ ও শিক্ষার দুটো বিন্দু-আংটি (% মাঝে,
+/// লেবেল+সংখ্যা নিচে), তার নিচে আজকের আমলের bar ও লেবেল+সংখ্যা
 /// (নামাজ আদায় + শিক্ষা + আজকের কাজ শেষ / সব মিলিয়ে মোট)।
-class _DotProgressSection extends StatelessWidget {
+class _HomeProgressSection extends StatelessWidget {
   final AppColors c;
   final VoidCallback onTasks;
   final VoidCallback onLearn;
 
-  const _DotProgressSection({
+  const _HomeProgressSection({
     required this.c,
     required this.onTasks,
     required this.onLearn,
@@ -2277,17 +1146,17 @@ class _DotProgressSection extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _DotSectionTitle(c: c, title: 'আজকের অগ্রগতি'),
-            const SizedBox(height: 18),
+            _HomeSectionTitle(c: c, title: 'আজকের অগ্রগতি'),
+            const SizedBox(height: 16),
             LayoutBuilder(
               builder: (context, cons) {
-                final size = math.min(132.0, (cons.maxWidth - 48) / 2);
+                final size = math.min(128.0, (cons.maxWidth - 56) / 2);
                 return Row(
                   children: [
                     Expanded(
                       child: Center(
                         child: _progressCircle(
-                          key: const Key('dot-progress-tasks'),
+                          key: const Key('home-progress-tasks'),
                           size: size,
                           fraction: tasks.fraction,
                           label:
@@ -2301,7 +1170,7 @@ class _DotProgressSection extends StatelessWidget {
                     Expanded(
                       child: Center(
                         child: _progressCircle(
-                          key: const Key('dot-progress-learn'),
+                          key: const Key('home-progress-learn'),
                           size: size,
                           fraction: learn.fraction,
                           label:
@@ -2315,7 +1184,18 @@ class _DotProgressSection extends StatelessWidget {
                 );
               },
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 22),
+            ClipRRect(
+              key: const Key('home-amal-bar'),
+              borderRadius: BorderRadius.circular(3),
+              child: LinearProgressIndicator(
+                value: amalTotal == 0 ? 0 : amalDone / amalTotal,
+                minHeight: 6,
+                backgroundColor: c.track,
+                valueColor: AlwaysStoppedAnimation(c.accent),
+              ),
+            ),
+            const SizedBox(height: 8),
             Row(
               children: [
                 Expanded(
@@ -2324,7 +1204,7 @@ class _DotProgressSection extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 16,
+                      fontSize: 15.5,
                       fontWeight: FontWeight.w800,
                       color: c.textPrimary,
                     ),
@@ -2333,25 +1213,14 @@ class _DotProgressSection extends StatelessWidget {
                 Text(
                   '${bnNum(amalDone)}/${bnNum(amalTotal)}',
                   maxLines: 1,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
-                    color: _dotRed,
-                    fontFeatures: [FontFeature.tabularFigures()],
+                    color: c.accent,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ],
-            ),
-            const SizedBox(height: 10),
-            ClipRRect(
-              key: const Key('dot-amal-bar'),
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                value: amalTotal == 0 ? 0 : amalDone / amalTotal,
-                minHeight: 6,
-                backgroundColor: _dotTrack,
-                valueColor: const AlwaysStoppedAnimation(_dotRed),
-              ),
             ),
           ],
         );
@@ -2369,21 +1238,23 @@ class _DotProgressSection extends StatelessWidget {
     return GestureDetector(
       key: key,
       onTap: onTap,
-      child: _DotRing(
-        size: size,
-        progress: fraction,
-        child: SizedBox(
-          width: size * 0.74,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              FittedBox(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _HomeRing(
+            size: size,
+            progress: fraction,
+            accent: c.accent,
+            track: c.track,
+            child: SizedBox(
+              width: size * 0.74,
+              child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
                   '${bnNum((fraction.clamp(0.0, 1.0) * 100).round())}%',
                   maxLines: 1,
                   style: TextStyle(
-                    fontSize: 30,
+                    fontSize: 27,
                     height: 1.1,
                     fontWeight: FontWeight.w800,
                     color: c.textPrimary,
@@ -2391,32 +1262,31 @@ class _DotProgressSection extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 2),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  style: TextStyle(fontSize: 13, color: c.textSecondary),
-                ),
-              ),
-            ],
+            ),
           ),
-        ),
+          const SizedBox(height: 10),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 14, color: c.textSecondary),
+          ),
+        ],
       ),
     );
   }
 }
 
-/// বিন্দু layout-এর আজকের হিসাব: তসবিহ আজকের বার, আজকের দোয়া,
-/// আজকের খরচ — ছোট বিন্দু আংটি, খাড়া বিন্দু-রেখায় ভাগ।
-class _DotHisabSection extends StatelessWidget {
+/// Home v2 আজকের হিসাব: ৩ কলাম খাড়া divider-এ ভাগ (mini-ring নয়) —
+/// তসবিহ বার, আজকের দোয়া পড়ুন, আজকের খরচ টাকা।
+class _HomeHisabSection extends StatelessWidget {
   final AppColors c;
   final VoidCallback onTasbih;
   final VoidCallback onDua;
   final VoidCallback onExpense;
 
-  const _DotHisabSection({
+  const _HomeHisabSection({
     required this.c,
     required this.onTasbih,
     required this.onDua,
@@ -2426,17 +1296,19 @@ class _DotHisabSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      key: const Key('dot-hisab'),
+      key: const Key('home-hisab'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _DotSectionTitle(c: c, title: 'আজকের হিসাব'),
-        const SizedBox(height: 16),
+        _HomeSectionTitle(c: c, title: 'আজকের হিসাব'),
+        const SizedBox(height: 14),
         IntrinsicHeight(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Expanded(child: _tasbihCell()),
+              _divider(),
               Expanded(child: _duaCell()),
+              _divider(),
               Expanded(child: _expenseCell()),
             ],
           ),
@@ -2445,34 +1317,38 @@ class _DotHisabSection extends StatelessWidget {
     );
   }
 
+  Widget _divider() => Container(
+    width: 1,
+    margin: const EdgeInsets.symmetric(vertical: 2),
+    color: c.textSecondary.withValues(alpha: 0.16),
+  );
+
   Widget _cell({
     required Key key,
-    required double ringProgress,
     required String label,
     required String value,
-    required String sub,
+    required double padLeft,
     required VoidCallback onTap,
   }) {
     return InkWell(
       key: key,
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        padding: EdgeInsets.fromLTRB(padLeft, 2, 4, 2),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            _DotRing(size: 44, progress: ringProgress),
-            const SizedBox(height: 6),
             Text(
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12.5, color: c.textSecondary),
+              style: TextStyle(fontSize: 13, color: c.textSecondary),
             ),
-            const SizedBox(height: 2),
+            const SizedBox(height: 4),
             FittedBox(
               fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
               child: Text(
                 value,
                 maxLines: 1,
@@ -2485,13 +1361,6 @@ class _DotHisabSection extends StatelessWidget {
                 ),
               ),
             ),
-            Text(
-              sub,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 11.5, color: c.textSecondary),
-            ),
           ],
         ),
       ),
@@ -2503,16 +1372,11 @@ class _DotHisabSection extends StatelessWidget {
       valueListenable: Hive.box('tasbih_session').listenable(),
       builder: (context, Box box, _) {
         final total = _tasbihTodayTotal();
-        // আংটি পরের ১০০-র দিকে অগ্রগতি দেখায়।
-        final ring = total == 0
-            ? 0.0
-            : (total % 100 == 0 ? 1.0 : (total % 100) / 100);
         return _cell(
-          key: const Key('dot-hisab-tasbih'),
-          ringProgress: ring,
+          key: const Key('home-hisab-tasbih'),
           label: 'তসবিহ',
-          value: bnNum(total),
-          sub: 'বার',
+          value: '${bnNum(total)} বার',
+          padLeft: 0,
           onTap: onTasbih,
         );
       },
@@ -2520,24 +1384,12 @@ class _DotHisabSection extends StatelessWidget {
   }
 
   Widget _duaCell() {
-    return ListenableBuilder(
-      listenable: _deenMetaListenable(),
-      builder: (context, _) {
-        final duaDone = _learnStats(DateTime.now()).doneKinds
-            .contains(LearnKind.dua.key);
-        return _TodayDuaBuilder(
-          builder: (context, suggestion, waiting) => _cell(
-            key: const Key('dot-hisab-dua'),
-            ringProgress: duaDone ? 1 : 0,
-            label: 'আজকের দোয়া',
-            value: 'পড়ুন',
-            sub:
-                suggestion?.dua.displayTitle ??
-                (waiting ? 'লোড হচ্ছে…' : 'দোয়া লাইব্রেরি'),
-            onTap: onDua,
-          ),
-        );
-      },
+    return _cell(
+      key: const Key('home-hisab-dua'),
+      label: 'আজকের দোয়া',
+      value: 'পড়ুন',
+      padLeft: 14,
+      onTap: onDua,
     );
   }
 
@@ -2546,12 +1398,12 @@ class _DotHisabSection extends StatelessWidget {
       valueListenable: Hive.box<Expense>('expenses').listenable(),
       builder: (context, Box<Expense> box, _) {
         final stats = _expenseStats(box, DateTime.now());
+        final amount = MoneyIntel.fmt(stats.todayTotal).replaceFirst('৳', '');
         return _cell(
-          key: const Key('dot-hisab-expense'),
-          ringProgress: (stats.budgetFraction ?? 0).clamp(0.0, 1.0),
-          label: 'খরচ',
-          value: bnNum(MoneyIntel.fmt(stats.todayTotal)),
-          sub: 'আজ',
+          key: const Key('home-hisab-expense'),
+          label: 'আজকের খরচ',
+          value: '${bnNum(amount)} টাকা',
+          padLeft: 14,
           onTap: onExpense,
         );
       },
@@ -2559,13 +1411,13 @@ class _DotHisabSection extends StatelessWidget {
   }
 }
 
-/// বিন্দু layout-এর আজকের কাজ তালিকা: আসল কাজ, শেষ হলে টিক + কাটা
-/// দাগ; যেকোনো সারিতে চাপ দিলে কাজ tab।
-class _DotTasksSection extends StatelessWidget {
+/// Home v2 আজকের কাজ: সরল সারি — আসল কাজ, শেষ হলে সবুজ টিক + কাটা
+/// দাগ, মেয়াদ পেরোলে/সময় থাকলে ডানে চিহ্ন; সারিতে চাপে কাজ tab।
+class _HomeTasksSection extends StatelessWidget {
   final AppColors c;
   final VoidCallback onTap;
 
-  const _DotTasksSection({required this.c, required this.onTap});
+  const _HomeTasksSection({required this.c, required this.onTap});
 
   static const _maxRows = 6;
 
@@ -2579,11 +1431,11 @@ class _DotTasksSection extends StatelessWidget {
         final tasks = _taskStats(box, now).todayTasks;
         final shown = tasks.take(_maxRows).toList();
         return Column(
-          key: const Key('dot-tasks-list'),
+          key: const Key('home-tasks-list'),
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _DotSectionTitle(c: c, title: 'আজকের কাজ', onTap: onTap),
-            const SizedBox(height: 10),
+            _HomeSectionTitle(c: c, title: 'আজকের কাজ', onTap: onTap),
+            const SizedBox(height: 8),
             if (shown.isEmpty)
               InkWell(
                 onTap: onTap,
@@ -2606,10 +1458,10 @@ class _DotTasksSection extends StatelessWidget {
                   child: Text(
                     'আরও ${bnNum(tasks.length - shown.length)}টা কাজ ›',
                     maxLines: 1,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w700,
-                      color: _dotRed,
+                      color: c.accent,
                     ),
                   ),
                 ),
@@ -2634,73 +1486,60 @@ class _DotTasksSection extends StatelessWidget {
                   !(deadline.hour == 0 && deadline.minute == 0)
               ? bnTime(deadline)
               : null);
-    return Column(
-      children: [
-        InkWell(
-          key: Key('dot-task-row-$index'),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Row(
-              children: [
-                Container(
-                  width: 22,
-                  height: 22,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: done ? _dotRed : Colors.transparent,
-                    border: Border.all(
-                      color: done ? _dotRed : _dotTrack,
-                      width: 1.6,
+    return InkWell(
+      key: Key('home-task-row-$index'),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 22,
+              child: done
+                  ? Icon(Icons.check_rounded, size: 20, color: c.tick)
+                  : Container(
+                      width: 20,
+                      height: 20,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: c.textSecondary.withValues(alpha: 0.55),
+                          width: 1.6,
+                        ),
+                      ),
                     ),
-                  ),
-                  child: done
-                      ? const Icon(
-                          Icons.check_rounded,
-                          size: 14,
-                          color: Colors.white,
-                        )
-                      : null,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    t.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: done ? c.textSecondary : c.textPrimary,
-                      decoration: done ? TextDecoration.lineThrough : null,
-                      decorationColor: c.textSecondary,
-                    ),
-                  ),
-                ),
-                if (trailing != null) ...[
-                  const SizedBox(width: 8),
-                  Text(
-                    trailing,
-                    maxLines: 1,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      color: overdue ? _dotRed : c.textSecondary,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-              ],
             ),
-          ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                t.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: done ? c.textSecondary : c.textPrimary,
+                  decoration: done ? TextDecoration.lineThrough : null,
+                  decorationColor: c.textSecondary,
+                ),
+              ),
+            ),
+            if (trailing != null) ...[
+              const SizedBox(width: 8),
+              Text(
+                trailing,
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: overdue ? c.accent : c.textSecondary,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ],
         ),
-        Divider(
-          height: 1,
-          thickness: 1,
-          color: Colors.white.withValues(alpha: 0.07),
-        ),
-      ],
+      ),
     );
   }
 }
@@ -2713,6 +1552,14 @@ class _JumuaCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // জুমুআ পেজে আমল টিক দিয়ে ফিরলে count সঙ্গে সঙ্গে বদলাবে।
+    return ListenableBuilder(
+      listenable: _deenMetaListenable(),
+      builder: (context, _) => _build(context),
+    );
+  }
+
+  Widget _build(BuildContext context) {
     final done = Hive.isBoxOpen('deen_meta')
         ? JumuaAmal.doneFor(
             Hive.box('deen_meta'),

@@ -19,6 +19,7 @@ import 'package:lifeos/screens/notes_screen.dart';
 import 'package:lifeos/services/deen_seed.dart';
 import 'package:lifeos/theme/app_theme.dart';
 import 'package:lifeos/widgets/slim_glass_card.dart';
+import 'package:lifeos/widgets/multi_box_listenable.dart';
 
 /// নতুন feature গুলোর ঘর — Workspace থেকে এখানে আসা যায়,
 /// মূল পর্দা ভারী হয় না।
@@ -27,6 +28,14 @@ class LifeToolsHubScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // অন্য পর্দা/sheet-এ বদলালে সঙ্গে সঙ্গে refresh।
+    return MultiBoxListenable.boxes(
+      names: const ['life_tools'],
+      builder: (context) => _buildLive(context),
+    );
+  }
+
+  Widget _buildLive(BuildContext context) {
     final c = AppTheme.of(context);
     void go(Widget page) =>
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
@@ -206,19 +215,19 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     final nav = Navigator.of(context);
     switch (hit.kind) {
       case SearchKind.note:
-        nav.push(MaterialPageRoute(builder: (_) => const NotesScreen()));
+        await nav.push(MaterialPageRoute(builder: (_) => const NotesScreen()));
       case SearchKind.task:
-        nav.push(
+        await nav.push(
           MaterialPageRoute(builder: (_) => TaskDetailsScreen(taskId: hit.id)),
         );
       case SearchKind.expense:
-        nav.push(MaterialPageRoute(builder: (_) => const MoneyScreen()));
+        await nav.push(MaterialPageRoute(builder: (_) => const MoneyScreen()));
       case SearchKind.dua:
-        nav.push(MaterialPageRoute(builder: (_) => const DuaScreen()));
+        await nav.push(MaterialPageRoute(builder: (_) => const DuaScreen()));
       case SearchKind.hadith:
-        nav.push(MaterialPageRoute(builder: (_) => const HadithScreen()));
+        await nav.push(MaterialPageRoute(builder: (_) => const HadithScreen()));
       case SearchKind.collection:
-        nav.push(
+        await nav.push(
           MaterialPageRoute(builder: (_) => const CollectionStudioScreen()),
         );
       case SearchKind.surah:
@@ -227,17 +236,22 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
           final idx = int.tryParse(hit.id);
           final surah = surahs.where((s) => s.index == idx).firstOrNull;
           if (surah != null && mounted) {
-            nav.push(
+            await nav.push(
               MaterialPageRoute(
                 builder: (_) => SurahReaderScreen(surah: surah),
               ),
             );
-            return;
           }
         } catch (_) {}
         if (mounted) {
-          nav.push(MaterialPageRoute(builder: (_) => const SurahListScreen()));
+          await nav.push(
+            MaterialPageRoute(builder: (_) => const SurahListScreen()),
+          );
         }
+    }
+    // Edit/delete করে ফিরলে ফলাফল নতুন করে খোঁজো।
+    if (mounted && _controller.text.trim().isNotEmpty) {
+      _onChanged(_controller.text);
     }
   }
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:lifeos/services/arabic_bangla_transliteration.dart';
 import 'package:lifeos/services/arabic_tts.dart';
 import 'package:lifeos/services/deen_seed.dart';
 import 'package:lifeos/services/deen_store.dart';
@@ -16,34 +17,134 @@ class LibraryStyle {
 const _gold = Color(0xFFFFD782);
 
 const duaSectionStyles = <String, LibraryStyle>{
-  'ঘুম ও ঘুম থেকে ওঠা': LibraryStyle([Color(0xFF0D3B2E), Color(0xFF14532D)], _gold, '🌙'),
-  'ওযু ও টয়লেট': LibraryStyle([Color(0xFF0B3B4D), Color(0xFF155E75)], Color(0xFFA5F3FC), '💧'),
-  'ঘরে প্রবেশ/বের হওয়া': LibraryStyle([Color(0xFF3B2F0D), Color(0xFF71551A)], Color(0xFFFDE68A), '🏠'),
-  'মসজিদ ও আযান': LibraryStyle([Color(0xFF3B1D5E), Color(0xFF5B2A86)], Color(0xFFE9D5FF), '🕌'),
-  'সালাতের ভিতরের যিকির': LibraryStyle([Color(0xFF0D3B2E), Color(0xFF1A6B4A)], _gold, '🕋'),
-  'খাবার ও পান': LibraryStyle([Color(0xFF4D2B0B), Color(0xFF92400E)], Color(0xFFFED7AA), '🍽️'),
-  'সফর ও যানবাহন': LibraryStyle([Color(0xFF5E2A1D), Color(0xFF86392A)], Color(0xFFFED7AA), '🧳'),
-  'আবহাওয়া': LibraryStyle([Color(0xFF123A5E), Color(0xFF1D5E86)], Color(0xFFBAE6FD), '🌧️'),
-  'বিপদ ও দুশ্চিন্তা': LibraryStyle([Color(0xFF3D0D2E), Color(0xFF701A4D)], Color(0xFFFBCFE8), '🤲'),
-  'অসুস্থতা ও সুস্থতা': LibraryStyle([Color(0xFF0D3D3B), Color(0xFF14706B)], Color(0xFF99F6E4), '🌿'),
-  'ক্ষমা ও তাওবা': LibraryStyle([Color(0xFF2E0D3B), Color(0xFF4C1D95)], Color(0xFFDDD6FE), '🕊️'),
-  'পরিবার': LibraryStyle([Color(0xFF4D0D1F), Color(0xFF881337)], Color(0xFFFECDD3), '❤️'),
-  'জ্ঞান ও পড়াশোনা': LibraryStyle([Color(0xFF1D2B5E), Color(0xFF2A3F86)], Color(0xFFBFDBFE), '📚'),
-  'রিজিক ও ঋণ': LibraryStyle([Color(0xFF123A5E), Color(0xFF155E75)], Color(0xFFBAE6FD), '💰'),
-  'কুরআনের দোয়া': LibraryStyle([Color(0xFF0A2E22), Color(0xFF14532D)], _gold, '📖'),
-  'দুরুদ ও সালাত': LibraryStyle([Color(0xFF3B0D3B), Color(0xFF701A70)], Color(0xFFF5D0FE), '🌹'),
-  'জুমুআর বিশেষ আমল': LibraryStyle([Color(0xFF3D2E0D), Color(0xFF856404)], Color(0xFFFDE68A), '✨'),
+  'ঘুম ও ঘুম থেকে ওঠা': LibraryStyle(
+    [Color(0xFF0D3B2E), Color(0xFF14532D)],
+    _gold,
+    '🌙',
+  ),
+  'ওযু ও টয়লেট': LibraryStyle(
+    [Color(0xFF0B3B4D), Color(0xFF155E75)],
+    Color(0xFFA5F3FC),
+    '💧',
+  ),
+  'ঘরে প্রবেশ/বের হওয়া': LibraryStyle(
+    [Color(0xFF3B2F0D), Color(0xFF71551A)],
+    Color(0xFFFDE68A),
+    '🏠',
+  ),
+  'মসজিদ ও আযান': LibraryStyle(
+    [Color(0xFF3B1D5E), Color(0xFF5B2A86)],
+    Color(0xFFE9D5FF),
+    '🕌',
+  ),
+  'সালাতের ভিতরের যিকির': LibraryStyle(
+    [Color(0xFF0D3B2E), Color(0xFF1A6B4A)],
+    _gold,
+    '🕋',
+  ),
+  'খাবার ও পান': LibraryStyle(
+    [Color(0xFF4D2B0B), Color(0xFF92400E)],
+    Color(0xFFFED7AA),
+    '🍽️',
+  ),
+  'সফর ও যানবাহন': LibraryStyle(
+    [Color(0xFF5E2A1D), Color(0xFF86392A)],
+    Color(0xFFFED7AA),
+    '🧳',
+  ),
+  'আবহাওয়া': LibraryStyle(
+    [Color(0xFF123A5E), Color(0xFF1D5E86)],
+    Color(0xFFBAE6FD),
+    '🌧️',
+  ),
+  'বিপদ ও দুশ্চিন্তা': LibraryStyle(
+    [Color(0xFF3D0D2E), Color(0xFF701A4D)],
+    Color(0xFFFBCFE8),
+    '🤲',
+  ),
+  'অসুস্থতা ও সুস্থতা': LibraryStyle(
+    [Color(0xFF0D3D3B), Color(0xFF14706B)],
+    Color(0xFF99F6E4),
+    '🌿',
+  ),
+  'ক্ষমা ও তাওবা': LibraryStyle(
+    [Color(0xFF2E0D3B), Color(0xFF4C1D95)],
+    Color(0xFFDDD6FE),
+    '🕊️',
+  ),
+  'পরিবার': LibraryStyle(
+    [Color(0xFF4D0D1F), Color(0xFF881337)],
+    Color(0xFFFECDD3),
+    '❤️',
+  ),
+  'জ্ঞান ও পড়াশোনা': LibraryStyle(
+    [Color(0xFF1D2B5E), Color(0xFF2A3F86)],
+    Color(0xFFBFDBFE),
+    '📚',
+  ),
+  'রিজিক ও ঋণ': LibraryStyle(
+    [Color(0xFF123A5E), Color(0xFF155E75)],
+    Color(0xFFBAE6FD),
+    '💰',
+  ),
+  'কুরআনের দোয়া': LibraryStyle(
+    [Color(0xFF0A2E22), Color(0xFF14532D)],
+    _gold,
+    '📖',
+  ),
+  'দুরুদ ও সালাত': LibraryStyle(
+    [Color(0xFF3B0D3B), Color(0xFF701A70)],
+    Color(0xFFF5D0FE),
+    '🌹',
+  ),
+  'জুমুআর বিশেষ আমল': LibraryStyle(
+    [Color(0xFF3D2E0D), Color(0xFF856404)],
+    Color(0xFFFDE68A),
+    '✨',
+  ),
 };
 
 const hadithTopicStyles = <String, LibraryStyle>{
-  'নিয়ত ও কর্ম': LibraryStyle([Color(0xFF1E2A5A), Color(0xFF2B3A7A)], Color(0xFF93C5FD), '🎯'),
-  'আখলাক ও ব্যবহার': LibraryStyle([Color(0xFF123A4D), Color(0xFF1D5E7A)], Color(0xFFA5F3FC), '🌸'),
-  'যিকির ও ইস্তিগফার': LibraryStyle([Color(0xFF1D3B5E), Color(0xFF2A5E86)], Color(0xFFBAE6FD), '📿'),
-  'নামাজ ও খাঁতি': LibraryStyle([Color(0xFF14265E), Color(0xFF1E3A8A)], Color(0xFFBFDBFE), '🕌'),
-  'দান ও সদকা': LibraryStyle([Color(0xFF0D3B4D), Color(0xFF14708A)], Color(0xFF99F6E4), '🤲'),
-  'পিতা-মাতা ও পরিবার': LibraryStyle([Color(0xFF2A1D5E), Color(0xFF3F2A86)], Color(0xFFDDD6FE), '❤️'),
-  'সতর্কতা ও শিষ্টাচার': LibraryStyle([Color(0xFF1D2B4D), Color(0xFF2A3F70)], Color(0xFFC7D2FE), '🛡️'),
-  'ক্ষমা ও তাওবা': LibraryStyle([Color(0xFF251D5E), Color(0xFF372A86)], Color(0xFFDDD6FE), '🕊️'),
+  'নিয়ত ও কর্ম': LibraryStyle(
+    [Color(0xFF1E2A5A), Color(0xFF2B3A7A)],
+    Color(0xFF93C5FD),
+    '🎯',
+  ),
+  'আখলাক ও ব্যবহার': LibraryStyle(
+    [Color(0xFF123A4D), Color(0xFF1D5E7A)],
+    Color(0xFFA5F3FC),
+    '🌸',
+  ),
+  'যিকির ও ইস্তিগফার': LibraryStyle(
+    [Color(0xFF1D3B5E), Color(0xFF2A5E86)],
+    Color(0xFFBAE6FD),
+    '📿',
+  ),
+  'নামাজ ও খাঁতি': LibraryStyle(
+    [Color(0xFF14265E), Color(0xFF1E3A8A)],
+    Color(0xFFBFDBFE),
+    '🕌',
+  ),
+  'দান ও সদকা': LibraryStyle(
+    [Color(0xFF0D3B4D), Color(0xFF14708A)],
+    Color(0xFF99F6E4),
+    '🤲',
+  ),
+  'পিতা-মাতা ও পরিবার': LibraryStyle(
+    [Color(0xFF2A1D5E), Color(0xFF3F2A86)],
+    Color(0xFFDDD6FE),
+    '❤️',
+  ),
+  'সতর্কতা ও শিষ্টাচার': LibraryStyle(
+    [Color(0xFF1D2B4D), Color(0xFF2A3F70)],
+    Color(0xFFC7D2FE),
+    '🛡️',
+  ),
+  'ক্ষমা ও তাওবা': LibraryStyle(
+    [Color(0xFF251D5E), Color(0xFF372A86)],
+    Color(0xFFDDD6FE),
+    '🕊️',
+  ),
 };
 
 LibraryStyle duaStyle(String section) =>
@@ -52,19 +153,29 @@ LibraryStyle duaStyle(String section) =>
 
 LibraryStyle hadithStyle(String topic) =>
     hadithTopicStyles[topic] ??
-    const LibraryStyle([Color(0xFF1E2A5A), Color(0xFF2B3A7A)], Color(0xFF93C5FD), '📜');
+    const LibraryStyle(
+      [Color(0xFF1E2A5A), Color(0xFF2B3A7A)],
+      Color(0xFF93C5FD),
+      '📜',
+    );
 
 String bnNum(int n) {
   const en = '0123456789';
   const bn = '০১২৩৪৫৬৭৮৯';
-  return n.toString().split('').map((c) => en.contains(c) ? bn[en.indexOf(c)] : c).join();
+  return n
+      .toString()
+      .split('')
+      .map((c) => en.contains(c) ? bn[en.indexOf(c)] : c)
+      .join();
 }
 
 Future<void> copyShare(BuildContext context, String text) async {
   await Clipboard.setData(ClipboardData(text: text));
   if (context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('কপি হয়েছে — যেখানে খুশি পেস্ট করে share করুন')),
+      const SnackBar(
+        content: Text('কপি হয়েছে — যেখানে খুশি পেস্ট করে share করুন'),
+      ),
     );
   }
 }
@@ -180,7 +291,10 @@ class LibraryCard extends StatelessWidget {
                       Row(
                         children: [
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
                             decoration: BoxDecoration(
                               color: style.accent.withValues(alpha: 0.20),
                               borderRadius: BorderRadius.circular(10),
@@ -201,9 +315,12 @@ class LibraryCard extends StatelessWidget {
                               final saved = DeenStore.isBookmarked(bookmarkKey);
                               return IconButton(
                                 visualDensity: VisualDensity.compact,
-                                onPressed: () => DeenStore.toggleBookmark(bookmarkKey),
+                                onPressed: () =>
+                                    DeenStore.toggleBookmark(bookmarkKey),
                                 icon: Icon(
-                                  saved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+                                  saved
+                                      ? Icons.bookmark_rounded
+                                      : Icons.bookmark_border_rounded,
                                   color: saved ? style.accent : Colors.white70,
                                   size: 20,
                                 ),
@@ -253,24 +370,40 @@ class LibraryCard extends StatelessWidget {
                           ),
                         ),
                       ],
-                      if (transliteration.isNotEmpty && !compact)
+                      if (transliteration.isNotEmpty && !compact) ...[
                         Padding(
-                          padding: const EdgeInsets.only(top: 6),
+                          padding: const EdgeInsets.only(top: 10),
                           child: Text(
-                            transliteration,
+                            'বাংলায় উচ্চারণ',
                             textAlign: TextAlign.center,
                             style: TextStyle(
-                              fontSize: 13,
-                              height: 1.6,
-                              color: Colors.white.withValues(alpha: 0.9),
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color: style.accent,
                             ),
                           ),
                         ),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 3),
+                          child: SelectableText(
+                            transliteration,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 16,
+                              height: 1.75,
+                              color: Colors.white.withValues(alpha: 0.95),
+                            ),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 10),
                       _Ornament(style.accent),
                       const SizedBox(height: 10),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.white.withValues(alpha: 0.09),
                           borderRadius: BorderRadius.circular(12),
@@ -292,7 +425,10 @@ class LibraryCard extends StatelessWidget {
                         runSpacing: 8,
                         children: [
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
                             decoration: BoxDecoration(
                               color: style.accent,
                               borderRadius: BorderRadius.circular(10),
@@ -308,13 +444,19 @@ class LibraryCard extends StatelessWidget {
                           ),
                           if (gradeLabel.isNotEmpty) _outlineChip(gradeLabel),
                           if (countLabel != null) _outlineChip(countLabel!),
-                          _actionChip(context, '🔊 শুনুন', () => speakPron(arabic)),
+                          _actionChip(
+                            context,
+                            '🔊 শুনুন',
+                            () => speakPron(arabic),
+                          ),
                           _actionChip(
                             context,
                             '↗ Share',
                             () => copyShare(
                               context,
-                              '$title\n$arabic\n$meaning\n— $source',
+                              '$title\n$arabic\n'
+                              '${transliteration.isEmpty ? '' : 'উচ্চারণ: $transliteration\n'}'
+                              '$meaning\n— $source',
                             ),
                           ),
                         ],
@@ -338,7 +480,10 @@ class LibraryCard extends StatelessWidget {
       border: Border.all(color: Colors.white.withValues(alpha: 0.4)),
       borderRadius: BorderRadius.circular(10),
     ),
-    child: Text(label, style: const TextStyle(fontSize: 11, color: Colors.white)),
+    child: Text(
+      label,
+      style: const TextStyle(fontSize: 11, color: Colors.white),
+    ),
   );
 
   Widget _actionChip(BuildContext context, String label, VoidCallback onTap) =>
@@ -377,6 +522,9 @@ extension HadithCardX on HadithItem {
     title: displayTitle,
     when: displayWhen,
     arabic: arabic,
+    // পুরোনো ২০ হাদিসেও dataset-এ উচ্চারণ নেই — হারাকাত
+    // থেকে অক্ষরভিত্তিক আনুমানিক।
+    transliteration: ArabicBanglaTransliteration.of(arabic),
     meaning: bangla,
     source: sourceLabel,
     gradeLabel: grade,

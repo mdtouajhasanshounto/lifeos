@@ -12,6 +12,7 @@ import 'package:lifeos/services/pray_times.dart';
 import 'package:lifeos/services/prayer_day_service.dart';
 import 'package:lifeos/theme/app_theme.dart';
 import 'package:lifeos/widgets/app_background.dart';
+import 'package:lifeos/widgets/multi_box_listenable.dart';
 import 'package:lifeos/widgets/entrance_item.dart';
 import 'package:lifeos/widgets/salah_cards.dart';
 
@@ -80,7 +81,10 @@ class _SalahScreenState extends State<SalahScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _header(context, c),
+            MultiBoxListenable.boxes(
+              names: const ['deen_settings'],
+              builder: (context) => _header(context, c),
+            ),
             Expanded(
               child: ListenableBuilder(
                 listenable: Listenable.merge([

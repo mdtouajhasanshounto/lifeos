@@ -27,6 +27,8 @@ import 'package:lifeos/widgets/app_background.dart';
 import 'package:lifeos/widgets/beautified_tree_card.dart';
 import 'package:lifeos/widgets/command_sheet.dart';
 import 'package:lifeos/widgets/markup_text.dart';
+import 'package:lifeos/widgets/multi_box_listenable.dart';
+import 'package:lifeos/widgets/private_note_lock.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:lifeos/services/clipboard_capture.dart';
@@ -698,9 +700,15 @@ class _NotesScreenState extends State<NotesScreen> {
   }
 
   Widget _list(AppColors c) {
-    return ValueListenableBuilder(
-      valueListenable: Hive.box<Note>('notes').listenable(),
-      builder: (context, Box<Note> box, _) {
+    // private/tag/serial/done থাকে note_meta box-এ — শুধু notes
+    // শুনলে ব্যক্তিগত নোট চালু করলে তালিকায় সঙ্গে সঙ্গে দেখায় না।
+    return MultiBoxListenable(
+      listenables: [
+        Hive.box<Note>('notes').listenable(),
+        Hive.box('note_meta').listenable(),
+      ],
+      builder: (context) {
+        final box = Hive.box<Note>('notes');
         final all = box.values.where((n) => !n.isArchived).toList();
         final folders = <String>{
           YoutubeScriptNotes.folderName,
@@ -1547,115 +1555,14 @@ class _NotePreviewPageState extends State<NotePreviewPage> {
 
   Future<void> _promptPin() async {
     if (!mounted) return;
-    final c = AppTheme.of(context);
-    if (!NoteMeta.hasPin) {
-      // PIN-ই সেট নেই অথচ private চিহ্ন আছে — editor-এর মতোই আগে PIN
-      // সেট করিয়ে তারপর খোলে, লেখা ফাঁস হয় না।
-      final ctrl = TextEditingController();
-      final created = await _pinDialog(
-        c,
-        title: 'নতুন ভল্ট PIN সেট করুন',
-        subtitle: 'ব্যক্তিগত নোট আনলক করতে এই PIN লাগবে',
-        controller: ctrl,
-        confirm: (v) async {
-          if (v.length < 4) return 'অন্তত ৪ সংখ্যা দিন';
-          NoteMeta.setPin(v);
-          return null;
-        },
-      );
-      if (!mounted) return;
-      if (created == true) {
-        setState(() => _unlocked = true);
-      } else {
-        Navigator.pop(context);
-      }
-      return;
-    }
-    final ctrl = TextEditingController();
-    final ok = await _pinDialog(
-      c,
-      title: 'ব্যক্তিগত নোট',
-      subtitle: 'PIN দিন',
-      controller: ctrl,
-      confirm: (v) async => NoteMeta.verifyPin(v) ? null : 'ভুল PIN',
-    );
+    // PIN সেট না থাকলে আগে নতুন PIN বসিয়ে তারপর খোলে, লেখা ফাঁস হয় না।
+    final ok = await showPrivateNoteLock(context, createPin: !NoteMeta.hasPin);
     if (!mounted) return;
     if (ok == true) {
       setState(() => _unlocked = true);
     } else {
       Navigator.pop(context);
     }
-  }
-
-  Future<bool?> _pinDialog(
-    AppColors c, {
-    required String title,
-    required String subtitle,
-    required TextEditingController controller,
-    required Future<String?> Function(String) confirm,
-  }) {
-    return showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: c.surfaceColor,
-        title: Text(
-          title,
-          style: TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w700,
-            color: c.textPrimary,
-          ),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              subtitle,
-              style: TextStyle(fontSize: 13, color: c.textSecondary),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: controller,
-              keyboardType: TextInputType.number,
-              obscureText: true,
-              autofocus: true,
-              maxLength: 8,
-              style: TextStyle(color: c.textPrimary),
-              decoration: const InputDecoration(hintText: '••••'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text('বাতিল', style: TextStyle(color: c.textSecondary)),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              final err = await confirm(controller.text);
-              if (err == null) {
-                if (ctx.mounted) Navigator.pop(ctx, true);
-              } else if (ctx.mounted) {
-                ScaffoldMessenger.of(ctx).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      err,
-                      style: const TextStyle(color: Colors.white),
-                    ),
-                  ),
-                );
-              }
-            },
-            style: ElevatedButton.styleFrom(backgroundColor: c.primary),
-            child: const Text(
-              'চালিয়ে যান',
-              style: TextStyle(color: Colors.white),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 
   String _bn(int v) {
@@ -2648,6 +2555,31 @@ class _NoteEditorSheetState extends State<_NoteEditorSheet> {
     _setIssues(_issues.where((i) => i != issue).toList());
   }
 
+  /// সব ভুল + বড় হাতের একবারে — আগে-পরে দেখিয়ে অনুমোদনে।
+  Future<void> _fixAllWithPreview() async {
+    final before = _contentCtrl.text;
+    var issues = _issues;
+    if (issues.isEmpty) issues = NoteAi.checkOffline(before);
+    final (after, count) = NoteAi.applyAllIssues(before, issues);
+    if (count == 0 || after == before) {
+      _snack('ঠিক করার মতো ভুল পাওয়া যায়নি');
+      return;
+    }
+    await _showBeforeAfter(
+      title: 'সব একবারে ঠিক করুন ($countটি)',
+      before: before,
+      after: after,
+      usedOnline: false,
+      applyLabel: 'সব ঠিক বসান',
+      onAgain: _fixAllWithPreview,
+    );
+    if (mounted) {
+      _lastCheckedText = '';
+      _setIssues(NoteAi.checkOffline(_contentCtrl.text));
+      _scheduleIssueCheck();
+    }
+  }
+
   /// ✨ AI বোতাম — সাজাও ধরন, Banglish, ভুল যাচাই।
   Future<void> _openNoteAi() async {
     final text = _contentCtrl.text.trim();
@@ -3059,11 +2991,119 @@ class _NoteEditorSheetState extends State<_NoteEditorSheet> {
   }
 
   /// ভুলের কার্ড + Banglish প্রস্তাব + undo — editor-এর নিচে।
-  Widget _noteAiBar(AppColors c) {
+  Widget _noteAiBar(AppColors c, {bool compact = false}) {
     final issue = _selectedIssue;
     final banglish = NoteAi.looksBanglish(_contentCtrl.text);
     if (issue == null && !banglish && _undoStack.isEmpty && !_checkingIssues) {
       return const SizedBox.shrink();
+    }
+    // Keyboard খোলা থাকলে এক লাইনের compact বার — লেখার জায়গা বড় থাকে।
+    if (compact) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Column(
+          children: [
+            if (issue != null)
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: c.cardColor,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: c.highPriority),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${_issues.length}টি ভুল পাওয়া গেছে',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                          color: c.highPriority,
+                        ),
+                      ),
+                    ),
+                    if (_undoStack.isNotEmpty)
+                      TextButton(
+                        onPressed: _undoAi,
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          foregroundColor: c.textPrimary,
+                        ),
+                        child: const Text('আগেরটা ফেরত'),
+                      ),
+                    FilledButton.icon(
+                      onPressed: _fixAllWithPreview,
+                      icon: const Icon(Icons.done_all_rounded, size: 17),
+                      label: const Text(
+                        'সব একবারে ঠিক',
+                        style: TextStyle(fontWeight: FontWeight.w900),
+                      ),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: c.income,
+                        foregroundColor: Colors.black,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 6,
+                        ),
+                        minimumSize: const Size(0, 32),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            if (banglish)
+              Container(
+                margin: const EdgeInsets.only(top: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 2,
+                ),
+                decoration: BoxDecoration(
+                  color: c.cardColor,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: c.textSecondary.withValues(alpha: 0.25),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Banglish লেখা — বাংলায় করবেন?',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: c.textPrimary,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: _banglishWithPreview,
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      child: Text(
+                        'বাংলায় করুন',
+                        style: TextStyle(
+                          color: c.highPriority,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      );
     }
     return Padding(
       padding: const EdgeInsets.only(top: 8),
@@ -3156,6 +3196,28 @@ class _NoteEditorSheetState extends State<_NoteEditorSheet> {
                         ),
                     ],
                   ),
+                  if (_issues.length > 1) ...[
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: _fixAllWithPreview,
+                        icon: const Icon(Icons.done_all_rounded, size: 18),
+                        label: Text(
+                          'সব একবারে ঠিক করুন (${_issues.length}টি)',
+                          style: const TextStyle(fontWeight: FontWeight.w900),
+                        ),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: c.income,
+                          foregroundColor: Colors.black,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 10),
                   Row(
                     children: [
@@ -4382,117 +4444,14 @@ class _NoteEditorSheetState extends State<_NoteEditorSheet> {
 
   Future<void> _promptPin() async {
     if (!mounted) return;
-    final c = widget.c;
-    if (!NoteMeta.hasPin) {
-      final p1 = TextEditingController();
-      final created = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => _pinDialog(
-          ctx,
-          c,
-          title: 'নতুন ভল্ট PIN সেট করুন',
-          subtitle: 'ব্যক্তিগত নোট আনলক করতে এই PIN লাগবে',
-          confirm: (v) async {
-            if (v.length < 4) {
-              return 'অন্তত ৪ সংখ্যা দিন';
-            }
-            NoteMeta.setPin(v);
-            return null;
-          },
-          controller: p1,
-        ),
-      );
-      if (created == true) {
-        setState(() => _unlocked = true);
-      } else {
-        Navigator.pop(context);
-      }
-      return;
-    }
-    final ctrl = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => _pinDialog(
-        ctx,
-        c,
-        title: 'ব্যক্তিগত নোট',
-        subtitle: 'PIN দিন',
-        confirm: (v) async => NoteMeta.verifyPin(v) ? null : 'ভুল PIN',
-        controller: ctrl,
-      ),
-    );
+    // PIN সেট না থাকলে আগে নতুন PIN বসিয়ে তারপর খোলে, লেখা ফাঁস হয় না।
+    final ok = await showPrivateNoteLock(context, createPin: !NoteMeta.hasPin);
+    if (!mounted) return;
     if (ok == true) {
       setState(() => _unlocked = true);
     } else {
       Navigator.pop(context);
     }
-  }
-
-  Widget _pinDialog(
-    BuildContext ctx,
-    AppColors c, {
-    required String title,
-    required String subtitle,
-    required Future<String?> Function(String) confirm,
-    required TextEditingController controller,
-  }) {
-    return AlertDialog(
-      backgroundColor: c.surfaceColor,
-      title: Text(
-        title,
-        style: const TextStyle(
-          fontSize: 17,
-          fontWeight: FontWeight.w700,
-          color: Colors.black,
-        ),
-      ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            subtitle,
-            style: TextStyle(fontSize: 13, color: c.textSecondary),
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: controller,
-            keyboardType: TextInputType.number,
-            obscureText: true,
-            autofocus: true,
-            maxLength: 8,
-            decoration: const InputDecoration(hintText: '••••'),
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, false),
-          child: Text('বাতিল', style: TextStyle(color: c.textSecondary)),
-        ),
-        ElevatedButton(
-          onPressed: () async {
-            final err = await confirm(controller.text);
-            if (err == null) {
-              if (ctx.mounted) Navigator.pop(ctx, true);
-            } else if (ctx.mounted) {
-              ScaffoldMessenger.of(ctx).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    err,
-                    style: const TextStyle(color: Colors.white),
-                  ),
-                ),
-              );
-            }
-          },
-          style: ElevatedButton.styleFrom(backgroundColor: c.primary),
-          child: const Text(
-            'চালিয়ে যান',
-            style: TextStyle(color: Colors.white),
-          ),
-        ),
-      ],
-    );
   }
 
   Future<void> _openOptions() async {
@@ -5566,6 +5525,10 @@ class _NoteEditorSheetState extends State<_NoteEditorSheet> {
         .length;
     final progress = checklistProgress(_contentCtrl.text);
 
+    final screenH = MediaQuery.sizeOf(context).height;
+    final kb = MediaQuery.viewInsetsOf(context).bottom;
+    final keyboardOpen = kb > 0;
+
     Widget headerBtn(
       IconData icon,
       String tip,
@@ -5584,8 +5547,8 @@ class _NoteEditorSheetState extends State<_NoteEditorSheet> {
             onTap: fn,
             borderRadius: BorderRadius.circular(11),
             child: Container(
-              width: 37,
-              height: 37,
+              width: keyboardOpen ? 34 : 37,
+              height: keyboardOpen ? 34 : 37,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(11),
@@ -5595,270 +5558,338 @@ class _NoteEditorSheetState extends State<_NoteEditorSheet> {
                       : Colors.white.withValues(alpha: c.isLight ? 0.55 : 0.1),
                 ),
               ),
-              child: Icon(icon, size: 19, color: color ?? c.textPrimary),
+              child: Icon(
+                icon,
+                size: keyboardOpen ? 18 : 19,
+                color: color ?? c.textPrimary,
+              ),
             ),
           ),
         ),
       );
     }
 
-    return Container(
-      height: MediaQuery.of(context).size.height * 0.94,
-      decoration: BoxDecoration(
-        color: c.surfaceColor,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      child: ClipRRect(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-        child: Stack(
-          children: [
-            Positioned(
-              right: -14,
-              top: -16,
-              child: RepaintBoundary(
-                child: _SwayingNoteDecor(
-                  icon: Icons.local_florist_rounded,
-                  color: accent,
+    // Modal sheet নিজে keyboard-এর ওপরে ওঠে না; শুধু height কমালে
+    // নিচের অংশ keyboard-এর পেছনে ঢাকা পড়ে দৃশ্যমান অংশ ছোট হতো।
+    // তাই keyboard-এর সমান bottom padding দিয়ে sheet-কে ঠিক ওপরে
+    // তুলে, ওপরে মাত্র ৮px ফাঁক রেখে প্রায় পুরো জায়গা দেওয়া হয়।
+    final sheetH = keyboardOpen ? screenH - kb - 8 : screenH * 0.94;
+    return Padding(
+      padding: EdgeInsets.only(bottom: kb),
+      child: Container(
+        height: sheetH,
+        decoration: BoxDecoration(
+          color: c.surfaceColor,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+        child: ClipRRect(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+          child: Stack(
+            children: [
+              Positioned(
+                right: -14,
+                top: -16,
+                child: RepaintBoundary(
+                  child: _SwayingNoteDecor(
+                    icon: Icons.local_florist_rounded,
+                    color: accent,
+                  ),
                 ),
               ),
-            ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                18,
-                10,
-                18,
-                12 + MediaQuery.viewInsetsOf(context).bottom,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 42,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: c.textSecondary.withValues(alpha: 0.35),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      headerBtn(
-                        Icons.keyboard_arrow_down_rounded,
-                        'বন্ধ করুন (auto-save হয়)',
-                        _close,
-                      ),
-                      const SizedBox(width: 8),
-                      AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 250),
-                        child: Row(
-                          key: ValueKey(_dirty),
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              _dirty
-                                  ? Icons.sync_rounded
-                                  : Icons.check_circle_rounded,
-                              size: 14,
-                              color: _dirty ? c.textSecondary : c.income,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              _dirty ? 'সংরক্ষণ হচ্ছে…' : 'সংরক্ষিত',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                                color: c.textSecondary,
-                              ),
-                            ),
-                          ],
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  18,
+                  keyboardOpen ? 6 : 10,
+                  18,
+                  keyboardOpen ? 8 : 12,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 42,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: c.textSecondary.withValues(alpha: 0.35),
+                          borderRadius: BorderRadius.circular(2),
                         ),
                       ),
-                      const Spacer(),
-                      headerBtn(
-                        _pinned
-                            ? Icons.push_pin_rounded
-                            : Icons.push_pin_outlined,
-                        _pinned ? 'পিন খুলুন' : 'পিন করুন',
-                        () {
-                          setState(() => _pinned = !_pinned);
-                          _markDirty();
-                        },
-                        color: _pinned ? accent : null,
-                        active: _pinned,
-                      ),
-                      const SizedBox(width: 7),
-                      headerBtn(
-                        _preview
-                            ? Icons.edit_rounded
-                            : Icons.visibility_rounded,
-                        _preview ? 'লিখুন' : 'প্রিভিউ (টিক দেওয়া যায়)',
-                        () => setState(() => _preview = !_preview),
-                        active: _preview,
-                      ),
-                      const SizedBox(width: 7),
-                      if (_aiLoading)
-                        SizedBox(
-                          width: 37,
-                          height: 37,
-                          child: Center(
-                            child: SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: c.glow,
-                              ),
-                            ),
-                          ),
-                        )
-                      else
+                    ),
+                    SizedBox(height: keyboardOpen ? 6 : 12),
+                    Row(
+                      children: [
                         headerBtn(
-                          Icons.auto_awesome_rounded,
-                          'AI সাজাও / ভুল ঠিক',
-                          _openNoteAi,
-                          color: c.glow,
+                          Icons.keyboard_arrow_down_rounded,
+                          'বন্ধ করুন (auto-save হয়)',
+                          _close,
                         ),
-                      const SizedBox(width: 7),
-                      headerBtn(
-                        Icons.more_horiz_rounded,
-                        'অপশন (ট্যাগ, ফোল্ডার, রং…)',
-                        _openOptions,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _titleCtrl,
-                    autofocus: _isNew,
-                    maxLines: 2,
-                    style: TextStyle(
-                      fontSize: 23,
-                      height: 1.25,
-                      fontWeight: FontWeight.w800,
-                      color: c.textPrimary,
-                    ),
-                    decoration: InputDecoration(
-                      hintText: 'শিরোনাম',
-                      hintStyle: TextStyle(
-                        color: c.textSecondary.withValues(alpha: 0.6),
-                      ),
-                      border: InputBorder.none,
-                      isDense: true,
-                      contentPadding: EdgeInsets.zero,
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        '${DateFormat('d MMM yyyy').format(widget.note?.updatedAt ?? DateTime.now())} · $words শব্দ',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: c.textSecondary,
-                        ),
-                      ),
-                      if (progress.total > 0)
-                        Text(
-                          '☑ ${progress.done}/${progress.total}',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            color: accent,
+                        const SizedBox(width: 8),
+                        AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 250),
+                          child: Row(
+                            key: ValueKey(_dirty),
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                _dirty
+                                    ? Icons.sync_rounded
+                                    : Icons.check_circle_rounded,
+                                size: 14,
+                                color: _dirty ? c.textSecondary : c.income,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                _dirty ? 'সংরক্ষণ হচ্ছে…' : 'সংরক্ষিত',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: c.textSecondary,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      GestureDetector(
-                        onTap: _pickFolder,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.folder_rounded,
-                              size: 13,
+                        const Spacer(),
+                        headerBtn(
+                          _pinned
+                              ? Icons.push_pin_rounded
+                              : Icons.push_pin_outlined,
+                          _pinned ? 'পিন খুলুন' : 'পিন করুন',
+                          () {
+                            setState(() => _pinned = !_pinned);
+                            _markDirty();
+                          },
+                          color: _pinned ? accent : null,
+                          active: _pinned,
+                        ),
+                        const SizedBox(width: 7),
+                        headerBtn(
+                          _preview
+                              ? Icons.edit_rounded
+                              : Icons.visibility_rounded,
+                          _preview ? 'লিখুন' : 'প্রিভিউ (টিক দেওয়া যায়)',
+                          () => setState(() => _preview = !_preview),
+                          active: _preview,
+                        ),
+                        const SizedBox(width: 7),
+                        if (_aiLoading)
+                          SizedBox(
+                            width: 37,
+                            height: 37,
+                            child: Center(
+                              child: SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: c.glow,
+                                ),
+                              ),
+                            ),
+                          )
+                        else
+                          headerBtn(
+                            Icons.auto_awesome_rounded,
+                            'AI সাজাও / ভুল ঠিক',
+                            _openNoteAi,
+                            color: c.glow,
+                          ),
+                        const SizedBox(width: 7),
+                        headerBtn(
+                          Icons.more_horiz_rounded,
+                          'অপশন (ট্যাগ, ফোল্ডার, রং…)',
+                          _openOptions,
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: keyboardOpen ? 4 : 10),
+                    TextField(
+                      controller: _titleCtrl,
+                      autofocus: _isNew,
+                      maxLines: kb > 0 ? 1 : 2,
+                      scrollPadding: const EdgeInsets.only(bottom: 120),
+                      style: TextStyle(
+                        fontSize: keyboardOpen ? 20 : 23,
+                        height: 1.25,
+                        fontWeight: FontWeight.w800,
+                        color: c.textPrimary,
+                      ),
+                      decoration: InputDecoration(
+                        hintText: 'শিরোনাম',
+                        hintStyle: TextStyle(
+                          color: c.textSecondary.withValues(alpha: 0.6),
+                        ),
+                        border: InputBorder.none,
+                        isDense: true,
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ),
+                    if (kb == 0) const SizedBox(height: 5),
+                    if (kb == 0)
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            '${DateFormat('d MMM yyyy').format(widget.note?.updatedAt ?? DateTime.now())} · $words শব্দ',
+                            style: TextStyle(
+                              fontSize: 11.5,
                               color: c.textSecondary,
                             ),
-                            const SizedBox(width: 4),
+                          ),
+                          if (progress.total > 0)
                             Text(
-                              _folder ?? 'ফোল্ডার',
+                              '☑ ${progress.done}/${progress.total}',
                               style: TextStyle(
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w700,
-                                color: c.textSecondary,
+                                color: accent,
                               ),
                             ),
-                          ],
-                        ),
-                      ),
-                      for (final t in _tags)
-                        Text(
-                          '#$t',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            color: accent,
+                          GestureDetector(
+                            onTap: _pickFolder,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.folder_rounded,
+                                  size: 13,
+                                  color: c.textSecondary,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  _folder ?? 'ফোল্ডার',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: c.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Divider(
-                    height: 1,
-                    color: Colors.white.withValues(
-                      alpha: c.isLight ? 0.5 : 0.09,
+                          for (final t in _tags)
+                            Text(
+                              '#$t',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: accent,
+                              ),
+                            ),
+                        ],
+                      ),
+                    SizedBox(height: keyboardOpen ? 4 : 8),
+                    Divider(
+                      height: 1,
+                      color: Colors.white.withValues(
+                        alpha: c.isLight ? 0.5 : 0.09,
+                      ),
                     ),
-                  ),
-                  _mediaStrip(),
-                  if (!_preview && _suggestions.isNotEmpty) _suggestionBar(c),
-                  Expanded(child: _editorBody(c)),
-                  if (!_preview) _noteAiBar(c),
-                  if (!_preview) ...[const SizedBox(height: 8), _toolbar()],
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      if (_created)
-                        headerBtn(
-                          Icons.delete_outline_rounded,
-                          'মুছে ফেলুন',
-                          _deleteNote,
-                          color: c.expense,
+                    _mediaStrip(),
+                    if (!_preview && _suggestions.isNotEmpty) _suggestionBar(c),
+                    Expanded(child: _editorBody(c)),
+                    if (!_preview)
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxHeight: keyboardOpen ? 118 : 320,
                         ),
-                      const Spacer(),
-                      FilledButton.icon(
-                        onPressed: _close,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: c.primary,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 18,
-                            vertical: 11,
-                          ),
-                        ),
-                        icon: const Icon(
-                          Icons.check_rounded,
-                          size: 17,
-                          color: Colors.white,
-                        ),
-                        label: const Text(
-                          'হয়ে গেছে',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w800,
-                          ),
+                        child: SingleChildScrollView(
+                          child: _noteAiBar(c, compact: keyboardOpen),
                         ),
                       ),
+                    if (keyboardOpen && !_preview) ...[
+                      const SizedBox(height: 6),
+                      // Keyboard-এর সময় toolbar ও "হয়ে গেছে" এক সারিতে —
+                      // আলাদা সারির জায়গাটা লেখার ঘর পায়।
+                      Row(
+                        children: [
+                          if (_created) ...[
+                            headerBtn(
+                              Icons.delete_outline_rounded,
+                              'মুছে ফেলুন',
+                              _deleteNote,
+                              color: c.expense,
+                            ),
+                            const SizedBox(width: 6),
+                          ],
+                          Expanded(child: _toolbar()),
+                          const SizedBox(width: 8),
+                          FilledButton.icon(
+                            onPressed: _close,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: c.primary,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
+                            ),
+                            icon: const Icon(
+                              Icons.check_rounded,
+                              size: 16,
+                              color: Colors.white,
+                            ),
+                            label: const Text(
+                              'হয়ে গেছে',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ] else ...[
+                      if (!_preview) ...[const SizedBox(height: 8), _toolbar()],
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          if (_created)
+                            headerBtn(
+                              Icons.delete_outline_rounded,
+                              'মুছে ফেলুন',
+                              _deleteNote,
+                              color: c.expense,
+                            ),
+                          const Spacer(),
+                          FilledButton.icon(
+                            onPressed: _close,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: c.primary,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 18,
+                                vertical: 11,
+                              ),
+                            ),
+                            icon: const Icon(
+                              Icons.check_rounded,
+                              size: 17,
+                              color: Colors.white,
+                            ),
+                            label: const Text(
+                              'হয়ে গেছে',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -5976,11 +6007,19 @@ class _NoteEditorSheetState extends State<_NoteEditorSheet> {
         ),
       );
     }
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     return TextField(
       controller: _contentCtrl,
       scrollController: _editorScroll,
       maxLines: null,
       expands: true,
+      // Cursor যেন toolbar/keyboard-এর কাছে ঢাকা না পড়ে —
+      // লিখতে লিখতে নিজে scroll করে cursor দৃশ্যমান রাখে।
+      // Keyboard খোলা থাকলে বাড়তি ফাঁক কম, লেখার জায়গা বেশি।
+      scrollPadding: EdgeInsets.only(
+        top: keyboardOpen ? 36 : 60,
+        bottom: keyboardOpen ? 36 : 160,
+      ),
       textAlignVertical: TextAlignVertical.top,
       style: TextStyle(fontSize: 15, height: 1.6, color: c.textPrimary),
       decoration: InputDecoration(
@@ -5990,7 +6029,10 @@ class _NoteEditorSheetState extends State<_NoteEditorSheet> {
           fontSize: 14,
         ),
         border: InputBorder.none,
-        contentPadding: const EdgeInsets.only(top: 12),
+        contentPadding: EdgeInsets.only(
+          top: 10,
+          bottom: keyboardOpen ? 24 : 90,
+        ),
       ),
     );
   }

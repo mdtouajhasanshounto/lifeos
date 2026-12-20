@@ -57,10 +57,32 @@ class _ArabicJourneyScreenState extends State<ArabicJourneyScreen> {
   /// আজ ধরা পড়বে এমন পুনরাল্লাপ এককের সংখ্যা।
   int _dueReview = 0;
 
+  late final Listenable _dataListenable = Listenable.merge([
+    Hive.box('deen_arabic').listenable(),
+    Hive.box('deen_review').listenable(),
+    Hive.box('memorization').listenable(),
+  ]);
+  bool _reloading = false;
+
+  void _onDataChanged() {
+    // Practice থেকে ফিরলে/নিজের বোতামে বদলালে cached সংখ্যা
+    // পুরোনো থাকত — data বদলালেই আবার হিসাব।
+    if (_reloading || !mounted) return;
+    _reloading = true;
+    _load().whenComplete(() => _reloading = false);
+  }
+
   @override
   void initState() {
     super.initState();
+    _dataListenable.addListener(_onDataChanged);
     _load();
+  }
+
+  @override
+  void dispose() {
+    _dataListenable.removeListener(_onDataChanged);
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -441,8 +463,9 @@ class _ArabicJourneyScreenState extends State<ArabicJourneyScreen> {
   Widget _todayAmalCard(AppColors c) {
     final key = DeenStore.dayKey(DateTime.now());
     final log = DeenStore.dayLog(key);
-    final salahDone =
-        DeenStore.prayers.where((p) => log[p]?.done ?? false).length;
+    final salahDone = DeenStore.prayers
+        .where((p) => log[p]?.done ?? false)
+        .length;
     final dhikr = DeenStore.adhkarDoneToday();
     final morning = _adhkar.where((a) => a.isMorning);
     final evening = _adhkar.where((a) => a.isEvening);
@@ -479,7 +502,8 @@ class _ArabicJourneyScreenState extends State<ArabicJourneyScreen> {
                 c,
                 icon: Icons.mosque_rounded,
                 label: 'নামাজ',
-                value: '${_bnNum(salahDone)}/${_bnNum(DeenStore.prayers.length)}',
+                value:
+                    '${_bnNum(salahDone)}/${_bnNum(DeenStore.prayers.length)}',
                 done: salahDone >= DeenStore.prayers.length,
               ),
               const SizedBox(height: 10),
@@ -527,11 +551,17 @@ class _ArabicJourneyScreenState extends State<ArabicJourneyScreen> {
                 done: DeenStore.memorizedTodayIds().isNotEmpty,
               ),
               const SizedBox(height: 12),
-              Divider(height: 1, color: c.textSecondary.withValues(alpha: 0.12)),
+              Divider(
+                height: 1,
+                color: c.textSecondary.withValues(alpha: 0.12),
+              ),
               const SizedBox(height: 4),
               _reviewRow(c),
               const SizedBox(height: 6),
-              Divider(height: 1, color: c.textSecondary.withValues(alpha: 0.12)),
+              Divider(
+                height: 1,
+                color: c.textSecondary.withValues(alpha: 0.12),
+              ),
               const SizedBox(height: 4),
               _todayDuaRow(c),
             ],
@@ -548,9 +578,8 @@ class _ArabicJourneyScreenState extends State<ArabicJourneyScreen> {
       color: Colors.transparent,
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => const DuaScreen()),
-        ),
+        onTap: () => Navigator.of(context)
+            .push(MaterialPageRoute<void>(builder: (_) => const DuaScreen())),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 6),
           child: Row(
@@ -574,12 +603,19 @@ class _ArabicJourneyScreenState extends State<ArabicJourneyScreen> {
                         s.reason,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 10.5, color: c.textSecondary),
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          color: c.textSecondary,
+                        ),
                       ),
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right_rounded, size: 17, color: c.textSecondary),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 17,
+                color: c.textSecondary,
+              ),
             ],
           ),
         ),
@@ -711,52 +747,52 @@ class _ArabicJourneyScreenState extends State<ArabicJourneyScreen> {
           borderRadius: BorderRadius.circular(12),
           onTap: _catTarget(cat.label),
           child: Row(
-        children: [
-          Text(cat.emoji, style: const TextStyle(fontSize: 18)),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  cat.label,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w800,
-                    color: c.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    value: pct,
-                    minHeight: 5,
-                    backgroundColor: c.surfaceColor,
-                    valueColor: AlwaysStoppedAnimation<Color>(
-                      pct >= 0.8 ? c.lowPriority : c.glow,
+            children: [
+              Text(cat.emoji, style: const TextStyle(fontSize: 18)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      cat.label,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: c.textPrimary,
+                      ),
                     ),
-                  ),
+                    const SizedBox(height: 5),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: pct,
+                        minHeight: 5,
+                        backgroundColor: c.surfaceColor,
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          pct >= 0.8 ? c.lowPriority : c.glow,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                '${_bnNum(cat.known)}/${_bnNum(cat.total)}',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: c.textSecondary,
+                ),
+              ),
+              if (cat.hard > 0) ...[
+                const SizedBox(width: 6),
+                Text(
+                  '⚠️${_bnNum(cat.hard)}',
+                  style: TextStyle(fontSize: 11, color: c.mediumPriority),
                 ),
               ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          Text(
-            '${_bnNum(cat.known)}/${_bnNum(cat.total)}',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              color: c.textSecondary,
-            ),
-          ),
-          if (cat.hard > 0) ...[
-            const SizedBox(width: 6),
-            Text(
-              '⚠️${_bnNum(cat.hard)}',
-              style: TextStyle(fontSize: 11, color: c.mediumPriority),
-            ),
-          ],
               if (_catTarget(cat.label) != null)
                 Icon(
                   Icons.chevron_right_rounded,
@@ -774,25 +810,20 @@ class _ArabicJourneyScreenState extends State<ArabicJourneyScreen> {
   VoidCallback? _catTarget(String label) {
     switch (label) {
       case 'দুআ':
-        return () => Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => const DuaScreen()),
-        );
+        return () => Navigator.of(context)
+            .push(MaterialPageRoute<void>(builder: (_) => const DuaScreen()));
       case 'অক্ষর চেনা':
-        return () => Navigator.of(context).push(
-          FadeRoute(const AlphabetScreen()),
-        );
+        return () =>
+            Navigator.of(context).push(FadeRoute(const AlphabetScreen()));
       case 'হরকত':
-        return () => Navigator.of(context).push(
-          FadeRoute(const ArabicHarakatScreen()),
-        );
+        return () =>
+            Navigator.of(context).push(FadeRoute(const ArabicHarakatScreen()));
       case 'শব্দ চর্চা':
-        return () => Navigator.of(context).push(
-          FadeRoute(const ArabicWordsScreen()),
-        );
+        return () =>
+            Navigator.of(context).push(FadeRoute(const ArabicWordsScreen()));
       case 'কুরআন শব্দ':
-        return () => Navigator.of(context).push(
-          FadeRoute(const QuranWordsScreen()),
-        );
+        return () =>
+            Navigator.of(context).push(FadeRoute(const QuranWordsScreen()));
       default:
         return null;
     }

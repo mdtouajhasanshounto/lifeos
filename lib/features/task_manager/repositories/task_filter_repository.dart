@@ -1,4 +1,5 @@
-import 'package:hive/hive.dart';
+import 'package:flutter/foundation.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 
 import 'task_manager_boxes.dart';
 
@@ -8,6 +9,8 @@ class TaskFilterRepository {
 
   static Box<dynamic> get _box =>
       TaskManagerBoxes.box(TaskManagerBoxes.filters);
+
+  static Listenable get listenable => _box.listenable();
 
   static List<SavedTaskFilter> all() {
     final out = <SavedTaskFilter>[];

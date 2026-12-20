@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:lifeos/services/bazar.dart';
 import 'package:lifeos/theme/app_theme.dart';
 import 'package:lifeos/widgets/app_background.dart';
+import 'package:lifeos/widgets/multi_box_listenable.dart';
 
 /// 🛒 বাজার — তারিখ/title অনুযায়ী তালিকা folder, পণ্যের সাজানো তালিকা,
 /// গাছ-আকারের checkbox বাছাই, বিভাগ অনুযায়ী হিসাব, Money link।
@@ -30,22 +31,34 @@ class _BazarHomeScreenState extends State<BazarHomeScreen> {
     if (!mounted || title == null) return;
     final list = BazarStore.newList(title: title);
     BazarStore.saveList(list);
-    await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => BazarListScreen(listId: list.id)),
-    );
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => BazarListScreen(listId: list.id)));
     _refresh();
   }
 
   @override
   Widget build(BuildContext context) {
+    // অন্য পর্দা থেকে তালিকা/স্টক বদলালে সঙ্গে সঙ্গে দেখাবে।
+    return MultiBoxListenable.boxes(
+      names: const ['bazar', 'inventory'],
+      builder: (context) => _build(context),
+    );
+  }
+
+  Widget _build(BuildContext context) {
     final c = AppTheme.of(context);
     final lists = BazarStore.lists();
     final monthTotal = BazarStore.monthTotal(DateTime.now());
     final body = ListView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 30),
       children: [
-        _header(c, '🛒 বাজার', 'তারিখ অনুযায়ী তালিকা, দামসহ হিসাব',
-            showBack: !widget.embedded),
+        _header(
+          c,
+          '🛒 বাজার',
+          'তারিখ অনুযায়ী তালিকা, দামসহ হিসাব',
+          showBack: !widget.embedded,
+        ),
         const SizedBox(height: 12),
         Row(
           children: [
@@ -116,9 +129,7 @@ class _BazarHomeScreenState extends State<BazarHomeScreen> {
         ],
       ],
     );
-    return widget.embedded
-        ? body
-        : AppBackground(child: SafeArea(child: body));
+    return widget.embedded ? body : AppBackground(child: SafeArea(child: body));
   }
 
   /// পুরোনো Inventory-র স্টক — বাজারের ভেতরেই: +/−, কম হলে তালিকায় যোগ।
@@ -216,8 +227,10 @@ class _BazarHomeScreenState extends State<BazarHomeScreen> {
                   ),
                 );
               },
-              child: const Text('🛒 তালিকায়',
-                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+              child: const Text(
+                '🛒 তালিকায়',
+                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
+              ),
             ),
           IconButton(
             visualDensity: VisualDensity.compact,
@@ -225,8 +238,11 @@ class _BazarHomeScreenState extends State<BazarHomeScreen> {
               BazarStore.setStock(s.key, s.stock - 1);
               _refresh();
             },
-            icon: Icon(Icons.remove_circle_outline_rounded,
-                size: 20, color: c.expense),
+            icon: Icon(
+              Icons.remove_circle_outline_rounded,
+              size: 20,
+              color: c.expense,
+            ),
           ),
           IconButton(
             visualDensity: VisualDensity.compact,
@@ -234,8 +250,11 @@ class _BazarHomeScreenState extends State<BazarHomeScreen> {
               BazarStore.setStock(s.key, s.stock + 1);
               _refresh();
             },
-            icon: Icon(Icons.add_circle_outline_rounded,
-                size: 20, color: const Color(0xFF2E9E5B)),
+            icon: Icon(
+              Icons.add_circle_outline_rounded,
+              size: 20,
+              color: const Color(0xFF2E9E5B),
+            ),
           ),
         ],
       ),
@@ -243,8 +262,9 @@ class _BazarHomeScreenState extends State<BazarHomeScreen> {
   }
 
   Widget _listCard(AppColors c, BazarList list) {
-    final progress =
-        list.items.isEmpty ? 0.0 : list.boughtCount / list.items.length;
+    final progress = list.items.isEmpty
+        ? 0.0
+        : list.boughtCount / list.items.length;
     return _card(
       c,
       onTap: () async {
@@ -293,8 +313,11 @@ class _BazarHomeScreenState extends State<BazarHomeScreen> {
                 ),
               ),
               PopupMenuButton<String>(
-                icon: Icon(Icons.more_vert_rounded,
-                    size: 19, color: c.textSecondary),
+                icon: Icon(
+                  Icons.more_vert_rounded,
+                  size: 19,
+                  color: c.textSecondary,
+                ),
                 onSelected: (v) async {
                   if (v == 'copy') {
                     final copy = BazarStore.copyList(list);
@@ -309,7 +332,10 @@ class _BazarHomeScreenState extends State<BazarHomeScreen> {
                   }
                 },
                 itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'copy', child: Text('Copy করে নতুন তালিকা')),
+                  PopupMenuItem(
+                    value: 'copy',
+                    child: Text('Copy করে নতুন তালিকা'),
+                  ),
                   PopupMenuItem(value: 'delete', child: Text('মুছে ফেলুন')),
                 ],
               ),
@@ -353,19 +379,22 @@ class _BazarListScreenState extends State<BazarListScreen> {
     );
     if (picked == null || picked.isEmpty) return;
     for (final p in picked) {
-      final existing =
-          list.items.where((i) => i.productId == p.id && !i.bought).toList();
+      final existing = list.items
+          .where((i) => i.productId == p.id && !i.bought)
+          .toList();
       if (existing.isNotEmpty) {
         existing.first.qty += 1;
       } else {
-        list.items.add(BazarItem(
-          productId: p.id,
-          name: p.name,
-          icon: p.icon,
-          category: p.category,
-          unit: p.unit,
-          price: p.price,
-        ));
+        list.items.add(
+          BazarItem(
+            productId: p.id,
+            name: p.name,
+            icon: p.icon,
+            category: p.category,
+            unit: p.unit,
+            price: p.price,
+          ),
+        );
       }
     }
     _save(list);
@@ -383,14 +412,16 @@ class _BazarListScreenState extends State<BazarListScreen> {
           children: [
             TextField(
               controller: qtyCtrl,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               decoration: InputDecoration(labelText: 'পরিমাণ (${item.unit})'),
             ),
             TextField(
               controller: priceCtrl,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               decoration: const InputDecoration(labelText: 'এক এককের দাম (৳)'),
             ),
           ],
@@ -429,16 +460,19 @@ class _BazarListScreenState extends State<BazarListScreen> {
       return AppBackground(
         child: SafeArea(
           child: Center(
-            child: Text('তালিকাটা পাওয়া যায়নি',
-                style: TextStyle(color: c.textSecondary)),
+            child: Text(
+              'তালিকাটা পাওয়া যায়নি',
+              style: TextStyle(color: c.textSecondary),
+            ),
           ),
         ),
       );
     }
     final unbought = list.items.where((i) => !i.bought).toList();
     final bought = list.items.where((i) => i.bought).toList();
-    final progress =
-        list.items.isEmpty ? 0.0 : list.boughtCount / list.items.length;
+    final progress = list.items.isEmpty
+        ? 0.0
+        : list.boughtCount / list.items.length;
     return AppBackground(
       child: SafeArea(
         child: ListView(
@@ -469,8 +503,7 @@ class _BazarListScreenState extends State<BazarListScreen> {
                       ),
                       Text(
                         '${bazarBnNum(list.boughtCount.toDouble())} / ${bazarBnNum(list.items.length.toDouble())} শেষ',
-                        style:
-                            TextStyle(fontSize: 12, color: c.textSecondary),
+                        style: TextStyle(fontSize: 12, color: c.textSecondary),
                       ),
                     ],
                   ),
@@ -490,8 +523,13 @@ class _BazarListScreenState extends State<BazarListScreen> {
               ),
             // গাছের মতো বিভাগ অনুযায়ী (বাকি item)।
             for (final entry in _grouped(unbought).entries) ...[
-              _categorySection(c, list, entry.key, entry.value,
-                  subtotal: _subtotal(list, entry.key)),
+              _categorySection(
+                c,
+                list,
+                entry.key,
+                entry.value,
+                subtotal: _subtotal(list, entry.key),
+              ),
               const SizedBox(height: 8),
             ],
             if (bought.isNotEmpty) ...[
@@ -549,8 +587,10 @@ class _BazarListScreenState extends State<BazarListScreen> {
                       Expanded(
                         child: Text(
                           'কেনা ${bazarTk(list.boughtTotal)} · বাকি ${bazarTk(list.total - list.boughtTotal)}',
-                          style:
-                              TextStyle(fontSize: 11.5, color: c.textSecondary),
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: c.textSecondary,
+                          ),
                         ),
                       ),
                     ],
@@ -582,9 +622,11 @@ class _BazarListScreenState extends State<BazarListScreen> {
                             setState(() {});
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
-                                content: Text(id != null
-                                    ? 'অর্থ পেজে বাজার খরচ যোগ হয়েছে: ${bazarTk(list.total)}'
-                                    : 'আগেই অর্থে যোগ করা আছে'),
+                                content: Text(
+                                  id != null
+                                      ? 'অর্থ পেজে বাজার খরচ যোগ হয়েছে: ${bazarTk(list.total)}'
+                                      : 'আগেই অর্থে যোগ করা আছে',
+                                ),
                               ),
                             );
                           },
@@ -679,8 +721,12 @@ class _BazarListScreenState extends State<BazarListScreen> {
     );
   }
 
-  Widget _itemRow(AppColors c, BazarList list, BazarItem item,
-      {required bool done}) {
+  Widget _itemRow(
+    AppColors c,
+    BazarList list,
+    BazarItem item, {
+    required bool done,
+  }) {
     return InkWell(
       onTap: () => _editItem(list, item),
       borderRadius: BorderRadius.circular(8),
@@ -698,9 +744,7 @@ class _BazarListScreenState extends State<BazarListScreen> {
                 height: 24,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: done
-                      ? const Color(0xFF2E9E5B)
-                      : Colors.transparent,
+                  color: done ? const Color(0xFF2E9E5B) : Colors.transparent,
                   borderRadius: BorderRadius.circular(7),
                   border: Border.all(
                     color: done
@@ -710,8 +754,11 @@ class _BazarListScreenState extends State<BazarListScreen> {
                   ),
                 ),
                 child: done
-                    ? const Icon(Icons.check_rounded,
-                        size: 16, color: Colors.white)
+                    ? const Icon(
+                        Icons.check_rounded,
+                        size: 16,
+                        color: Colors.white,
+                      )
                     : null,
               ),
             ),
@@ -761,7 +808,8 @@ class _BazarListScreenState extends State<BazarListScreen> {
       b.writeln('\n${bazarCategoryOf(entry.key).icon} ${entry.key}');
       for (final i in entry.value) {
         b.writeln(
-            '${i.bought ? '☑' : '☐'} ${i.icon} ${i.name} ${bazarBnNum(i.qty)} ${i.unit} × ${bazarTk(i.price)} = ${bazarTk(i.total)}');
+          '${i.bought ? '☑' : '☐'} ${i.icon} ${i.name} ${bazarBnNum(i.qty)} ${i.unit} × ${bazarTk(i.price)} = ${bazarTk(i.total)}',
+        );
       }
     }
     b.writeln('\nসর্বমোট: ${bazarTk(list.total)}');
@@ -788,8 +836,9 @@ class _BazarPickerScreenState extends State<BazarPickerScreen> {
     final products = BazarStore.products()
         .where((p) => _query.isEmpty || p.name.contains(_query))
         .toList();
-    final selectedProducts =
-        BazarStore.products().where((p) => _selected.contains(p.id)).toList();
+    final selectedProducts = BazarStore.products()
+        .where((p) => _selected.contains(p.id))
+        .toList();
     final estimate = selectedProducts.fold(0.0, (s, p) => s + p.price);
     return AppBackground(
       child: SafeArea(
@@ -857,7 +906,10 @@ class _BazarPickerScreenState extends State<BazarPickerScreen> {
   }
 
   Widget _treeCategory(
-      AppColors c, BazarCategory cat, List<BazarProduct> items) {
+    AppColors c,
+    BazarCategory cat,
+    List<BazarProduct> items,
+  ) {
     final open = _open.contains(cat.name) || _query.isNotEmpty;
     final chosen = items.where((p) => _selected.contains(p.id)).length;
     return _card(
@@ -939,8 +991,10 @@ class _BazarPickerScreenState extends State<BazarPickerScreen> {
                             children: [
                               _checkBox(c, _selected.contains(p.id), cat.color),
                               const SizedBox(width: 8),
-                              Text(p.icon,
-                                  style: const TextStyle(fontSize: 18)),
+                              Text(
+                                p.icon,
+                                style: const TextStyle(fontSize: 18),
+                              ),
                               const SizedBox(width: 7),
                               Expanded(
                                 child: Text(
@@ -957,7 +1011,9 @@ class _BazarPickerScreenState extends State<BazarPickerScreen> {
                               Text(
                                 '১ ${p.unit} ${bazarTk(p.price)}',
                                 style: TextStyle(
-                                    fontSize: 11.5, color: c.textSecondary),
+                                  fontSize: 11.5,
+                                  color: c.textSecondary,
+                                ),
                               ),
                             ],
                           ),
@@ -997,9 +1053,11 @@ class _BazarProductsScreenState extends State<BazarProductsScreen> {
   Widget build(BuildContext context) {
     final c = AppTheme.of(context);
     final products = BazarStore.products()
-        .where((p) =>
-            (_catFilter == null || p.category == _catFilter) &&
-            (_query.isEmpty || p.name.contains(_query)))
+        .where(
+          (p) =>
+              (_catFilter == null || p.category == _catFilter) &&
+              (_query.isEmpty || p.name.contains(_query)),
+        )
         .toList();
     return AppBackground(
       child: SafeArea(
@@ -1008,7 +1066,10 @@ class _BazarProductsScreenState extends State<BazarProductsScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
               child: _header(
-                  c, '📦 পণ্যের তালিকা', 'নাম, দাম, একক, icon — আগে থেকে সাজানো'),
+                c,
+                '📦 পণ্যের তালিকা',
+                'নাম, দাম, একক, icon — আগে থেকে সাজানো',
+              ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
@@ -1019,12 +1080,19 @@ class _BazarProductsScreenState extends State<BazarProductsScreen> {
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
               child: Row(
                 children: [
-                  _filterChip(c, 'সব', _catFilter == null,
-                      () => setState(() => _catFilter = null)),
+                  _filterChip(
+                    c,
+                    'সব',
+                    _catFilter == null,
+                    () => setState(() => _catFilter = null),
+                  ),
                   for (final cat in kBazarCategories)
-                    _filterChip(c, '${cat.icon} ${cat.name}',
-                        _catFilter == cat.name,
-                        () => setState(() => _catFilter = cat.name)),
+                    _filterChip(
+                      c,
+                      '${cat.icon} ${cat.name}',
+                      _catFilter == cat.name,
+                      () => setState(() => _catFilter = cat.name),
+                    ),
                 ],
               ),
             ),
@@ -1045,15 +1113,18 @@ class _BazarProductsScreenState extends State<BazarProductsScreen> {
                           ),
                         ),
                       ),
-                      for (final p
-                          in products.where((p) => p.category == cat.name)) ...[
+                      for (final p in products.where(
+                        (p) => p.category == cat.name,
+                      )) ...[
                         _card(
                           c,
                           onTap: () => _editProduct(p),
                           child: Row(
                             children: [
-                              Text(p.icon,
-                                  style: const TextStyle(fontSize: 21)),
+                              Text(
+                                p.icon,
+                                style: const TextStyle(fontSize: 21),
+                              ),
                               const SizedBox(width: 9),
                               Expanded(
                                 child: Column(
@@ -1074,8 +1145,9 @@ class _BazarProductsScreenState extends State<BazarProductsScreen> {
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                          fontSize: 11,
-                                          color: c.textSecondary),
+                                        fontSize: 11,
+                                        color: c.textSecondary,
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -1089,8 +1161,11 @@ class _BazarProductsScreenState extends State<BazarProductsScreen> {
                                 ),
                               ),
                               const SizedBox(width: 4),
-                              Icon(Icons.edit_rounded,
-                                  size: 16, color: c.textSecondary),
+                              Icon(
+                                Icons.edit_rounded,
+                                size: 16,
+                                color: c.textSecondary,
+                              ),
                             ],
                           ),
                         ),
@@ -1144,8 +1219,7 @@ class _ProductDialogState extends State<_ProductDialog> {
     super.initState();
     final e = widget.existing;
     _name = TextEditingController(text: e?.name ?? '');
-    _price = TextEditingController(
-        text: e == null ? '' : _numText(e.price));
+    _price = TextEditingController(text: e == null ? '' : _numText(e.price));
     _unit = e?.unit ?? 'কেজি';
     _icon = e?.icon ?? '🛒';
     _category = e?.category ?? 'সবজি';
@@ -1186,8 +1260,7 @@ class _ProductDialogState extends State<_ProductDialog> {
   @override
   Widget build(BuildContext context) {
     final e = widget.existing;
-    final history =
-        e == null ? const [] : BazarStore.priceHistory(e.id);
+    final history = e == null ? const [] : BazarStore.priceHistory(e.id);
     return AlertDialog(
       title: Text(e == null ? 'নতুন পণ্য' : 'পণ্য বদলান'),
       content: SingleChildScrollView(
@@ -1201,10 +1274,10 @@ class _ProductDialogState extends State<_ProductDialog> {
             ),
             TextField(
               controller: _price,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
-              decoration:
-                  const InputDecoration(labelText: 'এক এককের দাম (৳)'),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(labelText: 'এক এককের দাম (৳)'),
             ),
             const SizedBox(height: 10),
             const Text('একক', style: TextStyle(fontSize: 12)),
@@ -1259,8 +1332,10 @@ class _ProductDialogState extends State<_ProductDialog> {
             ),
             if (history.isNotEmpty) ...[
               const SizedBox(height: 12),
-              const Text('দামের ইতিহাস',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+              const Text(
+                'দামের ইতিহাস',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+              ),
               for (final h in history.reversed.take(6))
                 Text(
                   '${bazarBnDate(h.at)} — ${bazarTk(h.price)}',
@@ -1290,8 +1365,12 @@ class _ProductDialogState extends State<_ProductDialog> {
 }
 
 // ---------- সাধারণ অংশ ----------
-Widget _header(AppColors c, String title, String subtitle,
-    {bool showBack = true}) {
+Widget _header(
+  AppColors c,
+  String title,
+  String subtitle, {
+  bool showBack = true,
+}) {
   return Builder(
     builder: (context) => Row(
       children: [
@@ -1330,21 +1409,25 @@ Widget _header(AppColors c, String title, String subtitle,
   );
 }
 
-Widget _card(AppColors c,
-    {required Widget child, Color? color, VoidCallback? onTap}) {
+Widget _card(
+  AppColors c, {
+  required Widget child,
+  Color? color,
+  VoidCallback? onTap,
+}) {
   final card = Container(
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
     decoration: BoxDecoration(
       color: c.notebook
           ? c.cardColor
           : (color?.withValues(alpha: 0.14) ??
-              Colors.white.withValues(alpha: c.isLight ? 0.55 : 0.07)),
+                Colors.white.withValues(alpha: c.isLight ? 0.55 : 0.07)),
       borderRadius: BorderRadius.circular(10),
       border: Border.all(
         color: c.notebook
             ? (c.inkColor ?? c.textPrimary).withValues(alpha: 0.35)
             : (color?.withValues(alpha: 0.45) ??
-                Colors.white.withValues(alpha: c.isLight ? 0.6 : 0.13)),
+                  Colors.white.withValues(alpha: c.isLight ? 0.6 : 0.13)),
         width: c.notebook ? 1.2 : 1,
       ),
     ),
@@ -1361,9 +1444,13 @@ Widget _card(AppColors c,
   );
 }
 
-Widget _bigButton(AppColors c, IconData icon, String label,
-    VoidCallback? onTap,
-    {bool filled = true}) {
+Widget _bigButton(
+  AppColors c,
+  IconData icon,
+  String label,
+  VoidCallback? onTap, {
+  bool filled = true,
+}) {
   return Material(
     color: filled
         ? const Color(0xFF2E9E5B)
@@ -1380,15 +1467,13 @@ Widget _bigButton(AppColors c, IconData icon, String label,
           border: filled
               ? null
               : Border.all(
-                  color: Colors.white
-                      .withValues(alpha: c.isLight ? 0.6 : 0.14),
+                  color: Colors.white.withValues(alpha: c.isLight ? 0.6 : 0.14),
                 ),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon,
-                size: 18, color: filled ? Colors.white : c.textPrimary),
+            Icon(icon, size: 18, color: filled ? Colors.white : c.textPrimary),
             const SizedBox(width: 7),
             Flexible(
               child: Text(
@@ -1465,8 +1550,11 @@ Widget _searchField(AppColors c, ValueChanged<String> onChanged) {
       decoration: InputDecoration(
         hintText: 'পণ্য খুঁজুন…',
         hintStyle: TextStyle(color: c.textSecondary, fontSize: 13),
-        prefixIcon:
-            Icon(Icons.search_rounded, size: 19, color: c.textSecondary),
+        prefixIcon: Icon(
+          Icons.search_rounded,
+          size: 19,
+          color: c.textSecondary,
+        ),
         border: InputBorder.none,
         contentPadding: const EdgeInsets.symmetric(vertical: 12),
       ),
@@ -1475,7 +1563,11 @@ Widget _searchField(AppColors c, ValueChanged<String> onChanged) {
 }
 
 Widget _filterChip(
-    AppColors c, String label, bool selected, VoidCallback onTap) {
+  AppColors c,
+  String label,
+  bool selected,
+  VoidCallback onTap,
+) {
   return Padding(
     padding: const EdgeInsets.only(right: 7),
     child: GestureDetector(
@@ -1534,13 +1626,14 @@ Future<String?> _askTitle(BuildContext context, {required String hint}) {
   );
 }
 
-String _numText(double v) =>
-    v == v.roundToDouble() ? '${v.toInt()}' : '$v';
+String _numText(double v) => v == v.roundToDouble() ? '${v.toInt()}' : '$v';
 
 double _parse(String s, double fallback) {
   final en = s
-      .replaceAllMapped(RegExp(r'[০-৯]'),
-          (m) => '${'০১২৩৪৫৬৭৮৯'.indexOf(m.group(0)!)}')
+      .replaceAllMapped(
+        RegExp(r'[০-৯]'),
+        (m) => '${'০১২৩৪৫৬৭৮৯'.indexOf(m.group(0)!)}',
+      )
       .trim();
   return double.tryParse(en) ?? fallback;
 }

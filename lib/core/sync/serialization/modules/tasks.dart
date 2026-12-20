@@ -6,7 +6,6 @@ import 'dart:convert';
 import 'package:lifeos/core/sync/module_registry.dart';
 import 'package:lifeos/core/sync/privacy_policy.dart';
 import 'package:lifeos/core/sync/sync_models.dart';
-import 'package:lifeos/core/sync/sync_status.dart';
 import 'package:lifeos/models/task.dart';
 
 const Set<String> taskAllowlist = {
@@ -212,10 +211,7 @@ Map<String, Object?>? taskDataFrom(Object raw) {
 RecordOutcome _encodeTask(Object key, Object raw) {
   final data = taskDataFrom(raw);
   if (data == null) {
-    return const RecordBlocked(
-      SyncErrorCodes.unsupportedValue,
-      'Task value is neither a Task nor a map.',
-    );
+    return wrappedRecord(key, raw);
   }
   final parentId = data['parentId'];
   final listId = data['listId'];
@@ -267,10 +263,7 @@ Projection? _coverProjection(Object raw) {
 RecordOutcome _encodeProfile(Object key, Object raw) {
   final projection = _profileProjection(raw);
   if (projection == null) {
-    return const RecordBlocked(
-      SyncErrorCodes.unsupportedValue,
-      'Task profile value is not a map.',
-    );
+    return wrappedRecord(key, raw);
   }
   return RecordDraft(
     data: projection.data,
@@ -283,10 +276,7 @@ RecordOutcome _encodeProfile(Object key, Object raw) {
 RecordOutcome _encodeCover(Object key, Object raw) {
   final projection = _coverProjection(raw);
   if (projection == null) {
-    return const RecordBlocked(
-      SyncErrorCodes.unsupportedValue,
-      'Task cover value is not a map.',
-    );
+    return wrappedRecord(key, raw);
   }
   return RecordDraft(
     data: projection.data,
@@ -304,10 +294,7 @@ RecordOutcome _encodeTaskflowEntity(
   Map<String, String> excludedReasons = const <String, String>{},
 }) {
   if (raw is! Map) {
-    return const RecordBlocked(
-      SyncErrorCodes.unsupportedValue,
-      'Expected a map-shaped Taskflow value.',
-    );
+    return wrappedRecord(key, raw);
   }
   final projection = projectMap(
     raw,
@@ -337,17 +324,11 @@ RecordOutcome _encodeTaskVersions(Object key, Object raw) {
     try {
       decoded = jsonDecode(raw);
     } on FormatException {
-      return const RecordBlocked(
-        SyncErrorCodes.unsupportedValue,
-        'task_versions value is not valid JSON.',
-      );
+      return wrappedRecord(key, raw);
     }
   }
   if (decoded is! List) {
-    return const RecordBlocked(
-      SyncErrorCodes.unsupportedValue,
-      'task_versions value is not a list.',
-    );
+    return wrappedRecord(key, raw);
   }
   String? updatedAt;
   if (decoded.isNotEmpty && decoded.first is Map) {
@@ -365,10 +346,7 @@ RecordOutcome _encodeTaskVersions(Object key, Object raw) {
 
 RecordOutcome _encodeTrash(Object key, Object raw) {
   if (raw is! Map) {
-    return const RecordBlocked(
-      SyncErrorCodes.unsupportedValue,
-      'task_trash value is not a map.',
-    );
+    return wrappedRecord(key, raw);
   }
   final exclusions = <FieldExclusion>[];
   final tasks = <Object?>[];

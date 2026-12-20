@@ -9,6 +9,10 @@ import 'package:lifeos/phonex/phonex_screen.dart';
 import 'package:lifeos/screens/deen/deen_home_screen.dart';
 import 'package:lifeos/screens/deen/salah_screen.dart';
 import 'package:lifeos/screens/ai_settings_screen.dart';
+import 'package:lifeos/screens/onboarding_screen.dart';
+import 'package:lifeos/services/app_info.dart';
+import 'package:lifeos/services/update_check.dart';
+import 'package:lifeos/widgets/update_prompt.dart';
 import 'package:lifeos/screens/deen/shibir_report_screen.dart';
 import 'package:lifeos/services/shibir_report.dart';
 import 'package:lifeos/services/adhkar_progress.dart';
@@ -22,6 +26,7 @@ import 'package:lifeos/theme/ramadan_theme.dart';
 import 'package:lifeos/theme/theme_pack.dart';
 import 'package:lifeos/widgets/app_background.dart';
 import 'package:lifeos/widgets/dot_matrix.dart';
+import 'package:lifeos/widgets/multi_box_listenable.dart';
 import 'package:lifeos/widgets/slim_glass_card.dart';
 import 'package:lifeos/widgets/theme_engine_screen.dart';
 import 'package:lifeos/features/life_tools/app_lock_gate.dart';
@@ -175,7 +180,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       title: 'About',
       keywords: 'about version সংস্করণ lifeos',
       decor: CardDecor.leaf,
-      status: (_) => 'LIFeOS v1.0.0',
+      status: (_) => 'LifeOS ${AppInfo.version}',
       page: (_) => const _AboutPage(),
     ),
   ];
@@ -227,29 +232,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         style: TextStyle(color: c.textSecondary),
                       ),
                     )
-                  : ValueListenableBuilder(
-                      valueListenable: Hive.box('settings').listenable(),
-                      builder: (context, Box<dynamic> box, _) =>
-                          ListView.separated(
-                            physics: const BouncingScrollPhysics(),
-                            padding: const EdgeInsets.fromLTRB(16, 2, 16, 24),
-                            itemCount: entries.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(height: 9),
-                            itemBuilder: (context, i) {
-                              final e = entries[i];
-                              return SlimGlassCard(
-                                icon: e.icon,
-                                title: e.title,
-                                subtitle: e.status(box),
-                                accent: c.glow,
-                                decor: e.decor,
-                                order: i,
-                                onTap: () => Navigator.of(context)
-                                    .push(MaterialPageRoute(builder: e.page)),
-                              );
+                  // status আসে settings ছাড়াও deen_settings (নামাজ/
+                  // notification) ও life_tools (app lock) থেকে — সব
+                  // শুনতে হবে, নইলে বদল সঙ্গে সঙ্গে দেখায় না।
+                  : MultiBoxListenable.boxes(
+                      names: const ['settings', 'deen_settings', 'life_tools'],
+                      builder: (context) => ListView.separated(
+                        physics: const BouncingScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(16, 2, 16, 24),
+                        itemCount: entries.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 9),
+                        itemBuilder: (context, i) {
+                          final e = entries[i];
+                          return SlimGlassCard(
+                            icon: e.icon,
+                            title: e.title,
+                            subtitle: e.status(Hive.box('settings')),
+                            accent: c.glow,
+                            decor: e.decor,
+                            order: i,
+                            onTap: () async {
+                              await Navigator.of(context)
+                                  .push(MaterialPageRoute(builder: e.page));
+                              // ফিরে এলে status নতুন করে পড়ো।
+                              if (mounted) setState(() {});
                             },
-                          ),
+                          );
+                        },
+                      ),
                     ),
             ),
           ],
@@ -1489,21 +1499,90 @@ class _AiPage extends StatelessWidget {
   }
 }
 
-class _AboutPage extends StatelessWidget {
+class _AboutPage extends StatefulWidget {
   const _AboutPage();
+
+  @override
+  State<_AboutPage> createState() => _AboutPageState();
+}
+
+class _AboutPageState extends State<_AboutPage> {
+  bool _checking = false;
+  String? _checkResult;
+
+  Future<void> _checkUpdate() async {
+    setState(() {
+      _checking = true;
+      _checkResult = null;
+    });
+    final info = await UpdateCheck.fetchLatest();
+    await UpdateCheck.markChecked(Hive.box('settings'));
+    if (!mounted) return;
+    setState(() => _checking = false);
+    if (info == null) {
+      setState(
+        () => _checkResult =
+            'নতুন সংস্করণ নেই, অথবা internet/repo পাওয়া যায়নি।',
+      );
+    } else {
+      await showUpdateDialog(context, info);
+    }
+  }
+
+  Widget _linkRow(
+    BuildContext context, {
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    final c = AppTheme.of(context);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: c.cardColor,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: c.textSecondary.withValues(alpha: 0.18)),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: ListTile(
+          onTap: onTap,
+          leading: Icon(icon, color: c.glow, size: 22),
+          title: Text(
+            title,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: c.textPrimary,
+            ),
+          ),
+          subtitle: Text(
+            subtitle,
+            style: TextStyle(fontSize: 12, color: c.textSecondary),
+          ),
+          trailing: Icon(
+            Icons.open_in_new_rounded,
+            size: 16,
+            color: c.textSecondary,
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = AppTheme.of(context);
     return _SettingsPage(
       title: 'About',
-      subtitle: 'LIFeOS',
+      subtitle: 'LifeOS',
       children: [
         const SizedBox(height: 24),
         Icon(Icons.auto_awesome_rounded, color: c.glow, size: 34),
         const SizedBox(height: 10),
         Text(
-          'LIFeOS',
+          'LifeOS',
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 22,
@@ -1520,13 +1599,78 @@ class _AboutPage extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         Text(
-          'v1.0.0',
+          'সংস্করণ ${AppInfo.version}',
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 11.5,
             color: c.textSecondary.withValues(alpha: 0.7),
           ),
         ),
+        const SizedBox(height: 22),
+        _linkRow(
+          context,
+          icon: Icons.language_rounded,
+          title: 'Website',
+          subtitle: AppInfo.websiteUrl,
+          onTap: () => AppInfo.openUrl(AppInfo.websiteUrl),
+        ),
+        _linkRow(
+          context,
+          icon: Icons.shield_rounded,
+          title: 'Privacy',
+          subtitle: 'আপনার data কোথায় থাকে',
+          onTap: () => AppInfo.openUrl(AppInfo.privacyUrl),
+        ),
+        _linkRow(
+          context,
+          icon: Icons.code_rounded,
+          title: 'GitHub',
+          subtitle: AppInfo.githubUrl,
+          onTap: () => AppInfo.openUrl(AppInfo.githubUrl),
+        ),
+        _linkRow(
+          context,
+          icon: Icons.replay_rounded,
+          title: 'পরিচিতি আবার দেখুন',
+          subtitle: 'প্রথমবারের ৪ পর্দা',
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (routeContext) => OnboardingScreen(
+                onDone: () => Navigator.of(routeContext).pop(),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            onPressed: _checking ? null : _checkUpdate,
+            style: FilledButton.styleFrom(
+              backgroundColor: c.glow,
+              padding: const EdgeInsets.symmetric(vertical: 13),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            icon: _checking
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.system_update_rounded, size: 18),
+            label: Text(_checking ? 'দেখা হচ্ছে…' : 'নতুন সংস্করণ দেখুন'),
+          ),
+        ),
+        if (_checkResult != null) ...[
+          const SizedBox(height: 10),
+          Text(
+            _checkResult!,
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 12.5, color: c.textSecondary),
+          ),
+        ],
       ],
     );
   }

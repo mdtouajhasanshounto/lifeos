@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:lifeos/services/ai_enhancer.dart';
 import 'package:lifeos/services/deen_seed.dart';
+import 'package:lifeos/services/quran_meta_data.dart';
 
 /// কুরআন + Creator Studio-র shared logic: পারা হিসাব, বিষয় খোঁজা,
 /// খতম পরিকল্পনা, streak, SRT, তিলাওয়াত audio, AI বিস্তারিত cache,
@@ -25,11 +26,36 @@ class QuranStudio {
   // ─── পারা (জুয) ──────────────────────────────────────────────────────
   /// প্রতিটা পারা শুরুর (সূরা, আয়াত)।
   static const juzStarts = <(int, int)>[
-    (1, 1), (2, 142), (2, 253), (3, 93), (4, 24), (4, 148), (5, 82),
-    (6, 111), (7, 88), (8, 41), (9, 93), (11, 6), (12, 53), (15, 1),
-    (17, 1), (18, 75), (21, 1), (23, 1), (25, 21), (27, 56), (29, 46),
-    (33, 31), (36, 28), (39, 32), (41, 47), (46, 1), (51, 31), (58, 1),
-    (67, 1), (78, 1),
+    (1, 1),
+    (2, 142),
+    (2, 253),
+    (3, 93),
+    (4, 24),
+    (4, 148),
+    (5, 82),
+    (6, 111),
+    (7, 88),
+    (8, 41),
+    (9, 93),
+    (11, 6),
+    (12, 53),
+    (15, 1),
+    (17, 1),
+    (18, 75),
+    (21, 1),
+    (23, 1),
+    (25, 21),
+    (27, 56),
+    (29, 46),
+    (33, 31),
+    (36, 28),
+    (39, 32),
+    (41, 47),
+    (46, 1),
+    (51, 31),
+    (58, 1),
+    (67, 1),
+    (78, 1),
   ];
 
   static int juzOf(int surah, int ayah) {
@@ -81,6 +107,53 @@ class QuranStudio {
       'at': DateTime.now().toIso8601String(),
     });
     markReadDay(DateTime.now());
+  }
+
+  /// প্রতি সূরায় শেষ পড়ার আয়াত — সূরা আবার খুললে
+  /// "যেখানে থেমেছিলেন" থেকে চালিয়ে যাওয়া যায়।
+  static int surahPosition(int surah) {
+    final v = _meta.get('quranSurahPositions');
+    if (v is Map) return (v['$surah'] as num?)?.toInt() ?? 1;
+    return 1;
+  }
+
+  static void saveSurahPosition(int surah, int ayah) {
+    if (ayah < 1) return;
+    final v = _meta.get('quranSurahPositions');
+    final map = v is Map ? Map<String, dynamic>.from(v) : <String, dynamic>{};
+    if (map['$surah'] == ayah) return;
+    map['$surah'] = ayah;
+    _meta.put('quranSurahPositions', map);
+  }
+
+  // ─── Reader পছন্দ (font/দেখানো) — পরেরবারও একই থাকে ────────────────
+  static double get readerArabicSize =>
+      (_meta.get('quranReaderArabicSize', defaultValue: 25) as num)
+          .toDouble()
+          .clamp(17, 40);
+  static bool get readerShowArabic =>
+      _meta.get('quranReaderShowArabic', defaultValue: true) == true;
+  static bool get readerShowMeaning =>
+      _meta.get('quranReaderShowMeaning', defaultValue: true) == true;
+  static bool get readerShowTranslit =>
+      _meta.get('quranReaderShowTranslit', defaultValue: true) == true;
+  static bool get readerWordByWord =>
+      _meta.get('quranReaderWordByWord', defaultValue: false) == true;
+
+  static void saveReaderPrefs({
+    required double arabicSize,
+    required bool showArabic,
+    required bool showMeaning,
+    required bool showTranslit,
+    required bool wordByWord,
+  }) {
+    _meta.putAll({
+      'quranReaderArabicSize': arabicSize,
+      'quranReaderShowArabic': showArabic,
+      'quranReaderShowMeaning': showMeaning,
+      'quranReaderShowTranslit': showTranslit,
+      'quranReaderWordByWord': wordByWord,
+    });
   }
 
   static Set<String> _strSet(String key) {
@@ -205,16 +278,28 @@ class QuranStudio {
   // ─── তিলাওয়াত audio ───────────────────────────────────────────────────
   /// Islamic Network CDN (AlQuran Cloud), Mishary Rashid Alafasy 128kbps।
   /// URL pattern যাচাই করা: /quran/audio/{bitrate}/{edition}/{globalAyah}.mp3
-  static int globalAyahNumber(List<SurahItem> surahs, int surah, int ayah) {
+  static int globalAyahNumber(List<SurahItem> surahs, int surah, int ayah) =>
+      globalAyahNumberByIndex(surah, ayah);
+
+  /// পুরো তালিকা load না করেই global নম্বর — metadata থেকেই।
+  static int globalAyahNumberByIndex(int surah, int ayah) {
     var sum = 0;
-    for (final s in surahs) {
-      if (s.index < surah) sum += s.ayahCount;
+    for (final m in kSurahMeta) {
+      if (m.index < surah) sum += m.ayahCount;
     }
     return sum + ayah;
   }
 
   static String ayahAudioUrl(int globalAyah) =>
       'https://cdn.islamic.network/quran/audio/128/ar.alafasy/$globalAyah.mp3';
+
+  static String ayahAudioUrlFor(int surah, int ayah) =>
+      ayahAudioUrl(globalAyahNumberByIndex(surah, ayah));
+
+  /// পুরো সূরার সব আয়াতের audio URL (offline download-এর জন্য)।
+  static List<String> surahAudioUrls(int surah, int ayahCount) => [
+    for (var a = 1; a <= ayahCount; a++) ayahAudioUrlFor(surah, a),
+  ];
 
   // ─── AI বিস্তারিত ──────────────────────────────────────────────────────
   static Map<String, dynamic>? cachedAiDetail(int surah, int ayah) {
@@ -245,9 +330,7 @@ class QuranStudio {
     );
     if (raw == null) return null;
     try {
-      final cleaned = raw
-          .replaceAll(RegExp(r'```json|```'), '')
-          .trim();
+      final cleaned = raw.replaceAll(RegExp(r'```json|```'), '').trim();
       final map = jsonDecode(cleaned);
       if (map is! Map) return null;
       final detail = Map<String, dynamic>.from(map);
@@ -355,13 +438,43 @@ class QuranStudio {
 
 /// Native MediaPlayer channel — তিলাওয়াত streaming + download cache।
 /// Kotlin পাশে MainActivity-তে `lifeos/audio` channel।
+/// Cache ফাইল: filesDir/tilawat_cache/{globalAyah}.mp3 — একবার
+/// download হলে পরে internet ছাড়াই বাজে।
 class TilawatPlayer {
   TilawatPlayer._();
   static const _ch = MethodChannel('lifeos/audio');
 
-  /// [url] চালায়; cache থাকলে সেখান থেকে। শেষ হলে true ফেরত (callback
-  /// Dart পাশে Future দিয়ে), ব্যর্থ হলে false।
+  static void Function()? _onCompleted;
+  static void Function()? _onError;
+  static void Function(int done, int total)? _onDownloadProgress;
+  static bool _handlerReady = false;
+
+  static void _ensureHandler() {
+    if (_handlerReady) return;
+    _handlerReady = true;
+    _ch.setMethodCallHandler((call) async {
+      switch (call.method) {
+        case 'completed':
+          _onCompleted?.call();
+        case 'error':
+          _onError?.call();
+        case 'downloadProgress':
+          final args = call.arguments;
+          if (args is Map) {
+            _onDownloadProgress?.call(
+              (args['done'] as num?)?.toInt() ?? 0,
+              (args['total'] as num?)?.toInt() ?? 0,
+            );
+          }
+      }
+      return null;
+    });
+  }
+
+  /// [url] চালায়; cache থাকলে সেখান থেকে, না থাকলে download
+  /// করে cache-এ রেখে। শুরু হলে true, ব্যর্থ হলে false।
   static Future<bool> play(String url, {bool cache = true}) async {
+    _ensureHandler();
     try {
       final r = await _ch.invokeMethod<bool>('play', {
         'url': url,
@@ -375,17 +488,70 @@ class TilawatPlayer {
     }
   }
 
+  static Future<void> pause() async {
+    try {
+      await _ch.invokeMethod('pause');
+    } catch (_) {}
+  }
+
+  static Future<bool> resume() async {
+    try {
+      return await _ch.invokeMethod<bool>('resume') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<void> stop() async {
     try {
       await _ch.invokeMethod('stop');
     } catch (_) {}
   }
 
-  /// শেষ হওয়ার খবর শোনা: native পাশ থেকে 'completed' আসে।
+  /// কয়টা URL ইতিমধ্যে offline cache-এ আছে।
+  static Future<int> cachedCount(List<String> urls) async {
+    try {
+      return await _ch.invokeMethod<int>('cachedCount', {'urls': urls}) ?? 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  /// সব URL download করে cache-এ রাখে (আগে থাকলে বাদ)।
+  /// ফেরত: সফল সংখ্যা। [onProgress] প্রতি ফাইলে ডাকে।
+  static Future<int> downloadAll(
+    List<String> urls, {
+    void Function(int done, int total)? onProgress,
+  }) async {
+    _ensureHandler();
+    _onDownloadProgress = onProgress;
+    try {
+      return await _ch.invokeMethod<int>('downloadAll', {'urls': urls}) ?? 0;
+    } catch (_) {
+      return 0;
+    } finally {
+      if (identical(_onDownloadProgress, onProgress)) {
+        _onDownloadProgress = null;
+      }
+    }
+  }
+
+  static Future<void> cancelDownload() async {
+    try {
+      await _ch.invokeMethod('cancelDownload');
+    } catch (_) {}
+  }
+
+  /// শেষ হওয়ার খবর: native পাশ থেকে 'completed' আসে।
   static void onCompleted(void Function() handler) {
-    _ch.setMethodCallHandler((call) async {
-      if (call.method == 'completed') handler();
-      return null;
-    });
+    _ensureHandler();
+    _onCompleted = handler;
+  }
+
+  /// বাজাতে গিয়ে ভুল হলে (network/cache নষ্ট) — পরের আয়াতে
+  /// নিজে এগোয় না, পর্দা থামিয়ে জানায়।
+  static void onError(void Function() handler) {
+    _ensureHandler();
+    _onError = handler;
   }
 }

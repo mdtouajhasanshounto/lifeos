@@ -48,6 +48,7 @@ class _TaskEditCenterScreenState extends State<TaskEditCenterScreen> {
     Hive.box<Task>('tasks').listenable(),
     TaskProfileRepository.listenable,
     TaskCoverRepository.listenable,
+    TaskFilterRepository.listenable,
   ]);
 
   @override

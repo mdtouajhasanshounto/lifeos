@@ -60,7 +60,8 @@ class _JumuaScreenState extends State<JumuaScreen> {
   void _loadDorud() {
     try {
       final list = TasbihStore.counters();
-      _dorud = list.where((c) => c.id == 'jumua-dorud').firstOrNull ??
+      _dorud =
+          list.where((c) => c.id == 'jumua-dorud').firstOrNull ??
           TasbihCounter(
             id: 'jumua-dorud',
             name: 'দরূদ শরীফ',
@@ -93,7 +94,9 @@ class _JumuaScreenState extends State<JumuaScreen> {
     if (kahf == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('কুরআনের data এখনো download হয়নি — দ্বীন থেকে নামিয়ে নিন'),
+          content: Text(
+            'কুরআনের data এখনো download হয়নি — দ্বীন থেকে নামিয়ে নিন',
+          ),
         ),
       );
       return;
@@ -218,9 +221,7 @@ class _JumuaScreenState extends State<JumuaScreen> {
                     child: Column(
                       children: [
                         Text(
-                          _dorud == null
-                              ? '—'
-                              : _bnNum(_dorud!.total),
+                          _dorud == null ? '—' : _bnNum(_dorud!.total),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -241,9 +242,14 @@ class _JumuaScreenState extends State<JumuaScreen> {
                           ),
                         ),
                         GestureDetector(
-                          onTap: () => Navigator.of(
-                            context,
-                          ).push(FadeRoute(const TasbihScreen())),
+                          onTap: () async {
+                            await Navigator.of(context)
+                                .push(FadeRoute(const TasbihScreen()));
+                            if (mounted) {
+                              _loadDorud();
+                              setState(() {});
+                            }
+                          },
                           child: Text(
                             'স্মার্ট তাসবিহ খুলুন ›',
                             style: TextStyle(

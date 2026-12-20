@@ -94,6 +94,24 @@ void main() {
     expect(found.length, 1);
   });
 
+  test('favourite যোগ/বাদ ও তালিকা', () async {
+    const h = LibraryHadith(
+        bookId: 'bukhari', number: 1, arabic: 'عربي', bangla: 'বাংলা');
+    expect(await HadithLibrary.toggleFavourite(h), isTrue);
+    final favs = await HadithLibrary.favourites();
+    expect(favs.single.id, 'lib:bukhari:1');
+    expect(favs.single.bookNameBn, 'সহিহ বুখারী');
+    expect(await HadithLibrary.favouriteIds(), contains('lib:bukhari:1'));
+    expect(await HadithLibrary.toggleFavourite(h), isFalse);
+    expect(await HadithLibrary.favourites(), isEmpty);
+  });
+
+  test('অধ্যায়ের বাংলা নাম', () {
+    expect(HadithLibrary.sectionNameBn('Revelation'), 'ওহী');
+    expect(HadithLibrary.sectionNameBn('Ablutions (Wudu\')'), 'অজু');
+    expect(HadithLibrary.sectionNameBn('Unknown Chapter'), 'Unknown Chapter');
+  });
+
   test('আট কিতাব তালিকায় আছে', () {
     expect(kHadithBooks.map((b) => b.id), [
       'bukhari',

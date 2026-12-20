@@ -15,6 +15,7 @@
 library;
 
 import '../hive_box_access.dart';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:hive/hive.dart';
@@ -268,6 +269,10 @@ class HiveDownloadTarget implements DownloadTargetPort {
     String envelopeId,
     Map<String, Object?> data,
   ) {
+    // Shape-drift wrapped record: restore the original value as-is.
+    if (data['__lifeos_wrapped'] == true && data.containsKey('value')) {
+      return (envelopeId, _deepCopy(data['value']));
+    }
     switch (spec.box) {
       case 'notes':
         final note = _decodeNote(data);
@@ -332,6 +337,32 @@ class HiveDownloadTarget implements DownloadTargetPort {
 
   Object? _deepCopy(Object? value) {
     if (value is Map) {
+      // Tagged values JSON could not represent (see CanonicalJson).
+      switch (value['__lifeos_type']) {
+        case 'bytes':
+          final encoded = value['base64'];
+          if (encoded is String) {
+            try {
+              return base64Decode(encoded);
+            } catch (_) {
+              return value['value'];
+            }
+          }
+        case 'double':
+          return switch (value['value']) {
+            'NaN' => double.nan,
+            'Infinity' => double.infinity,
+            '-Infinity' => double.negativeInfinity,
+            _ => null,
+          };
+        case 'bigint':
+          return int.tryParse(value['value']?.toString() ?? '');
+        case 'set':
+          final items = value['items'];
+          return items is List
+              ? <Object?>{for (final v in items) _deepCopy(v)}
+              : null;
+      }
       return <String, Object?>{
         for (final entry in value.entries)
           entry.key.toString(): _deepCopy(entry.value),

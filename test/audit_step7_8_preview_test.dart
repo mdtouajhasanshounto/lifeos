@@ -392,13 +392,13 @@ void main() {
     expect(dotOpacity(1), 1);
     expect(tester.takeException(), isNull);
 
-    // Logo বোতামে Workspace panel খোলে, আবার চাপলে বন্ধ।
+    // Logo বোতামে Workspace পুরো পেজ খোলে (v2), বন্ধ বোতামে ফেরে।
     await tester.tap(find.byKey(const Key('nav-logo')));
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(find.text('সব tools এখানে'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('nav-logo')));
+    expect(find.text('সব tools এক জায়গায়'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('workspace-close')));
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
@@ -450,9 +450,10 @@ void main() {
     size(tester);
     await pumpMain(tester, _dotColors);
     expect(tester.takeException(), isNull);
-    // বাংলা মূল লেখা সাধারণ font-এ, শিরোনাম/সংখ্যা বিন্দুতে।
-    expect(find.text('আজকের কাজ'), findsOneWidget);
-    expect(find.byType(DotMatrixText), findsWidgets);
+    // Home v2: নামাজ hero কার্ড ও অগ্রগতি প্রথম পর্দায়, সংখ্যা
+    // পরিষ্কার font-এ (বিন্দু শুধু আংটি/icon-এ)।
+    expect(find.text('নামাজ'), findsOneWidget);
+    expect(find.text('আজকের অগ্রগতি'), findsOneWidget);
     expect(find.byType(DotIcon), findsWidgets);
     await expectLater(
       find.byType(MainScreen),

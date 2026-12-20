@@ -86,8 +86,53 @@ class NoteMeta {
   static bool get hasPin => _read('_vault')['pin'] != null;
   static bool verifyPin(String input) =>
       _read('_vault')['pin'] == Sha256.hashHex(input.trim());
+
+  /// PIN কত অঙ্কের — বসানোর সময় লেখা থাকে, যাতে lock পর্দায় ঠিক
+  /// তত অঙ্ক পুরো হলেই মেলানো হয়। পুরোনো PIN-এ নেই (null) —
+  /// প্রথম সফল unlock-এ দৈর্ঘ্য লিখে migration হয়।
+  static int? get pinLength {
+    final v = (_read('_vault')['pinLength'] as num?)?.toInt();
+    return (v != null && v >= 4 && v <= 8) ? v : null;
+  }
+
   static void setPin(String pin) {
-    final m = _read('_vault')..['pin'] = Sha256.hashHex(pin.trim());
+    final p = pin.trim();
+    final m = _read('_vault')
+      ..['pin'] = Sha256.hashHex(p)
+      ..['pinLength'] = p.length
+      ..['failed'] = 0
+      ..['lockedUntil'] = 0;
+    _write('_vault', m);
+  }
+
+  /// পরপর কতবার ভুল PIN দেওয়া হয়েছে।
+  static int get vaultFailed =>
+      (_read('_vault')['failed'] as num?)?.toInt() ?? 0;
+
+  /// Cooldown শেষ হওয়ার সময় (৫ বার ভুলের পর), না থাকলে null।
+  static DateTime? get vaultLockedUntil {
+    final ms = (_read('_vault')['lockedUntil'] as num?)?.toInt() ?? 0;
+    return ms <= 0 ? null : DateTime.fromMillisecondsSinceEpoch(ms);
+  }
+
+  /// ভুল চেষ্টা লিখে রাখা; ৫ বার থেকে cooldown — ৩০ সেকেন্ড করে
+  /// বেড়ে সর্বোচ্চ ৫ মিনিট। অ্যাপ বন্ধ করে খুললেও থাকে।
+  static void recordVaultFailure() {
+    final m = _read('_vault');
+    final failed = ((_read('_vault')['failed'] as num?)?.toInt() ?? 0) + 1;
+    m['failed'] = failed;
+    final wait = failed < 5 ? 0 : (30 * (failed - 4)).clamp(30, 300);
+    m['lockedUntil'] = wait == 0
+        ? 0
+        : DateTime.now().add(Duration(seconds: wait)).millisecondsSinceEpoch;
+    _write('_vault', m);
+  }
+
+  static void recordVaultSuccess({int? pinLength}) {
+    final m = _read('_vault');
+    if (pinLength != null) m['pinLength'] = pinLength;
+    m['failed'] = 0;
+    m['lockedUntil'] = 0;
     _write('_vault', m);
   }
 

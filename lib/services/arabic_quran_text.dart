@@ -24,19 +24,19 @@ final alefForms = RegExp(r'[\u0622\u0623\u0625\u0671]');
 /// `ar`-এর শুরু থেকে পুরো বিসমিল্লাহ (যেকোনো লিপি-ভ্যারিয়েন্টসহ) কত অক্ষর
 /// দখল করে তা-বেরে — ম্যাচ না পেলে 0। তাওবাহ (৯)-তে নেই → 0।
 int stripBasmalaLen(String ar) {
-  final target = basmalaAr
+  // দ্বিতীয় উৎসের (alquran.cloud) লিপিতে ي আর repo-তে ی —
+  // দুটোকেই এক ধরি, নইলে বিসমিল্লাহ ছাঁটা মেলে না।
+  String norm(String s) => s
       .replaceAll(arMarks, '')
       .replaceAll(alefForms, '\u0627')
+      .replaceAll('\u06cc', '\u064a')
       .replaceAll(' ', '');
+  final target = norm(basmalaAr);
   final buf = StringBuffer();
   var len = 0;
   for (var i = 0; i < ar.length; i++) {
     buf.write(ar[i]);
-    final n = buf
-        .toString()
-        .replaceAll(arMarks, '')
-        .replaceAll(alefForms, '\u0627')
-        .replaceAll(' ', '');
+    final n = norm(buf.toString());
     if (n == target) {
       len = i + 1;
       break;

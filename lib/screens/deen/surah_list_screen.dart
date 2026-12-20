@@ -38,7 +38,8 @@ class _SurahListScreenState extends State<SurahListScreen> {
   }
 
   Future<void> _load() async {
-    final list = await DeenSeed.surahs();
+    // শুধু metadata — তালিকা খুলতে পুরো কুরআন decode নয়।
+    final list = await DeenSeed.surahIndex();
     if (!mounted) return;
     setState(() => _surahs = list);
   }
@@ -47,7 +48,10 @@ class _SurahListScreenState extends State<SurahListScreen> {
     final all = _surahs ?? const <SurahItem>[];
     var list = switch (_tab) {
       1 => all.where((s) => QuranStudio.surahInJuz(s, _juz)).toList(),
-      3 => all.where((s) => QuranStudio.favoriteSurahs().contains(s.index)).toList(),
+      3 =>
+        all
+            .where((s) => QuranStudio.favoriteSurahs().contains(s.index))
+            .toList(),
       _ => all,
     };
     final q = _query.trim().toLowerCase();
@@ -66,18 +70,16 @@ class _SurahListScreenState extends State<SurahListScreen> {
             s.arabicName.contains(q) ||
             s.revelation.toLowerCase().contains(q) ||
             s.index.toString() == q ||
-            (q.contains('পারা') && qNum != null && QuranStudio.surahInJuz(s, qNum)))
+            (q.contains('পারা') &&
+                qNum != null &&
+                QuranStudio.surahInJuz(s, qNum)))
           s,
     ];
   }
 
   void _open(SurahItem s, {int? ayah}) {
-    if (s.ayahs.isEmpty && s.arabic.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('সূরা ${s.name} — পাঠ এখনো যোগ হয়নি')),
-      );
-      return;
-    }
+    // পাঠ reader নিজে একটা সূরা load করে (repo → fallback)।
+    DeenSeed.prefetchSurah(s.index);
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => SurahReaderScreen(surah: s, initialAyah: ayah),
@@ -95,9 +97,14 @@ class _SurahListScreenState extends State<SurahListScreen> {
           const MoonBackground(),
           SafeArea(
             child: surahs == null
-                ? const Center(child: CircularProgressIndicator(strokeWidth: 2.5))
+                ? const Center(
+                    child: CircularProgressIndicator(strokeWidth: 2.5),
+                  )
                 : ListenableBuilder(
-                    listenable: Hive.box('deen_arabic').listenable(),
+                    listenable: Listenable.merge([
+                      Hive.box('deen_arabic').listenable(),
+                      Hive.box('deen_meta').listenable(),
+                    ]),
                     builder: (context, _) => _body(c, surahs),
                   ),
           ),
@@ -199,11 +206,19 @@ class _SurahListScreenState extends State<SurahListScreen> {
               hintStyle: TextStyle(fontSize: 12.5, color: c.textSecondary),
               border: InputBorder.none,
               isDense: true,
-              prefixIcon: Icon(Icons.search_rounded, size: 20, color: c.textSecondary),
+              prefixIcon: Icon(
+                Icons.search_rounded,
+                size: 20,
+                color: c.textSecondary,
+              ),
               suffixIcon: _query.isEmpty
                   ? null
                   : IconButton(
-                      icon: Icon(Icons.close_rounded, size: 18, color: c.textSecondary),
+                      icon: Icon(
+                        Icons.close_rounded,
+                        size: 18,
+                        color: c.textSecondary,
+                      ),
                       onPressed: () {
                         _search.clear();
                         setState(() => _query = '');
@@ -219,7 +234,7 @@ class _SurahListScreenState extends State<SurahListScreen> {
             for (final (i, label) in const [
               (0, 'সূরা'),
               (1, 'পারা'),
-              (2, '🔖 বুকমার্ক'),
+              (2, '⭐ আয়াত'),
               (3, '⭐ প্রিয়'),
             ])
               ChoiceChip(
@@ -260,7 +275,9 @@ class _SurahListScreenState extends State<SurahListScreen> {
             padding: const EdgeInsets.only(top: 26),
             child: Center(
               child: Text(
-                _tab == 3 ? 'প্রিয় সূরা নেই — কার্ড চেপে ধরে ⭐ দিন' : 'কিছু পাওয়া যায়নি',
+                _tab == 3
+                    ? 'প্রিয় সূরা নেই — কার্ড চেপে ধরে ⭐ দিন'
+                    : 'কিছু পাওয়া যায়নি',
                 style: TextStyle(fontSize: 12.5, color: c.textSecondary),
               ),
             ),
@@ -299,9 +316,16 @@ class _SurahListScreenState extends State<SurahListScreen> {
                 onSelected: (d) => setState(() => QuranStudio.saveKhatmDays(d)),
                 itemBuilder: (_) => [
                   for (final d in [7, 15, 30, 60, 90, 180, 365])
-                    PopupMenuItem(value: d, child: Text('${QuranStudio.bnNum(d)} দিন')),
+                    PopupMenuItem(
+                      value: d,
+                      child: Text('${QuranStudio.bnNum(d)} দিন'),
+                    ),
                 ],
-                child: Icon(Icons.tune_rounded, size: 18, color: c.textSecondary),
+                child: Icon(
+                  Icons.tune_rounded,
+                  size: 18,
+                  color: c.textSecondary,
+                ),
               ),
             ],
           ),
@@ -338,7 +362,7 @@ class _SurahListScreenState extends State<SurahListScreen> {
           padding: const EdgeInsets.only(top: 26),
           child: Center(
             child: Text(
-              'বুকমার্ক নেই — আয়াত কার্ডে 🔖 চাপুন',
+              '⭐ আয়াত নেই — আয়াত কার্ডে ⭐ চাপুন',
               style: TextStyle(fontSize: 12.5, color: c.textSecondary),
             ),
           ),
@@ -376,18 +400,24 @@ class _SurahListScreenState extends State<SurahListScreen> {
                               color: c.textPrimary,
                             ),
                           ),
-                          if (ayah != null)
-                            Text(
-                              ayah.bn,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 11, color: c.textSecondary),
+                          Text(
+                            ayah?.bn ?? 'চাপ দিলে এই আয়াতে খুলবে',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: c.textSecondary,
                             ),
+                          ),
                         ],
                       ),
                     ),
                     IconButton(
-                      icon: Icon(Icons.bookmark_rounded, color: c.glow, size: 19),
+                      icon: Icon(
+                        Icons.star_rounded,
+                        color: c.mediumPriority,
+                        size: 19,
+                      ),
                       onPressed: () => setState(
                         () => QuranStudio.toggleAyahBookmark(sIdx, aIdx),
                       ),
@@ -402,15 +432,16 @@ class _SurahListScreenState extends State<SurahListScreen> {
   }
 
   Widget _tile(AppColors c, SurahItem s, Set<String> reads) {
-    final total = s.ayahs.isEmpty ? s.ayahCount : s.ayahs.length;
-    final done = s.ayahs.where((a) => reads.contains('read:${s.index}:${a.n}')).length;
+    final total = s.ayahCount;
+    final done = reads.where((r) => r.startsWith('read:${s.index}:')).length;
     final fav = QuranStudio.favoriteSurahs().contains(s.index);
     final hint = QuranStudio.specialHint(s.index);
     final decors = ['🌸', '🦋', '🌿', '🕊️'];
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: GestureDetector(
-        onLongPress: () => setState(() => QuranStudio.toggleFavoriteSurah(s.index)),
+        onLongPress: () =>
+            setState(() => QuranStudio.toggleFavoriteSurah(s.index)),
         child: QuranCard(
           decor: decors[s.index % decors.length],
           onTap: () => _open(s),
@@ -436,7 +467,11 @@ class _SurahListScreenState extends State<SurahListScreen> {
                         ),
                         if (fav) ...[
                           const SizedBox(width: 5),
-                          Icon(Icons.star_rounded, size: 15, color: c.mediumPriority),
+                          Icon(
+                            Icons.star_rounded,
+                            size: 15,
+                            color: c.mediumPriority,
+                          ),
                         ],
                       ],
                     ),
@@ -452,7 +487,9 @@ class _SurahListScreenState extends State<SurahListScreen> {
                         child: LinearProgressIndicator(
                           value: done / total,
                           minHeight: 4,
-                          backgroundColor: c.textSecondary.withValues(alpha: 0.15),
+                          backgroundColor: c.textSecondary.withValues(
+                            alpha: 0.15,
+                          ),
                           valueColor: AlwaysStoppedAnimation(c.lowPriority),
                         ),
                       ),

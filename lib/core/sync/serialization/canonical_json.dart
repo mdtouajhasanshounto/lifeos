@@ -4,13 +4,19 @@
 /// Differences from Phase 3's `SyncCanonical` (sidecar values, 64 KiB cap):
 /// - a 1 MiB cap (Doc 03 §7 record hard limit);
 /// - `DateTime` is converted to UTC ISO-8601 (seconds precision);
-/// - nested values must be JSON-safe; anything else fails closed instead of
-///   being silently stringified.
+/// - nested values are made JSON-safe losslessly where possible: Hive can
+///   legitimately hold non-finite doubles, byte lists, int-keyed maps and
+///   deeply nested trees, and one such value must never block the whole
+///   backup (2026-12-20 phone failure: unsupported_value at snapshot).
+///   Values JSON cannot represent are tagged (`__lifeos_type`) so restore
+///   can recognise them; ordinary values encode exactly as before, so
+///   existing record hashes do not change.
 ///
 /// This encoder is pure: it never reads or writes a Hive box.
 library;
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:lifeos/core/sync/sync_models.dart';
 import 'package:lifeos/core/sync/sync_status.dart';
@@ -24,7 +30,9 @@ import 'package:lifeos/services/hash.dart';
 abstract final class CanonicalJson {
   static const int defaultMaxBytes = 1024 * 1024; // 1 MiB record hard cap
   static const int softMaxBytes = 256 * 1024;
-  static const int maxDepth = 16;
+  /// AI trees / subtask trees nest far past the old cap of 16; 64 still
+  /// bounds pathological or cyclic structures.
+  static const int maxDepth = 64;
   static const int maxListLength = 100000;
   static const int maxMapLength = 10000;
 
@@ -33,10 +41,12 @@ abstract final class CanonicalJson {
 
   static Object? normalize(Object? value, {int depth = 0, String path = r'$'}) {
     if (depth > maxDepth) {
-      throw SyncException(
-        SyncErrorCodes.unsupportedValue,
-        'Value at $path is nested deeper than $maxDepth levels.',
-      );
+      // Extremely deep (or cyclic) structure: keep a tagged marker instead
+      // of blocking the whole backup.
+      return <String, Object?>{
+        '__lifeos_type': 'too_deep',
+        'runtimeType': value.runtimeType.toString(),
+      };
     }
     if (value == null) return null;
     if (value is bool) return value;
@@ -47,61 +57,93 @@ abstract final class CanonicalJson {
     }
     if (value is int) {
       if (value > maxSafeInt || value < -maxSafeInt) {
-        throw SyncException(
-          SyncErrorCodes.unsupportedValue,
-          'Integer at $path exceeds the JSON-safe range.',
-        );
+        return <String, Object?>{
+          '__lifeos_type': 'bigint',
+          'value': value.toString(),
+        };
       }
       return value;
     }
     if (value is double) {
       if (!value.isFinite) {
-        throw SyncException(
-          SyncErrorCodes.unsupportedValue,
-          'Non-finite double at $path.',
-        );
+        return <String, Object?>{
+          '__lifeos_type': 'double',
+          'value': value.isNaN
+              ? 'NaN'
+              : (value.isNegative ? '-Infinity' : 'Infinity'),
+        };
       }
       // `-0.0` and `0.0` must hash identically.
       return value == 0 ? 0.0 : value;
     }
     if (value is DateTime) return SyncTime.iso(value);
+    if (value is Uint8List) {
+      return <String, Object?>{
+        '__lifeos_type': 'bytes',
+        'base64': base64Encode(value),
+      };
+    }
     if (value is List) {
-      if (value.length > maxListLength) {
-        throw SyncException(
-          SyncErrorCodes.unsupportedValue,
-          'List at $path is too long (${value.length}).',
-        );
-      }
+      final items = value.length > maxListLength
+          ? value.sublist(0, maxListLength)
+          : value;
       return <Object?>[
-        for (var i = 0; i < value.length; i++)
-          normalize(value[i], depth: depth + 1, path: '$path[$i]'),
+        for (var i = 0; i < items.length; i++)
+          normalize(items[i], depth: depth + 1, path: '$path[$i]'),
       ];
     }
+    if (value is Set) {
+      final items = <Object?>[
+        for (final item in value)
+          normalize(item, depth: depth + 1, path: path),
+      ]..sort((a, b) => encode(a).compareTo(encode(b)));
+      return <String, Object?>{'__lifeos_type': 'set', 'items': items};
+    }
     if (value is Map) {
-      if (value.length > maxMapLength) {
-        throw SyncException(
-          SyncErrorCodes.unsupportedValue,
-          'Map at $path has too many keys (${value.length}).',
-        );
-      }
       final out = <String, Object?>{};
       for (final entry in value.entries) {
-        final key = entry.key;
-        if (key is! String) {
-          throw SyncException(
-            SyncErrorCodes.unsupportedValue,
-            'Non-string map key at $path (${key.runtimeType}).',
-          );
+        // Hive maps can carry int keys (counts by index, etc.); JSON keys
+        // are strings, so stringify deterministically, disambiguating
+        // collisions instead of dropping a value.
+        var key = entry.key.toString();
+        if (out.containsKey(key)) {
+          var suffix = 2;
+          while (out.containsKey('$key#$suffix')) {
+            suffix++;
+          }
+          key = '$key#$suffix';
         }
         out[key] = normalize(entry.value, depth: depth + 1, path: '$path.$key');
       }
       return out;
     }
-    // Typed models, Uint8List, Set, etc. are never guessed.
-    throw SyncException(
-      SyncErrorCodes.unsupportedValue,
-      'Unsupported value type at $path (${value.runtimeType}).',
-    );
+    if (value is Enum) return value.name;
+    // Typed models that know how to describe themselves.
+    try {
+      final dynamic model = value;
+      final Object? mapped = model.toMap();
+      if (mapped is Map) {
+        return normalize(mapped, depth: depth + 1, path: path);
+      }
+    } catch (_) {
+      // Fall through to the tagged marker below.
+    }
+    try {
+      final dynamic model = value;
+      final Object? json = model.toJson();
+      if (json is Map || json is List || json is String || json is num) {
+        return normalize(json, depth: depth + 1, path: path);
+      }
+    } catch (_) {
+      // Fall through to the tagged marker below.
+    }
+    // Last resort: keep the type and its text form. One odd value must not
+    // block every other record in the backup.
+    return <String, Object?>{
+      '__lifeos_type': 'object',
+      'runtimeType': value.runtimeType.toString(),
+      'value': value.toString(),
+    };
   }
 
   /// Sorted-key, whitespace-free JSON. Throws [PayloadTooLargeException] when

@@ -4,7 +4,6 @@ library;
 import 'package:lifeos/core/sync/module_registry.dart';
 import 'package:lifeos/core/sync/privacy_policy.dart';
 import 'package:lifeos/core/sync/sync_models.dart';
-import 'package:lifeos/core/sync/sync_status.dart';
 import 'package:lifeos/models/note.dart';
 
 const Set<String> noteAllowlist = {
@@ -42,10 +41,7 @@ RecordOutcome _encodeNote(Object key, Object raw) {
 
 RecordOutcome _encodeNoteMeta(Object key, Object raw) {
   if (raw is! Map) {
-    return const RecordBlocked(
-      SyncErrorCodes.unsupportedValue,
-      'note_meta value is not a map.',
-    );
+    return wrappedRecord(key, raw);
   }
   final projection = projectMap(
     raw,
@@ -68,10 +64,7 @@ RecordOutcome _encodeNoteMeta(Object key, Object raw) {
 
 RecordOutcome _encodeNoteVersions(Object key, Object raw) {
   if (raw is! List) {
-    return const RecordBlocked(
-      SyncErrorCodes.unsupportedValue,
-      'notes_versions value is not a list.',
-    );
+    return wrappedRecord(key, raw);
   }
   String? updatedAt;
   if (raw.isNotEmpty && raw.first is Map) {
@@ -100,10 +93,7 @@ RecordOutcome _encodeAiTree(Object key, Object raw) {
     );
   }
   if (raw is! Map) {
-    return const RecordBlocked(
-      SyncErrorCodes.unsupportedValue,
-      'ai_trees value is not a map.',
-    );
+    return wrappedRecord(key, raw);
   }
   final projection = projectMap(
     raw,
@@ -221,10 +211,7 @@ const Set<String> notesMediaItemAllowlist = {
 
 RecordOutcome _encodeNotesMedia(Object key, Object raw) {
   if (raw is! List) {
-    return const RecordBlocked(
-      SyncErrorCodes.unsupportedValue,
-      'notes_media value is not a list.',
-    );
+    return wrappedRecord(key, raw);
   }
   final items = <Map<String, Object?>>[];
   var droppedPaths = 0;

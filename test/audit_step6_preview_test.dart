@@ -1,6 +1,6 @@
-/// Golden preview + আচরণ test: audit ধাপ ৬ — মূল পর্দা সাজানো।
-/// নামাজ ছোট arc কার্ড, আজকের কাজ/শিক্ষা বড় কার্ড, তাসবিহ/দুআ/খরচ
-/// ছোট shortcut সারি (Glass/খাতা pack, Friday/রমজান রঙে overflow যাচাই)।
+/// Golden preview + আচরণ test: মূল পর্দা Home v2 layout সব pack-এ।
+/// নামাজ hero কার্ড, অগ্রগতি আংটি, হিসাব ৩ কলাম, আজকের কাজ সারি
+/// (Glass/খাতা pack, Friday/রমজান রঙে overflow যাচাই)।
 /// চালান: flutter test --update-goldens test/audit_step6_preview_test.dart
 /// তারপর goldens/audit_step6_*.png → ~/workspace/your_files/audit-step6-*.png
 import 'dart:convert';
@@ -236,28 +236,25 @@ void main() {
   }
 
   void expectDashboardContent() {
-    // নামাজ ছোট arc + পাঁচ ওয়াক্তের সারি।
-    expect(find.byKey(const Key('prayer-circle')), findsOneWidget);
-    for (final kind in ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha']) {
+    // নামাজ hero: আংটি + ছয় ওয়াক্তের সারি (সূর্যোদয়সহ)।
+    expect(find.byKey(const Key('home-prayer-circle')), findsOneWidget);
+    for (final kind in ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha']) {
       expect(find.byKey(Key('mark-$kind')), findsOneWidget);
     }
-    expect(find.textContaining('সূর্যোদয়'), findsWidgets);
-    // আজকের কাজ বড় কার্ড: ৩টার মধ্যে ১টা শেষ, পরেরটা মেয়াদ পেরোনো।
-    expect(find.text('আজকের কাজ'), findsOneWidget);
-    expect(find.text('আজ ৩টার মধ্যে ১টা শেষ'), findsOneWidget);
-    expect(find.textContaining('পরের: পুরোনো রিপোর্ট পাঠানো'), findsOneWidget);
-    expect(find.text('১টা মেয়াদ পেরিয়েছে'), findsOneWidget);
-    // আজকের শিক্ষা বড় কার্ড: ৪টির মধ্যে ২টি শেষ।
-    expect(find.text('আজকের শিক্ষা'), findsOneWidget);
-    expect(find.text('৪টির মধ্যে ২টি শেষ'), findsOneWidget);
-    expect(find.textContaining('বাকি: হাদিস'), findsOneWidget);
-    // Shortcut সারি: তাসবিহ/দুআ/খরচ (আজকের খরচ + বাজেট অবস্থা)।
-    expect(find.text('তাসবিহ'), findsOneWidget);
-    expect(find.text('আজ ৩৩০ বার'), findsOneWidget);
+    expect(find.text('সব দেখুন ›'), findsOneWidget);
+    // অগ্রগতি: কাজ ১/৩, শিক্ষা ২/৪ আংটি + আমল bar।
+    expect(find.text('আজকের অগ্রগতি'), findsOneWidget);
+    expect(find.text('কাজ ১/৩'), findsOneWidget);
+    expect(find.text('শিক্ষা ২/৪'), findsOneWidget);
+    expect(find.byKey(const Key('home-amal-bar')), findsOneWidget);
+    // হিসাব ৩ কলাম: তসবিহ/দোয়া/খরচ।
+    expect(find.text('আজকের হিসাব'), findsOneWidget);
+    expect(find.text('তসবিহ'), findsOneWidget);
+    expect(find.text('৩৩০ বার'), findsOneWidget);
     expect(find.text('আজকের দোয়া'), findsOneWidget);
-    expect(find.text('খরচ'), findsOneWidget);
-    expect(find.textContaining('আজ ৳৪৫০'), findsOneWidget);
-    expect(find.textContaining('বাজেটের ৩০%'), findsOneWidget);
+    expect(find.text('পড়ুন'), findsOneWidget);
+    expect(find.text('আজকের খরচ'), findsOneWidget);
+    expect(find.text('৪৫০ টাকা'), findsOneWidget);
   }
 
   testWidgets('preview: মূল পর্দা Glass pack', (tester) async {
@@ -265,9 +262,9 @@ void main() {
     await pumpHome(tester, AppColors.obsidian);
     expect(tester.takeException(), isNull);
     expectDashboardContent();
-    // নামাজ কার্ড আগের অর্ধেক পর্দার বদলে ছোট — arc ১০৪dp।
-    final arc = tester.getRect(find.byKey(const Key('prayer-circle')));
-    expect(arc.width, lessThanOrEqualTo(110));
+    // নামাজ hero আংটি কার্ডের বাঁয়ে বড় (preview অনুযায়ী)।
+    final arc = tester.getRect(find.byKey(const Key('home-prayer-circle')));
+    expect(arc.width, greaterThan(110));
     await expectLater(
       find.byType(Scaffold),
       matchesGoldenFile('goldens/audit_step6_glass.png'),
@@ -297,16 +294,16 @@ void main() {
       size(tester, 320, 640);
       await pumpHome(tester, colors);
       expect(tester.takeException(), isNull);
-      expect(find.text('আজকের কাজ'), findsOneWidget);
-      expect(find.text('আজকের শিক্ষা'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('খরচ'), 200);
+      await tester.scrollUntilVisible(find.text('আজকের অগ্রগতি'), 200);
+      expect(find.text('আজকের অগ্রগতি'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('আজকের খরচ'), 200);
       await tester.pump(const Duration(milliseconds: 300));
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
 
-  testWidgets('কার্ডে চাপ: কাজ tab, শিক্ষা পর্দা, নামাজ পর্দা, খরচ tab', (
+  testWidgets('চাপ: কাজ tab, খরচ tab, শিক্ষা পর্দা, নামাজ পর্দা', (
     tester,
   ) async {
     size(tester);
@@ -316,21 +313,21 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 700));
 
-    await tester.ensureVisible(find.text('আজকের কাজ'));
+    await tester.ensureVisible(find.byKey(const Key('home-progress-tasks')));
     await tester.pump(const Duration(milliseconds: 200));
-    await tester.tap(find.text('আজকের কাজ'));
+    await tester.tap(find.byKey(const Key('home-progress-tasks')));
     await tester.pump(const Duration(milliseconds: 200));
     expect(openedTabs, [1]);
 
-    await tester.ensureVisible(find.text('খরচ'));
+    await tester.ensureVisible(find.byKey(const Key('home-hisab-expense')));
     await tester.pump(const Duration(milliseconds: 200));
-    await tester.tap(find.text('খরচ'));
+    await tester.tap(find.byKey(const Key('home-hisab-expense')));
     await tester.pump(const Duration(milliseconds: 200));
     expect(openedTabs, [1, 3]);
 
-    await tester.ensureVisible(find.text('আজকের শিক্ষা'));
+    await tester.ensureVisible(find.byKey(const Key('home-progress-learn')));
     await tester.pump(const Duration(milliseconds: 200));
-    await tester.tap(find.text('আজকের শিক্ষা'));
+    await tester.tap(find.byKey(const Key('home-progress-learn')));
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
@@ -341,10 +338,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
 
-    // নামাজ কার্ডের arc-এ চাপ দিলে নামাজ পর্দা।
-    await tester.ensureVisible(find.byKey(const Key('prayer-circle')));
+    // নামাজ hero আংটিতে চাপ দিলে নামাজ পর্দা।
+    await tester.ensureVisible(find.byKey(const Key('home-prayer-circle')));
     await tester.pump(const Duration(milliseconds: 200));
-    await tester.tap(find.byKey(const Key('prayer-circle')));
+    await tester.tap(find.byKey(const Key('home-prayer-circle')));
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }

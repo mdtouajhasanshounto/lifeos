@@ -45,8 +45,17 @@ class _PhonexScreenState extends State<PhonexScreen>
   List<Map<String, dynamic>> _dataMonth = [];
   List<Map<String, dynamic>> _intruder = [];
 
-  Map<String, InstalledApp> get _appByPkg => {for (final a in _apps) a.pkg: a};
-  Map<String, AppLimit> get _limitByPkg => {for (final l in _limits) l.pkg: l};
+  // প্রতি build-এ map আবার বানানো নয় — data এলেই একবার তৈরি।
+  Map<String, InstalledApp> _appByPkg = {};
+  Map<String, AppLimit> _limitByPkg = {};
+  bool _restLoaded = false;
+  int _unlocksToday = 0;
+  final Map<String, Uint8List?> _iconCache = {};
+
+  Uint8List? _iconFor(Map<String, dynamic> m) {
+    final pkg = m['pkg'] as String? ?? '';
+    return _iconCache.putIfAbsent(pkg, () => decodeIconPng(m['iconPng']));
+  }
 
   int get _todayStart {
     final n = DateTime.now();
@@ -90,6 +99,9 @@ class _PhonexScreenState extends State<PhonexScreen>
               .toList()
             ..sort((a, b) => b.totalTimeSec.compareTo(a.totalTimeSec));
 
+      // সব অ্যাপের icon বানানোই প্রথমবারের সবচেয়ে ভারী কাজ — পেজ
+      // তার জন্য আটকে থাকবে না; নাম/icon পেছনে এসে বসে যাবে।
+      final appsFuture = DeviceApi.installedApps();
       // প্রথম ধাপ: আজকের পর্দায় যা লাগে শুধু তাই — পেজ তাড়াতাড়ি খোলে।
       final results = await Future.wait<dynamic>([
         DeviceApi.usageAccessGranted(),
@@ -99,9 +111,10 @@ class _PhonexScreenState extends State<PhonexScreen>
         DeviceApi.batteryNow(),
         DeviceApi.phonexSettings(),
         DeviceApi.usageStats(_todayStart),
-        DeviceApi.installedApps(),
         DeviceApi.appLimits(),
         DeviceApi.focusRules(),
+        DeviceApi.storageInfo(),
+        DeviceApi.events(_todayStart, now),
       ]);
       if (!mounted) return;
       setState(() {
@@ -112,25 +125,38 @@ class _PhonexScreenState extends State<PhonexScreen>
         _battery = results[4] as Map<String, dynamic>;
         _settings = results[5] as Map<String, dynamic>;
         _usageToday = usage(results[6]);
-        _apps =
-            (results[7] as List<Map<String, dynamic>>)
-                .map(InstalledApp.fromMap)
-                .where((a) => a.pkg != 'com.lifeos.lifeos')
-                .toList()
-              ..sort((a, b) => a.label.compareTo(b.label));
-        _limits = (results[8] as List<Map<String, dynamic>>)
+        _limits = (results[7] as List<Map<String, dynamic>>)
             .map(AppLimit.fromMap)
             .toList();
-        _focusRules = (results[9] as List<Map<String, dynamic>>)
+        _limitByPkg = {for (final l in _limits) l.pkg: l};
+        _focusRules = (results[8] as List<Map<String, dynamic>>)
             .map(FocusRule.fromMap)
             .toList();
+        _storage = results[9] as Map<String, dynamic>;
+        _unlocksToday = (results[10] as List<Map<String, dynamic>>)
+            .where((e) => e['type'] == 'unlock')
+            .length;
         _error = null;
         _loading = false;
       });
+      appsFuture.then((raw) {
+        if (!mounted) return;
+        setState(() {
+          _apps =
+              raw
+                  .map(InstalledApp.fromMap)
+                  .where((a) => a.pkg != 'com.lifeos.lifeos')
+                  .toList()
+                ..sort((a, b) => a.label.compareTo(b.label));
+          _appByPkg = {for (final a in _apps) a.pkg: a};
+        });
+      }).catchError((_) {});
 
-      // দ্বিতীয় ধাপ পেছনে: রিপোর্ট/নিরাপত্তা/ডিভাইস tab-এর ভারী হিসাব।
+      // দ্বিতীয় ধাপ পেজ খোলার পর পেছনে: রিপোর্ট/নিরাপত্তা/ডিভাইস
+      // tab-এর ভারী হিসাব প্রথম frame-এর সঙ্গে লড়বে না।
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      if (!mounted) return;
       final rest = await Future.wait<dynamic>([
-        DeviceApi.storageInfo(),
         DeviceApi.usageStats(weekAgo, now),
         DeviceApi.usageStats(twoWeeksAgo, weekAgo),
         DeviceApi.events(weekAgo, now),
@@ -141,18 +167,18 @@ class _PhonexScreenState extends State<PhonexScreen>
       ]);
       if (!mounted) return;
       setState(() {
-        _storage = rest[0] as Map<String, dynamic>;
-        _usageWeek = usage(rest[1]);
-        _usageLastWeek = usage(rest[2]);
+        _usageWeek = usage(rest[0]);
+        _usageLastWeek = usage(rest[1]);
         _eventsWeek =
-            (rest[3] as List<Map<String, dynamic>>)
+            (rest[2] as List<Map<String, dynamic>>)
                 .map(PxEvent.fromMap)
                 .toList()
               ..sort((a, b) => a.ts.compareTo(b.ts));
-        _risks = rest[4] as List<Map<String, dynamic>>;
-        _largeFiles = rest[5] as List<Map<String, dynamic>>;
-        _dataMonth = rest[6] as List<Map<String, dynamic>>;
-        _intruder = rest[7] as List<Map<String, dynamic>>;
+        _risks = rest[3] as List<Map<String, dynamic>>;
+        _largeFiles = rest[4] as List<Map<String, dynamic>>;
+        _dataMonth = rest[5] as List<Map<String, dynamic>>;
+        _intruder = rest[6] as List<Map<String, dynamic>>;
+        _restLoaded = true;
       });
     } catch (e) {
       if (!mounted) return;
@@ -198,6 +224,15 @@ class _PhonexScreenState extends State<PhonexScreen>
                     if (_error != null)
                       _notice(c, Icons.error_outline, _error!),
                     if (!_usageAccess) _usageNotice(c),
+                    if (_tab >= 2 && !_restLoaded)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: _notice(
+                          c,
+                          Icons.hourglass_top_rounded,
+                          'হিসাব আসছে… একটু অপেক্ষা করুন।',
+                        ),
+                      ),
                     AnimatedSwitcher(
                       duration: const Duration(milliseconds: 280),
                       switchInCurve: Curves.easeOutCubic,
@@ -268,9 +303,7 @@ class _PhonexScreenState extends State<PhonexScreen>
   // ─── আজ ────────────────────────────────────────────────────────────────
   Widget _todayTab(AppColors c) {
     final totalSec = _usageToday.fold<int>(0, (a, u) => a + u.totalTimeSec);
-    final unlocks = _eventsWeek
-        .where((e) => e.type == 'unlock' && e.ts >= _todayStart)
-        .length;
+    final unlocks = _unlocksToday;
     final batteryPct = (_battery['percent'] as num?)?.toInt() ?? -1;
     final freeBytes = (_storage['freeBytes'] as num?)?.toInt() ?? -1;
     final dataToday = _dataMonth.fold<int>(
@@ -315,7 +348,11 @@ class _PhonexScreenState extends State<PhonexScreen>
                       c,
                       Icons.data_usage_rounded,
                       'এই মাসের ডেটা',
-                      _usageAccess ? fmtBytes(dataToday) : 'অনুমতি লাগবে',
+                      !_usageAccess
+                          ? 'অনুমতি লাগবে'
+                          : _restLoaded
+                          ? fmtBytes(dataToday)
+                          : 'হিসাব হচ্ছে…',
                     ),
                   ],
                 ),
@@ -705,7 +742,21 @@ class _PhonexScreenState extends State<PhonexScreen>
   }
 
   Future<void> _addFocusRule() async {
-    if (_apps.isEmpty) return;
+    if (_apps.isEmpty) {
+      // তালিকা পেছনে আসছিল — এখানে এসে অপেক্ষা করে নিই।
+      final raw = await DeviceApi.installedApps();
+      if (!mounted) return;
+      setState(() {
+        _apps =
+            raw
+                .map(InstalledApp.fromMap)
+                .where((a) => a.pkg != 'com.lifeos.lifeos')
+                .toList()
+              ..sort((a, b) => a.label.compareTo(b.label));
+        _appByPkg = {for (final a in _apps) a.pkg: a};
+      });
+      if (_apps.isEmpty) return;
+    }
     final picked = await showModalBottomSheet<InstalledApp>(
       context: context,
       showDragHandle: true,
@@ -968,7 +1019,7 @@ class _PhonexScreenState extends State<PhonexScreen>
                       app: InstalledApp(
                         pkg: r['pkg'] as String? ?? '',
                         label: r['label'] as String? ?? '',
-                        iconPng: decodeIconPng(r['iconPng']),
+                        iconPng: _iconFor(r),
                       ),
                       label: r['label'] as String? ?? '?',
                     ),
@@ -1274,7 +1325,7 @@ class _PhonexScreenState extends State<PhonexScreen>
                       app: InstalledApp(
                         pkg: d['pkg'] as String? ?? '',
                         label: d['label'] as String? ?? '',
-                        iconPng: decodeIconPng(d['iconPng']),
+                        iconPng: _iconFor(d),
                       ),
                       label: d['label'] as String? ?? '?',
                     ),

@@ -16,7 +16,11 @@ class SplashGate extends StatefulWidget {
   const SplashGate({super.key, required this.child});
 
   /// Splash কতক্ষণ দেখাবে।
-  static const duration = Duration(milliseconds: 1400);
+  static const duration = Duration(milliseconds: 1900);
+
+  /// main()-এ loading-এর সময়ই boot splash দেখানো হয়ে থাকলে
+  /// ভেতরে আবার দেখাবে না।
+  static bool bootShown = false;
 
   @override
   State<SplashGate> createState() => _SplashGateState();
@@ -26,7 +30,7 @@ class _SplashGateState extends State<SplashGate>
     with SingleTickerProviderStateMixin {
   late final AnimationController _anim;
   Timer? _timer;
-  bool _gone = false;
+  bool _gone = SplashGate.bootShown;
 
   @override
   void initState() {
@@ -87,6 +91,51 @@ class _SplashGateState extends State<SplashGate>
   }
 }
 
+/// অ্যাপ খোলার সঙ্গে সঙ্গে (data load হওয়ার আগেই) দেখানো splash —
+/// logo animation চলতে চলতেই ভেতরে data তৈরি হয়, তারপর অ্যাপ।
+class BootSplashApp extends StatefulWidget {
+  const BootSplashApp({super.key});
+
+  @override
+  State<BootSplashApp> createState() => _BootSplashAppState();
+}
+
+class _BootSplashAppState extends State<BootSplashApp>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _anim;
+
+  @override
+  void initState() {
+    super.initState();
+    _anim = AnimationController(vsync: this, duration: SplashGate.duration)
+      ..forward();
+  }
+
+  @override
+  void dispose() {
+    _anim.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final box = Hive.box('settings');
+    final design = DesignSettings.read(box);
+    final style = SplashSettings.resolve(SplashSettings.read(box), design.pack);
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: AnimatedBuilder(
+        animation: _anim,
+        builder: (context, _) => SplashView(
+          style: style,
+          design: design,
+          progress: _anim.value,
+        ),
+      ),
+    );
+  }
+}
+
 /// Splash-এর একটা style-এর চেহারা। [progress] 0–1: logo হালকা
 /// scale/fade হয়ে আসে, নিচে চিকন loading bar ভরে।
 class SplashView extends StatelessWidget {
@@ -116,21 +165,42 @@ class SplashView extends StatelessWidget {
   }
 
   Widget _logo(double size) {
-    final t = Curves.easeOutCubic.transform(progress.clamp(0.0, 1.0));
-    return Opacity(
-      opacity: (0.25 + 0.75 * t).clamp(0.0, 1.0),
-      child: Transform.scale(
-        scale: 0.92 + 0.08 * t,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(size * 0.22),
-          child: Image.asset(
-            logoAsset,
-            width: size,
-            height: size,
-            fit: BoxFit.cover,
+    final t = Curves.easeOutBack.transform(
+      (progress / 0.55).clamp(0.0, 1.0),
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Opacity(
+          opacity: (0.15 + 0.85 * t).clamp(0.0, 1.0),
+          child: Transform.scale(
+            scale: 0.82 + 0.18 * t,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(size * 0.22),
+              child: Image.asset(
+                logoAsset,
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+              ),
+            ),
           ),
         ),
-      ),
+        const SizedBox(height: 14),
+        // Logo-র হৃদস্পন্দন রেখা বাঁ থেকে ডানে আঁকা হয়।
+        SizedBox(
+          width: size * 1.15,
+          height: 26,
+          child: CustomPaint(
+            painter: _HeartbeatPainter(
+              progress: ((progress - 0.25) / 0.65).clamp(0.0, 1.0),
+              color: style == SplashStyle.dot
+                  ? const Color(0xFFFF7A6B)
+                  : const Color(0xFF2DD4BF),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -441,4 +511,55 @@ class _RuledPaperPainter extends CustomPainter {
   @override
   bool shouldRepaint(_RuledPaperPainter old) =>
       old.line != line || old.margin != margin;
+}
+
+/// হৃদস্পন্দন রেখা — progress অনুযায়ী আঁকা হয়, মাথায় উজ্জ্বল বিন্দু।
+class _HeartbeatPainter extends CustomPainter {
+  final double progress;
+  final Color color;
+  const _HeartbeatPainter({required this.progress, required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final mid = size.height / 2;
+    final pts = <Offset>[
+      Offset(0, mid),
+      Offset(size.width * 0.28, mid),
+      Offset(size.width * 0.38, mid - size.height * 0.42),
+      Offset(size.width * 0.48, mid + size.height * 0.42),
+      Offset(size.width * 0.56, mid - size.height * 0.18),
+      Offset(size.width * 0.64, mid),
+      Offset(size.width, mid),
+    ];
+    final path = Path()..moveTo(pts.first.dx, pts.first.dy);
+    for (final p in pts.skip(1)) {
+      path.lineTo(p.dx, p.dy);
+    }
+    final metric = path.computeMetrics().first;
+    final drawn = metric.extractPath(0, metric.length * progress);
+    canvas.drawPath(
+      drawn,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.6
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+    if (progress > 0 && progress < 1) {
+      final pos = metric.getTangentForOffset(metric.length * progress)?.position;
+      if (pos != null) {
+        canvas.drawCircle(pos, 4, Paint()..color = color);
+        canvas.drawCircle(
+          pos,
+          8,
+          Paint()..color = color.withValues(alpha: 0.25),
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_HeartbeatPainter old) =>
+      old.progress != progress || old.color != color;
 }

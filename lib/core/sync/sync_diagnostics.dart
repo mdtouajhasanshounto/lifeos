@@ -35,6 +35,7 @@ class SyncDiagnostic {
     required this.code,
     required this.causeType,
     required this.at,
+    this.detail,
   });
 
   final String stage;
@@ -44,6 +45,9 @@ class SyncDiagnostic {
   /// বার্তা নয় — বার্তায় record-এর তথ্য থাকতে পারে।
   final String causeType;
   final DateTime at;
+
+  /// Safe detail (box + type/path names only, never payload text).
+  final String? detail;
 
   String get stageLabelBn => syncStageLabelsBn[stage] ?? stage;
 
@@ -56,6 +60,7 @@ class SyncDiagnostic {
       'code: $code\n'
       'stage: $stage ($stageLabelBn)\n'
       'cause: $causeType\n'
+      '${detail == null ? '' : 'detail: $detail\n'}'
       'at: ${at.toUtc().toIso8601String()}';
 
   Map<String, Object?> toMap() => <String, Object?>{
@@ -63,6 +68,7 @@ class SyncDiagnostic {
     'code': code,
     'causeType': causeType,
     'at': at.toUtc().toIso8601String(),
+    if (detail != null) 'detail': detail,
   };
 
   static SyncDiagnostic? fromMap(Object? raw) {
@@ -79,6 +85,7 @@ class SyncDiagnostic {
       code: code,
       causeType: causeType,
       at: at ?? DateTime.now().toUtc(),
+      detail: raw['detail']?.toString(),
     );
   }
 }
@@ -92,12 +99,14 @@ abstract final class SyncDiagnostics {
     required String code,
     required Object error,
     DateTime? at,
+    String? detail,
   }) {
     final diagnostic = SyncDiagnostic(
       stage: stage,
       code: code,
       causeType: error.runtimeType.toString(),
       at: (at ?? DateTime.now()).toUtc(),
+      detail: detail,
     );
     last = diagnostic;
     return diagnostic;
@@ -111,10 +120,16 @@ abstract final class SyncDiagnostics {
 /// `sync_unexpected` code-এ ধাপ + ধরন থাকে — কারণ আর হারায় না।
 SyncException wrapSyncFailure(Object error, {required String stage}) {
   if (error is SyncException) {
+    final box = error.details?['box']?.toString();
+    final detail = error.details?['detail']?.toString();
     final diagnostic = SyncDiagnostics.record(
       stage: error.details?['stage']?.toString() ?? stage,
       code: error.code,
       error: error,
+      detail: [
+        if (box != null) 'box: $box',
+        if (detail != null) detail,
+      ].join(' · ').ifEmptyNull,
     );
     return SyncException(
       error.code,
@@ -151,5 +166,10 @@ SyncDiagnostic? diagnosticOf(SyncException error) {
     causeType:
         error.details?['causeType']?.toString() ?? error.runtimeType.toString(),
     at: DateTime.now().toUtc(),
+    detail: SyncDiagnostics.last?.detail,
   );
+}
+
+extension on String {
+  String? get ifEmptyNull => isEmpty ? null : this;
 }

@@ -242,6 +242,27 @@ class NoteAi {
     return text.replaceRange(issue.start, issue.end, suggestion);
   }
 
+  /// সব ভুল একবারে ঠিক — প্রতিটার প্রথম প্রস্তাব, পেছন থেকে বসে
+  /// যাতে আগের জায়গার হিসাব না নড়ে। ওভারল্যাপ/বদলে যাওয়া বাদ।
+  static (String, int) applyAllIssues(String text, List<NoteIssue> issues) {
+    final sorted = [...issues]..sort((a, b) => b.start.compareTo(a.start));
+    var out = text;
+    var count = 0;
+    var minStart = text.length + 1;
+    for (final issue in sorted) {
+      if (issue.suggestions.isEmpty) continue;
+      final suggestion = issue.suggestions.first;
+      if (suggestion == '${issue.original}ই থাক') continue;
+      if (issue.start < 0 || issue.end > text.length) continue;
+      if (issue.end > minStart) continue; // ওভারল্যাপ
+      if (text.substring(issue.start, issue.end) != issue.original) continue;
+      out = out.replaceRange(issue.start, issue.end, suggestion);
+      minStart = issue.start;
+      count++;
+    }
+    return (out, count);
+  }
+
   /// Banglish → বাংলা। AI থাকলে AI, না থাকলে offline অভিধান।
   static Future<NoteAiResult> banglishToBangla(String text) async {
     try {

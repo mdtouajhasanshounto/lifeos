@@ -22,6 +22,10 @@ class SlimGlassCard extends StatelessWidget {
   /// প্রবেশ animation-এর ক্রম (0, 1, 2...) — একটার পর একটা ওঠে।
   final int order;
 
+  /// Scroll list-এ false রাখুন: কার্ড আবার তৈরি হলেই entrance
+  /// animation চললে scroll lag হয়।
+  final bool animate;
+
   /// কোণার radius — হালকা (10), বেশি গোল নয়।
   final double radius;
 
@@ -34,6 +38,7 @@ class SlimGlassCard extends StatelessWidget {
     this.decor = CardDecor.flower,
     this.onTap,
     this.order = 0,
+    this.animate = true,
     this.radius = 10,
   });
 
@@ -164,6 +169,7 @@ class SlimGlassCard extends StatelessWidget {
             ),
           );
 
+    if (!animate) return tappable;
     // প্রবেশে মসৃণ ওঠা — একবারই, তারপর স্থির।
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),

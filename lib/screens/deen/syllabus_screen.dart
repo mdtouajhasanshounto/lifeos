@@ -13,6 +13,7 @@ import '../../services/syllabus_library.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_background.dart';
 import '../../widgets/entrance_item.dart';
+import '../../widgets/multi_box_listenable.dart';
 import 'surah_reader_screen.dart';
 
 /// ডিজিটাল সিলেবাস — স্তর/বিষয়/বই, মুখস্থ সূরা, বই পড়া।
@@ -30,13 +31,36 @@ class _SyllabusScreenState extends State<SyllabusScreen> {
   @override
   void initState() {
     super.initState();
-    DeenSeed.surahs().then((s) {
+    // শুধু নামের তালিকা (metadata) — পুরো কুরআন (১১৪ সূরা,
+    // ৬২৩৬ আয়াত) load করলে পেজ খুলতেই lag করত। আয়াত reader
+    // নিজে একটা সূরা ধরে আনে।
+    DeenSeed.surahIndex().then((s) {
       if (mounted) setState(() => _surahs = s);
     });
   }
 
-  List<SyllabusBook> get _books =>
-      SyllabusData.books.where((b) => b.level == _level).toList();
+  // স্তর ধরে একবারই ভাগ করা — আগে প্রতি build-এ বিষয়প্রতি
+  // পুরো ২৮২ বই আবার scan হতো।
+  String? _groupedLevel;
+  List<SyllabusBook> _groupedBooks = const [];
+  Map<String, List<SyllabusBook>> _bySubject = const {};
+
+  List<SyllabusBook> get _books {
+    if (_groupedLevel != _level) {
+      _groupedLevel = _level;
+      _groupedBooks = SyllabusData.books
+          .where((b) => b.level == _level)
+          .toList();
+      _bySubject = {
+        for (final subject in SyllabusData.subjects)
+          subject: [
+            for (final b in _groupedBooks)
+              if (b.subject == subject) b,
+          ],
+      }..removeWhere((_, v) => v.isEmpty);
+    }
+    return _groupedBooks;
+  }
 
   double get _progress {
     final books = _books;
@@ -58,39 +82,47 @@ class _SyllabusScreenState extends State<SyllabusScreen> {
     // Lazy তালিকা: শুধু দৃশ্যমান কার্ড তৈরি হয়, scroll-এ ভারী কাজ নয়।
     final items = <Widget Function()>[
       () => _header(c),
-      for (final subject in SyllabusData.subjects)
-        if (_books.any((b) => b.subject == subject)) ...[
-          () => Padding(
-                padding: const EdgeInsets.only(top: 16, bottom: 4),
-                child: Text(subject,
-                    style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                        color: c.textPrimary)),
-              ),
-          for (final book in _books.where((b) => b.subject == subject))
-            () => _BookCard(book: book, onChanged: () => setState(() {})),
-        ],
-      () => Padding(
-            padding: const EdgeInsets.only(top: 20, bottom: 4),
-            child: Text('মুখস্থ সূরা',
-                style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: c.textPrimary)),
+      for (final entry in () {
+        _books;
+        return _bySubject;
+      }().entries) ...[
+        () => Padding(
+          padding: const EdgeInsets.only(top: 16, bottom: 4),
+          child: Text(
+            entry.key,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: c.textPrimary,
+            ),
           ),
+        ),
+        for (final book in entry.value)
+          () => _BookCard(book: book, onChanged: () => setState(() {})),
+      ],
+      () => Padding(
+        padding: const EdgeInsets.only(top: 20, bottom: 4),
+        child: Text(
+          'মুখস্থ সূরা',
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w800,
+            color: c.textPrimary,
+          ),
+        ),
+      ),
       for (final n in SyllabusData.memorizeSurahs)
         () => _MemorizeRow(
-              surahNumber: n,
-              surah: _surahs.where((s) => s.index == n).firstOrNull,
-              onChanged: () => setState(() {}),
-            ),
+          surahNumber: n,
+          surah: _surahs.where((s) => s.index == n).firstOrNull,
+          onChanged: () => setState(() {}),
+        ),
     ];
     return AppBackground(
       child: SafeArea(
         child: ListView.builder(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
-          cacheExtent: 600,
+          cacheExtent: 300,
           itemCount: items.length,
           itemBuilder: (_, i) => items[i](),
         ),
@@ -99,6 +131,7 @@ class _SyllabusScreenState extends State<SyllabusScreen> {
   }
 
   Widget _header(AppColors c) {
+    final progress = _progress;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -109,17 +142,23 @@ class _SyllabusScreenState extends State<SyllabusScreen> {
               icon: Icon(Icons.arrow_back_rounded, color: c.textSecondary),
             ),
             Expanded(
-              child: Text('ডিজিটাল সিলেবাস',
-                  style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      color: c.textPrimary)),
-            ),
-            Text('${(_progress * 100).round()}%',
+              child: Text(
+                'ডিজিটাল সিলেবাস',
                 style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    color: c.primary)),
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: c.textPrimary,
+                ),
+              ),
+            ),
+            Text(
+              '${(progress * 100).round()}%',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: c.primary,
+              ),
+            ),
           ],
         ),
         const SizedBox(height: 8),
@@ -139,7 +178,7 @@ class _SyllabusScreenState extends State<SyllabusScreen> {
         ),
         const SizedBox(height: 10),
         LinearProgressIndicator(
-          value: _progress,
+          value: progress,
           minHeight: 8,
           borderRadius: BorderRadius.circular(8),
           color: c.primary,
@@ -192,14 +231,19 @@ class _BookCard extends StatelessWidget {
                 ),
                 if (!book.available)
                   Chip(
-                    label: const Text('PDF নেই', style: TextStyle(fontSize: 10)),
+                    label: const Text(
+                      'PDF নেই',
+                      style: TextStyle(fontSize: 10),
+                    ),
                     visualDensity: VisualDensity.compact,
                   ),
               ],
             ),
             if (book.author.isNotEmpty)
-              Text(book.author,
-                  style: TextStyle(fontSize: 12, color: c.textSecondary)),
+              Text(
+                book.author,
+                style: TextStyle(fontSize: 12, color: c.textSecondary),
+              ),
             const SizedBox(height: 8),
             LinearProgressIndicator(
               value: done ? 1 : frac.clamp(0, 1),
@@ -220,7 +264,9 @@ class _BookCard extends StatelessWidget {
                   icon: const Icon(Icons.remove_circle_outline_rounded),
                 ),
                 Text(
-                  book.totalPages == 0 ? '$read পৃষ্ঠা' : '$read / ${book.totalPages} পৃষ্ঠা',
+                  book.totalPages == 0
+                      ? '$read পৃষ্ঠা'
+                      : '$read / ${book.totalPages} পৃষ্ঠা',
                   style: TextStyle(color: c.textPrimary),
                 ),
                 IconButton(
@@ -249,8 +295,7 @@ class _BookCard extends StatelessWidget {
                       action: 'android.intent.action.VIEW',
                       data: switch (book.level) {
                         'karmi' => 'https://www.icsbook.info/kormi-syllabus',
-                        'member' =>
-                          'https://www.icsbook.info/member-syllabus',
+                        'member' => 'https://www.icsbook.info/member-syllabus',
                         _ => 'https://www.icsbook.info/sathi-syllabus',
                       },
                     ).launch(),
@@ -258,9 +303,10 @@ class _BookCard extends StatelessWidget {
                     label: const Text('সাইটে পড়ুন'),
                   ),
                 FilledButton.icon(
-                  onPressed: () => Navigator.of(context)
-                      .push(FadeRoute(BookReaderScreen(book: book)))
-                      .then((_) => onChanged()),
+                  onPressed: () =>
+                      Navigator.of(context)
+                          .push(FadeRoute(BookReaderScreen(book: book)))
+                          .then((_) => onChanged()),
                   icon: const Icon(Icons.chrome_reader_mode_rounded),
                   label: const Text('বই পড়ুন'),
                 ),
@@ -307,9 +353,9 @@ class _MemorizeRow extends StatelessWidget {
             TextButton(
               onPressed: surah == null
                   ? null
-                  : () => Navigator.of(
-                      context,
-                    ).push(FadeRoute(SurahReaderScreen(surah: surah!))),
+                  : () =>
+                        Navigator.of(context)
+                            .push(FadeRoute(SurahReaderScreen(surah: surah!))),
               child: const Text('কুরআনে খুলুন'),
             ),
             IconButton(
@@ -423,9 +469,7 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
           IconButton(
             tooltip: 'পৃষ্ঠা নোটে পাঠান',
             onPressed: () => SharePlus.instance.share(
-              ShareParams(
-                text: '${widget.book.title} — পৃষ্ঠা $_page',
-              ),
+              ShareParams(text: '${widget.book.title} — পৃষ্ঠা $_page'),
             ),
             icon: Icon(Icons.note_add_rounded, color: c.primary),
           ),
@@ -471,10 +515,26 @@ class _BookReaderScreenState extends State<BookReaderScreen> {
                   child: ColorFiltered(
                     colorFilter: _night
                         ? const ColorFilter.matrix([
-                            -1, 0, 0, 0, 255,
-                            0, -1, 0, 0, 255,
-                            0, 0, -1, 0, 255,
-                            0, 0, 0, 1, 0,
+                            -1,
+                            0,
+                            0,
+                            0,
+                            255,
+                            0,
+                            -1,
+                            0,
+                            0,
+                            255,
+                            0,
+                            0,
+                            -1,
+                            0,
+                            255,
+                            0,
+                            0,
+                            0,
+                            1,
+                            0,
                           ])
                         : const ColorFilter.mode(
                             Colors.transparent,
@@ -523,12 +583,25 @@ class _CollectionShelfScreenState extends State<CollectionShelfScreen> {
   String _filter = 'সব';
   String _query = '';
 
+  void _onStoreChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
     CollectionStore.open().then((s) {
-      if (mounted) setState(() => _store = s);
+      if (!mounted) return;
+      _store = s;
+      s.addListener(_onStoreChanged);
+      setState(() {});
     });
+  }
+
+  @override
+  void dispose() {
+    _store?.removeListener(_onStoreChanged);
+    super.dispose();
   }
 
   bool _isDone(CollectionItem i) =>
@@ -538,6 +611,13 @@ class _CollectionShelfScreenState extends State<CollectionShelfScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return MultiBoxListenable.boxes(
+      names: const ['deen_meta'],
+      builder: (context) => _buildShelf(context),
+    );
+  }
+
+  Widget _buildShelf(BuildContext context) {
     final c = AppTheme.of(context);
     final items = (_store?.allItems ?? const <CollectionItem>[]).where((i) {
       if (_query.isNotEmpty &&
@@ -547,8 +627,9 @@ class _CollectionShelfScreenState extends State<CollectionShelfScreen> {
       return switch (_filter) {
         'পড়ছি' => !_isDone(i),
         'শেষ' => _isDone(i),
-        'সিলেবাস' => i.tags.contains('সিলেবাস') ||
-            SyllabusData.books.any((b) => b.title == i.title),
+        'সিলেবাস' =>
+          i.tags.contains('সিলেবাস') ||
+              SyllabusData.books.any((b) => b.title == i.title),
         _ => true,
       };
     }).toList();
@@ -566,18 +647,20 @@ class _CollectionShelfScreenState extends State<CollectionShelfScreen> {
                   onPressed: () => Navigator.of(context).pop(),
                   icon: Icon(Icons.arrow_back_rounded, color: c.textSecondary),
                 ),
-                Expanded(child: Text(
-                  'কালেকশন',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    color: c.textPrimary,
+                Expanded(
+                  child: Text(
+                    'কালেকশন',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      color: c.textPrimary,
+                    ),
                   ),
-                )),
+                ),
                 TextButton.icon(
-                  onPressed: () => Navigator.of(context).push(
-                    FadeRoute(const CollectionStudioScreen()),
-                  ),
+                  onPressed: () =>
+                      Navigator.of(context)
+                          .push(FadeRoute(const CollectionStudioScreen())),
                   icon: const Icon(Icons.edit_rounded),
                   label: const Text('Studio'),
                 ),
@@ -621,13 +704,12 @@ class _CollectionShelfScreenState extends State<CollectionShelfScreen> {
               GridView.builder(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                gridDelegate:
-                    const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 3,
-                      mainAxisSpacing: 10,
-                      crossAxisSpacing: 10,
-                      childAspectRatio: 0.68,
-                    ),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 3,
+                  mainAxisSpacing: 10,
+                  crossAxisSpacing: 10,
+                  childAspectRatio: 0.68,
+                ),
                 itemCount: items.length,
                 itemBuilder: (_, i) {
                   final item = items[i];
@@ -641,7 +723,8 @@ class _CollectionShelfScreenState extends State<CollectionShelfScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
-                          child: item.coverImagePath != null &&
+                          child:
+                              item.coverImagePath != null &&
                                   File(item.coverImagePath!).existsSync()
                               ? Image.file(
                                   File(item.coverImagePath!),
@@ -702,10 +785,7 @@ class _CollectionShelfScreenState extends State<CollectionShelfScreen> {
               for (final b in syllabusDone)
                 ListTile(
                   leading: Icon(Icons.check_circle_rounded, color: c.income),
-                  title: Text(
-                    b.title,
-                    style: TextStyle(color: c.textPrimary),
-                  ),
+                  title: Text(b.title, style: TextStyle(color: c.textPrimary)),
                   subtitle: Text(b.subject),
                 ),
             ],

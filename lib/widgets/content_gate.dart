@@ -18,6 +18,10 @@ class ContentGate extends StatefulWidget {
 class _ContentGateState extends State<ContentGate> {
   late Future<void> _future;
 
+  /// Repo ব্যর্থ হলেও দ্বিতীয় উৎসে কুরআন/হাদিস পড়া যাবে —
+  /// gate পেরিয়ে যাওয়ার অনুমতি (এই session-এর জন্য)।
+  bool _bypass = false;
+
   @override
   void initState() {
     super.initState();
@@ -37,7 +41,7 @@ class _ContentGateState extends State<ContentGate> {
     return ValueListenableBuilder<ContentRepoState>(
       valueListenable: ContentRepository.state,
       builder: (context, st, _) {
-        if (st.ready) return widget.child;
+        if (st.ready || _bypass) return widget.child;
         return FutureBuilder<void>(
           future: _future,
           builder: (context, snap) {
@@ -109,6 +113,33 @@ class _ContentGateState extends State<ContentGate> {
                                   size: 18,
                                 ),
                                 label: const Text('আবার চেষ্টা করুন'),
+                              ),
+                              const SizedBox(height: 6),
+                              OutlinedButton.icon(
+                                onPressed: () => setState(() => _bypass = true),
+                                icon: const Icon(
+                                  Icons.menu_book_rounded,
+                                  size: 18,
+                                ),
+                                label: const Text(
+                                  'দ্বিতীয় উৎস থেকে কুরআন পড়ুন',
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(9),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'Repo ছাড়াই সূরার তালিকা থাকবে, খোলা '
+                                'সূরা দ্বিতীয় উৎস থেকে এসে cache হবে।',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  height: 1.5,
+                                  color: c.textSecondary,
+                                ),
                               ),
                             ],
                           ],

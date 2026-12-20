@@ -11,6 +11,9 @@
 /// only calls `keys` / `get`.
 library;
 
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:lifeos/core/sync/privacy_policy.dart';
 import 'package:lifeos/core/sync/serialization/modules/collections.dart';
 import 'package:lifeos/core/sync/serialization/modules/deen.dart';
@@ -23,7 +26,6 @@ import 'package:lifeos/core/sync/serialization/modules/notes.dart';
 import 'package:lifeos/core/sync/serialization/modules/settings.dart';
 import 'package:lifeos/core/sync/serialization/modules/tasks.dart';
 import 'package:lifeos/core/sync/sync_models.dart';
-import 'package:lifeos/core/sync/sync_status.dart';
 
 enum IdStrategy {
   /// The record carries its own stable `id`.
@@ -210,27 +212,89 @@ Projection projectMap(
   return Projection(data, excluded, unknown, droppedNulls);
 }
 
-/// Removes null map entries recursively and stringifies map keys.
+/// Removes null map entries recursively, stringifies map keys, and makes
+/// every Hive-storable value JSON-safe (tagged where JSON cannot represent
+/// it). One odd value — a NaN total, byte list, int-keyed count map, deep
+/// tree — must never block the whole backup.
 ///
 /// Forbidden keys are **not** removed here: the final guard must see them and
 /// abort the snapshot (fail-closed, Doc 03 §5.2).
-Object? pruneNested(Object? value) {
+Object? pruneNested(Object? value, {int depth = 0}) {
+  if (depth > 64) {
+    return <String, Object?>{
+      '__lifeos_type': 'too_deep',
+      'runtimeType': value.runtimeType.toString(),
+    };
+  }
   if (value is Map) {
     final out = <String, Object?>{};
     for (final entry in value.entries) {
       final nested = entry.value;
       if (nested == null) continue;
-      out[entry.key.toString()] = pruneNested(nested);
+      var key = entry.key.toString();
+      if (out.containsKey(key)) {
+        var suffix = 2;
+        while (out.containsKey('$key#$suffix')) {
+          suffix++;
+        }
+        key = '$key#$suffix';
+      }
+      out[key] = pruneNested(nested, depth: depth + 1);
     }
     return out;
+  }
+  if (value is Uint8List) {
+    return <String, Object?>{
+      '__lifeos_type': 'bytes',
+      'base64': base64Encode(value),
+    };
   }
   if (value is List) {
     return <Object?>[
       for (final item in value)
-        if (item != null) pruneNested(item) else null,
+        if (item != null) pruneNested(item, depth: depth + 1) else null,
     ];
   }
-  return value;
+  if (value is Set) {
+    return <String, Object?>{
+      '__lifeos_type': 'set',
+      'items': <Object?>[
+        for (final item in value) pruneNested(item, depth: depth + 1),
+      ],
+    };
+  }
+  if (value is double && !value.isFinite) {
+    return <String, Object?>{
+      '__lifeos_type': 'double',
+      'value': value.isNaN
+          ? 'NaN'
+          : (value.isNegative ? '-Infinity' : 'Infinity'),
+    };
+  }
+  if (value is int &&
+      (value > 9007199254740991 || value < -9007199254740991)) {
+    return <String, Object?>{'__lifeos_type': 'bigint', 'value': '$value'};
+  }
+  if (value is Enum) return value.name;
+  if (value == null ||
+      value is bool ||
+      value is num ||
+      value is String ||
+      value is DateTime) {
+    return value;
+  }
+  try {
+    final dynamic model = value;
+    final Object? mapped = model.toMap();
+    if (mapped is Map) return pruneNested(mapped, depth: depth + 1);
+  } catch (_) {
+    // Fall through to the tagged marker below.
+  }
+  return <String, Object?>{
+    '__lifeos_type': 'object',
+    'runtimeType': value.runtimeType.toString(),
+    'value': value.toString(),
+  };
 }
 
 /// Extracts a deterministic UTC timestamp from a raw record, if present.
@@ -268,9 +332,12 @@ RecordOutcome encodeMapRecord(
   Map<String, String> excludedReasons = const {},
 }) {
   if (raw is! Map) {
-    return const RecordBlocked(
-      SyncErrorCodes.unsupportedValue,
-      'Expected a map-shaped Hive value.',
+    // Shape drift (older app version wrote a scalar/list here) must not
+    // block the whole backup; keep the value wrapped.
+    return RecordDraft(
+      data: <String, Object?>{'__lifeos_wrapped': true, 'value': pruneNested(raw)},
+      updatedAt: updatedAtOf(raw),
+      idOverride: key.toString(),
     );
   }
   final projection = projectMap(
@@ -308,6 +375,16 @@ RecordOutcome encodeKeyValueRecord(
     idOverride: null,
   );
 }
+
+
+/// Shape-drift fallback: the value is kept wrapped instead of blocking the
+/// whole backup with unsupported_value. Identity falls back to the Hive key
+/// so embedded-id boxes still produce a record.
+RecordOutcome wrappedRecord(Object key, Object raw) => RecordDraft(
+  data: <String, Object?>{'__lifeos_wrapped': true, 'value': pruneNested(raw)},
+  updatedAt: updatedAtOf(raw),
+  idOverride: key.toString(),
+);
 
 /// Typed-model access that never assumes the runtime type: box values can be
 /// maps after a future import, so both shapes are accepted.

@@ -29,34 +29,58 @@ class MainActivity : FlutterActivity() {
     private var toneGenerator: ToneGenerator? = null
     private var audioChannel: MethodChannel? = null
     private var mediaPlayer: MediaPlayer? = null
+    @Volatile private var audioToken = 0
+    @Volatile private var downloadCancelled = false
     private var pendingFileResult: MethodChannel.Result? = null
+
+    private fun tilawatCacheFile(url: String): File = File(
+        File(filesDir, "tilawat_cache").apply { mkdirs() },
+        url.substringAfterLast('/').ifEmpty { "ayah.mp3" }
+    )
+
+    /** একটা audio cache-এ আনা; আগে থাকলে download নয়। */
+    private fun ensureAudioCached(url: String): File {
+        val cacheFile = tilawatCacheFile(url)
+        if (cacheFile.exists() && cacheFile.length() > 0) return cacheFile
+        val bytes = URL(url).openStream().use { it.readBytes() }
+        if (bytes.isEmpty()) throw IllegalStateException("empty audio")
+        val part = File(cacheFile.parentFile, cacheFile.name + ".part")
+        part.writeBytes(bytes)
+        if (!part.renameTo(cacheFile)) {
+            cacheFile.writeBytes(bytes)
+            part.delete()
+        }
+        return cacheFile
+    }
 
     /** তিলাওয়াত: cache থাকলে ফাইল থেকে, না থাকলে download করে cache-এ রেখে। */
     private fun playAudio(url: String, cache: Boolean, result: MethodChannel.Result) {
+        val token = ++audioToken
         thread {
             try {
-                val cacheFile = File(
-                    File(filesDir, "tilawat_cache").apply { mkdirs() },
-                    url.substringAfterLast('/').ifEmpty { "ayah.mp3" }
-                )
-                val source: String = if (cache && cacheFile.exists() && cacheFile.length() > 0) {
-                    cacheFile.absolutePath
+                val source: String = if (cache) {
+                    ensureAudioCached(url).absolutePath
                 } else {
-                    val bytes = URL(url).openStream().use { it.readBytes() }
-                    if (bytes.isEmpty()) throw IllegalStateException("empty audio")
-                    if (cache) cacheFile.writeBytes(bytes)
-                    if (cache) cacheFile.absolutePath else url
+                    url
                 }
                 runOnUiThread {
+                    if (token != audioToken) {
+                        result.success(false)
+                        return@runOnUiThread
+                    }
                     try {
                         mediaPlayer?.release()
                         mediaPlayer = MediaPlayer().apply {
                             setDataSource(source)
                             setOnCompletionListener {
-                                audioChannel?.invokeMethod("completed", null)
+                                if (token == audioToken) {
+                                    audioChannel?.invokeMethod("completed", null)
+                                }
                             }
                             setOnErrorListener { _, _, _ ->
-                                audioChannel?.invokeMethod("completed", null)
+                                if (token == audioToken) {
+                                    audioChannel?.invokeMethod("error", null)
+                                }
                                 true
                             }
                             prepare()
@@ -74,12 +98,39 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun stopAudio() {
+        audioToken++
         try {
             mediaPlayer?.stop()
         } catch (_: Exception) {
         }
         mediaPlayer?.release()
         mediaPlayer = null
+    }
+
+    /** পুরো সূরা offline: সব আয়াত একে একে cache, progress জানায়। */
+    private fun downloadAudioAll(urls: List<String>, result: MethodChannel.Result) {
+        downloadCancelled = false
+        thread {
+            var done = 0
+            for (url in urls) {
+                if (downloadCancelled) break
+                try {
+                    ensureAudioCached(url)
+                    done++
+                } catch (_: Exception) {
+                    // একটা ব্যর্থ হলেও বাকিগুলো চেষ্টা চলবে।
+                }
+                val progress = done
+                runOnUiThread {
+                    audioChannel?.invokeMethod(
+                        "downloadProgress",
+                        mapOf("done" to progress, "total" to urls.size)
+                    )
+                }
+            }
+            val total = done
+            runOnUiThread { result.success(total) }
+        }
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -258,6 +309,39 @@ class MainActivity : FlutterActivity() {
                 }
                 "stop" -> {
                     stopAudio()
+                    result.success(true)
+                }
+                "pause" -> {
+                    try {
+                        if (mediaPlayer?.isPlaying == true) mediaPlayer?.pause()
+                    } catch (_: Exception) {
+                    }
+                    result.success(true)
+                }
+                "resume" -> {
+                    var ok = false
+                    try {
+                        mediaPlayer?.start()
+                        ok = mediaPlayer != null
+                    } catch (_: Exception) {
+                    }
+                    result.success(ok)
+                }
+                "cachedCount" -> {
+                    val urls = call.argument<List<String>>("urls") ?: emptyList()
+                    result.success(
+                        urls.count {
+                            val f = tilawatCacheFile(it)
+                            f.exists() && f.length() > 0
+                        }
+                    )
+                }
+                "downloadAll" -> {
+                    val urls = call.argument<List<String>>("urls") ?: emptyList()
+                    downloadAudioAll(urls, result)
+                }
+                "cancelDownload" -> {
+                    downloadCancelled = true
                     result.success(true)
                 }
                 else -> result.notImplemented()

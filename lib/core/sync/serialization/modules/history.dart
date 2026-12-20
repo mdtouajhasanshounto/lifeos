@@ -13,7 +13,6 @@ library;
 import 'dart:convert';
 
 import 'package:lifeos/core/sync/module_registry.dart';
-import 'package:lifeos/core/sync/sync_status.dart';
 
 const Set<String> qrHistoryAllowlist = {'text', 'time'};
 
@@ -43,10 +42,7 @@ String qrHistoryRecordId({required String text, required String time}) =>
 
 RecordOutcome _encodeQrHistory(Object key, Object raw) {
   if (raw is! Map) {
-    return const RecordBlocked(
-      SyncErrorCodes.unsupportedValue,
-      'qr_history value is not a map.',
-    );
+    return wrappedRecord(key, raw);
   }
   final text = raw['text'];
   final time = raw['time'];
@@ -64,10 +60,7 @@ RecordOutcome _encodeQrHistory(Object key, Object raw) {
 
 RecordOutcome _encodeNovaHistory(Object key, Object raw) {
   if (raw is! Map) {
-    return const RecordBlocked(
-      SyncErrorCodes.unsupportedValue,
-      'nova_history value is not a map.',
-    );
+    return wrappedRecord(key, raw);
   }
   final projection = projectMap(raw, allowlist: novaHistoryAllowlist);
   if (projection.data['id'] == null) {

@@ -23,10 +23,18 @@ import 'package:lifeos/services/shared_inbox.dart';
 import 'package:lifeos/features/life_tools/home_widget_data.dart';
 import 'package:lifeos/features/life_tools/life_tools_notifications.dart';
 import 'package:lifeos/features/life_tools/life_tools_store.dart';
+import 'package:lifeos/widgets/splash_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final bootStart = DateTime.now();
   await Hive.initFlutter();
+
+  // Splash/flash screen সবার আগে: settings পড়ে logo animation
+  // চালু, তারপর বাকি data load — খালি/কালো পর্দা নয়।
+  await Hive.openBox('settings');
+  SplashGate.bootShown = true;
+  runApp(const BootSplashApp());
 
   // Adapters must be registered before any typed box is opened.
   Hive.registerAdapter(TaskAdapter());
@@ -86,6 +94,12 @@ void main() async {
   // পুরোনো Shopping List একবার বাজারের তালিকায়, দামের ইতিহাস বাজারে
   // merge (নোটের নতুন দামসহ)। পুরোনো box মোছা হয় না।
   BazarStore.migrateLegacy();
+
+  // Animation-টা অন্তত পুরোটা দেখা যাক (load দ্রুত হলেও)।
+  final elapsed = DateTime.now().difference(bootStart);
+  if (elapsed < SplashGate.duration) {
+    await Future<void>.delayed(SplashGate.duration - elapsed);
+  }
 
   runApp(const LifeOSApp());
 

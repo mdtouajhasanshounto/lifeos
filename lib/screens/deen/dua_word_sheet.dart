@@ -24,11 +24,7 @@ class DuaTappableArabic extends StatelessWidget {
   final String text;
   final double fontSize;
 
-  const DuaTappableArabic({
-    super.key,
-    required this.text,
-    this.fontSize = 23,
-  });
+  const DuaTappableArabic({super.key, required this.text, this.fontSize = 23});
 
   @override
   Widget build(BuildContext context) {
@@ -58,10 +54,7 @@ class DuaTappableArabic extends StatelessWidget {
             GestureDetector(
               onTap: () => showDuaWordSheet(context, w),
               child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 5,
-                  vertical: 4,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
                 decoration: BoxDecoration(
                   color: c.cardColor.withValues(alpha: 0.7),
                   borderRadius: BorderRadius.circular(8),
@@ -182,10 +175,7 @@ class _DuaWordSheetState extends State<DuaWordSheet> {
                 Center(
                   child: Text(
                     'মূল স্পেলিং: ${_info.base}',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: c.textSecondary,
-                    ),
+                    style: TextStyle(fontSize: 11.5, color: c.textSecondary),
                   ),
                 ),
               const SizedBox(height: 14),
@@ -269,18 +259,12 @@ class _DuaWordSheetState extends State<DuaWordSheet> {
                 if (s.marks.isNotEmpty)
                   Text(
                     'হরকত: ${s.markNames}',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: c.textSecondary,
-                    ),
+                    style: TextStyle(fontSize: 11, color: c.textSecondary),
                   ),
                 if (l != null && l.example.isNotEmpty)
                   Text(
                     'উদাহরণ: ${l.example} (${l.exampleReading})',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: c.textSecondary,
-                    ),
+                    style: TextStyle(fontSize: 11, color: c.textSecondary),
                   ),
               ],
             ),
@@ -307,7 +291,9 @@ class _DuaWordSheetState extends State<DuaWordSheet> {
     arabic: v.arabic,
     reading: v.reading,
     meaning: v.bangla,
-    footer: v.root.isEmpty ? null : 'মূল: ${v.root} · কুরআনে ${v.occurrences.length} বার',
+    footer: v.root.isEmpty
+        ? null
+        : 'মূল: ${v.root} · কুরআনে ${v.occurrences.length} বার',
     hardKey: 'hard:vocab:${v.id}',
     knownKey: 'vocab:${v.id}',
   );
@@ -323,7 +309,7 @@ class _DuaWordSheetState extends State<DuaWordSheet> {
     required String knownKey,
   }) {
     return ListenableBuilder(
-      listenable: Hive.box('deen_meta').listenable(),
+      listenable: Hive.box('deen_arabic').listenable(),
       builder: (context, _) {
         final known = DeenStore.isArabicKnown(knownKey);
         final hard = DeenStore.isHard(hardKey);
@@ -373,10 +359,7 @@ class _DuaWordSheetState extends State<DuaWordSheet> {
                   padding: const EdgeInsets.only(top: 4),
                   child: Text(
                     reading,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: c.textSecondary,
-                    ),
+                    style: TextStyle(fontSize: 12.5, color: c.textSecondary),
                   ),
                 ),
               Padding(
@@ -395,10 +378,7 @@ class _DuaWordSheetState extends State<DuaWordSheet> {
                   padding: const EdgeInsets.only(top: 4),
                   child: Text(
                     footer,
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      color: c.textSecondary,
-                    ),
+                    style: TextStyle(fontSize: 10.5, color: c.textSecondary),
                   ),
                 ),
               Padding(

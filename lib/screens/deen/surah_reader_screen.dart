@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:hive_flutter/hive_flutter.dart';
 import 'package:lifeos/screens/deen/creator_studio_screen.dart';
 import 'package:lifeos/screens/deen/dua_word_sheet.dart';
 import 'package:lifeos/services/arabic_quran_text.dart';
@@ -35,34 +34,99 @@ class SurahReaderScreen extends StatefulWidget {
 
 class _SurahReaderScreenState extends State<SurahReaderScreen> {
   final _scroll = ScrollController();
-  List<SurahItem>? _all;
+
+  /// শুধু metadata তালিকা (আগের/পরের সূরা) — পাঠ একটা একটা।
+  List<SurahItem>? _indexList;
+  late SurahItem _current;
   late int _index;
+  bool _loadingAyahs = false;
+
   double _arabicSize = 25;
+  bool _showArabic = true;
   bool _showMeaning = true;
   bool _showTranslit = true;
   bool _wordByWord = false;
   bool _memorizeMode = false;
   final Set<int> _revealed = {};
+
   int? _playingAyah;
   bool _playingAll = false;
+  bool _paused = false;
+
+  int _currentAyah = 1;
+  int _resumeAyah = 1;
+  bool _resumeDismissed = false;
+
+  /// Offline audio cache: -1 = এখনো জানা হয়নি।
+  int _cachedAudio = -1;
+  bool _downloading = false;
+  int _dlDone = 0;
+  int _dlTotal = 0;
+
   bool _searchOpen = false;
   final _searchCtrl = TextEditingController();
   String _query = '';
   int? _highlightAyah;
   Timer? _highlightTimer;
+  Timer? _seenTimer;
+  final Set<int> _seenPending = {};
   final Map<int, GlobalKey> _ayahKeys = {};
   int _builtMin = 1 << 30;
   int _builtMax = -1;
 
-  SurahItem get _surah =>
-      (_all != null && _index < _all!.length) ? _all![_index] : widget.surah;
+  Set<String> _reads = {};
+  Set<String> _mems = {};
+  Set<String> _bookmarks = {};
+
+  SurahItem get _surah => _current;
 
   @override
   void initState() {
     super.initState();
+    _current = widget.surah;
     _index = (widget.surah.index - 1).clamp(0, 113);
+    _currentAyah = widget.initialAyah ?? 1;
+    try {
+      _arabicSize = QuranStudio.readerArabicSize;
+      _showArabic = QuranStudio.readerShowArabic;
+      _showMeaning = QuranStudio.readerShowMeaning;
+      _showTranslit = QuranStudio.readerShowTranslit;
+      _wordByWord = QuranStudio.readerWordByWord;
+      _resumeAyah = QuranStudio.surahPosition(widget.surah.index);
+      _refreshMarks();
+    } catch (_) {
+      // Box খোলা না থাকলে default-ই চলবে।
+    }
     TilawatPlayer.onCompleted(_onAudioCompleted);
+    TilawatPlayer.onError(_onAudioError);
     _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant SurahReaderScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.surah.index != widget.surah.index) {
+      _stopAudio();
+      _current = widget.surah;
+      _index = (widget.surah.index - 1).clamp(0, 113);
+      _currentAyah = widget.initialAyah ?? 1;
+      _revealed.clear();
+      _ayahKeys.clear();
+      _resumeDismissed = false;
+      _cachedAudio = -1;
+      try {
+        _resumeAyah = QuranStudio.surahPosition(widget.surah.index);
+      } catch (_) {
+        _resumeAyah = 1;
+      }
+      _load();
+    }
+  }
+
+  void _refreshMarks() {
+    _reads = DeenStore.quranReads();
+    _mems = DeenStore.quranMems();
+    _bookmarks = QuranStudio.ayahBookmarks();
   }
 
   @override
@@ -70,19 +134,56 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
     _playingAll = false;
     TilawatPlayer.stop();
     _highlightTimer?.cancel();
+    _seenTimer?.cancel();
+    _flushSeen();
+    try {
+      QuranStudio.saveSurahPosition(_surah.index, _currentAyah);
+    } catch (_) {}
     _searchCtrl.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
-  Future<void> _load() async {
-    final all = await DeenSeed.surahs();
+  void _savePrefs() {
+    try {
+      QuranStudio.saveReaderPrefs(
+        arabicSize: _arabicSize,
+        showArabic: _showArabic,
+        showMeaning: _showMeaning,
+        showTranslit: _showTranslit,
+        wordByWord: _wordByWord,
+      );
+    } catch (_) {}
+  }
+
+  /// শুধু এই সূরার পাঠ আনা (repo file → fallback)। আগে
+  /// ১১৪ সূরার সব ফাইল load হতো বলে প্রথমবার lag করত।
+  Future<void> _ensureAyahs() async {
+    final s = _surah;
+    if (s.ayahs.isNotEmpty) {
+      _checkCachedAudio(s);
+      return;
+    }
+    if (_loadingAyahs) return;
+    setState(() => _loadingAyahs = true);
+    final filled = await DeenSeed.ensureSurahAyahs(s);
     if (!mounted) return;
     setState(() {
-      _all = all;
-      final i = all.indexWhere((s) => s.index == widget.surah.index);
-      _index = i < 0 ? 0 : i;
+      _loadingAyahs = false;
+      if (_surah.index == filled.index) _current = filled;
     });
+    _checkCachedAudio(filled);
+    DeenSeed.prefetchSurah(filled.index + 1);
+  }
+
+  Future<void> _load() async {
+    // Metadata পেছনে, পাঠ সঙ্গে সঙ্গে — পর্দা আটকে থাকে না।
+    DeenSeed.surahIndex().then((list) {
+      if (mounted) setState(() => _indexList = list);
+    }, onError: (_) {});
+    await _ensureAyahs();
+    if (!mounted) return;
+    DeenSeed.prefetchSurah(_surah.index + 1);
     final target = widget.initialAyah;
     if (target != null && target > 1) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -91,41 +192,130 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
     }
   }
 
-  void _jumpSurah(int i) {
-    final all = _all;
-    if (all == null || i < 0 || i >= all.length) return;
+  Future<void> _jumpSurah(int i) async {
+    if (i < 0 || i > 113) return;
+    _flushSeen();
     _stopAudio();
+    final list = _indexList ?? await DeenSeed.surahIndex();
+    if (!mounted) return;
     setState(() {
+      _indexList = list;
       _index = i;
+      _current = list[i];
       _revealed.clear();
+      _ayahKeys.clear();
+      _currentAyah = 1;
+      _resumeDismissed = false;
+      _cachedAudio = -1;
+      try {
+        _resumeAyah = QuranStudio.surahPosition(_current.index);
+      } catch (_) {
+        _resumeAyah = 1;
+      }
     });
     if (_scroll.hasClients) _scroll.jumpTo(0);
+    await _ensureAyahs();
+  }
+
+  // ─── পড়ার জায়গা / রিপোর্ট ────────────────────────────────────────────
+  void _noteSeen(int ayah) {
+    _seenPending.add(ayah);
+    if (_seenTimer?.isActive ?? false) return;
+    final surah = _surah.index;
+    _seenTimer = Timer(const Duration(milliseconds: 900), () {
+      final pending = _seenPending.toList();
+      _seenPending.clear();
+      unawaited(ReportAutoAdd.quranAyahsSeen(surah, pending));
+    });
+  }
+
+  void _flushSeen() {
+    if (_seenPending.isEmpty) return;
+    final pending = _seenPending.toList();
+    _seenPending.clear();
+    unawaited(ReportAutoAdd.quranAyahsSeen(_surah.index, pending));
+  }
+
+  int _visibleAyah() {
+    var best = _currentAyah;
+    var bestDy = double.infinity;
+    for (final entry in _ayahKeys.entries) {
+      final ctx = entry.value.currentContext;
+      if (ctx == null || !ctx.mounted) continue;
+      final box = ctx.findRenderObject();
+      if (box is! RenderBox || !box.hasSize) continue;
+      final dy = box.localToGlobal(Offset.zero).dy;
+      // পর্দার ওপরের দিকের প্রথম কার্ডটাই চলতি আয়াত।
+      if (dy > -60 && dy < bestDy) {
+        bestDy = dy;
+        best = entry.key;
+      }
+    }
+    return best;
+  }
+
+  void _onScrollEnd() {
+    if (_surah.ayahs.isEmpty) return;
+    final ayah = _visibleAyah();
+    if (ayah != _currentAyah) setState(() => _currentAyah = ayah);
+    try {
+      QuranStudio.saveSurahPosition(_surah.index, ayah);
+      QuranStudio.saveLastRead(_surah.index, ayah);
+    } catch (_) {}
+    _flushSeen();
   }
 
   // ─── তিলাওয়াত ────────────────────────────────────────────────────────
   Future<void> _playAyah(SurahAyah a, {bool all = false}) async {
-    final allSurahs = _all;
-    if (allSurahs == null) return;
     setState(() {
       _playingAyah = a.n;
       _playingAll = all;
+      _paused = false;
+      _currentAyah = a.n;
     });
-    QuranStudio.saveLastRead(_surah.index, a.n);
-    final global = QuranStudio.globalAyahNumber(allSurahs, _surah.index, a.n);
-    final ok = await TilawatPlayer.play(QuranStudio.ayahAudioUrl(global));
-    if (!ok && mounted) {
+    try {
+      QuranStudio.saveLastRead(_surah.index, a.n);
+      QuranStudio.saveSurahPosition(_surah.index, a.n);
+    } catch (_) {}
+    if (all) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _scrollToAyah(a.n, highlight: false);
+      });
+      // পরের আয়াত আগেই cache — মাঝে ফাঁক কম, offline-ও হয়।
+      final next = _surah.ayahs.where((x) => x.n == a.n + 1).firstOrNull;
+      if (next != null && !_downloading) {
+        unawaited(
+          TilawatPlayer.downloadAll([
+            QuranStudio.ayahAudioUrlFor(_surah.index, next.n),
+          ]),
+        );
+      }
+    }
+    final ok = await TilawatPlayer.play(
+      QuranStudio.ayahAudioUrlFor(_surah.index, a.n),
+    );
+    if (!ok && mounted && _playingAyah == a.n) {
       setState(() {
         _playingAyah = null;
         _playingAll = false;
+        _paused = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'তিলাওয়াত চালানো যায়নি — ইন্টারনেট আছে কিনা দেখুন (প্রথমবার download হয়, পরে cache থেকে চলবে)',
+            'তিলাওয়াত চালানো যায়নি — internet আছে কিনা দেখুন, '
+            'অথবা আগে সূরাটা download করে offline রাখুন',
           ),
         ),
       );
     }
+  }
+
+  void _playWholeSurah({int fromAyah = 1}) {
+    final start =
+        _surah.ayahs.where((a) => a.n == fromAyah).firstOrNull ??
+        _surah.ayahs.firstOrNull;
+    if (start != null) _playAyah(start, all: true);
   }
 
   void _onAudioCompleted() {
@@ -137,17 +327,107 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
         _playAyah(next, all: true);
         return;
       }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('সূরা ${_surah.name} তিলাওয়াত শেষ')),
+      );
     }
     setState(() {
       _playingAyah = null;
       _playingAll = false;
+      _paused = false;
     });
+  }
+
+  void _onAudioError() {
+    if (!mounted || _playingAyah == null) return;
+    setState(() {
+      _playingAyah = null;
+      _playingAll = false;
+      _paused = false;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'তিলাওয়াত থেমে গেছে — internet/download দেখে আবার চালান',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _togglePause() async {
+    if (_paused) {
+      final ok = await TilawatPlayer.resume();
+      if (mounted) setState(() => _paused = !ok);
+    } else {
+      await TilawatPlayer.pause();
+      if (mounted) setState(() => _paused = true);
+    }
+  }
+
+  void _stepAyah(int delta) {
+    final current = _playingAyah;
+    if (current == null) return;
+    final target = _surah.ayahs
+        .where((a) => a.n == current + delta)
+        .firstOrNull;
+    if (target != null) _playAyah(target, all: _playingAll);
   }
 
   void _stopAudio() {
     _playingAll = false;
     TilawatPlayer.stop();
-    if (mounted) setState(() => _playingAyah = null);
+    if (mounted) {
+      setState(() {
+        _playingAyah = null;
+        _paused = false;
+      });
+    }
+  }
+
+  // ─── Offline download ─────────────────────────────────────────────────
+  Future<void> _checkCachedAudio(SurahItem s) async {
+    if (s.ayahCount <= 0) return;
+    final count = await TilawatPlayer.cachedCount(
+      QuranStudio.surahAudioUrls(s.index, s.ayahCount),
+    );
+    if (mounted && _surah.index == s.index) {
+      setState(() => _cachedAudio = count);
+    }
+  }
+
+  Future<void> _downloadSurah() async {
+    final s = _surah;
+    if (_downloading || s.ayahCount <= 0) return;
+    setState(() {
+      _downloading = true;
+      _dlDone = _cachedAudio < 0 ? 0 : _cachedAudio;
+      _dlTotal = s.ayahCount;
+    });
+    final done = await TilawatPlayer.downloadAll(
+      QuranStudio.surahAudioUrls(s.index, s.ayahCount),
+      onProgress: (d, t) {
+        if (mounted) {
+          setState(() {
+            _dlDone = d;
+            _dlTotal = t;
+          });
+        }
+      },
+    );
+    if (!mounted) return;
+    setState(() {
+      _downloading = false;
+      _cachedAudio = done;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          done >= s.ayahCount
+              ? 'সূরা ${s.name} download শেষ — এখন offline শোনা যাবে ✓'
+              : 'Download আংশিক হয়েছে (${QuranStudio.bnNum(done)}/${QuranStudio.bnNum(s.ayahCount)}) — internet দেখে আবার চাপুন',
+        ),
+      ),
+    );
   }
 
   @override
@@ -230,7 +510,16 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
                       : const SizedBox(width: double.infinity),
                 ),
                 _controls(c, s),
-                Expanded(child: _ayahList(c, s)),
+                Expanded(
+                  child: NotificationListener<ScrollEndNotification>(
+                    onNotification: (_) {
+                      _onScrollEnd();
+                      return false;
+                    },
+                    child: _ayahList(c, s),
+                  ),
+                ),
+                if (_playingAyah != null) _playingBar(c, s),
                 _bottomBar(c, s),
               ],
             ),
@@ -251,17 +540,75 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
         visualDensity: VisualDensity.compact,
       ),
     );
+    final total = s.ayahCount;
+    final offlineReady = total > 0 && _cachedAudio >= total;
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
       child: Row(
         children: [
-          chip(_playingAll ? '⏹ থামান' : '▶ তিলাওয়াত', _playingAll, () {
-            if (_playingAll) {
-              _stopAudio();
-            } else if (s.ayahs.isNotEmpty) {
-              _playAyah(s.ayahs.first, all: true);
-            }
+          // এক click-এ পুরো সূরা — আয়াত ধরে এগোয়, চলতি আয়াত highlight।
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: FilledButton.icon(
+              onPressed: s.ayahs.isEmpty
+                  ? null
+                  : _playingAll
+                  ? _togglePause
+                  : () => _playWholeSurah(),
+              icon: Icon(
+                _playingAll && !_paused
+                    ? Icons.pause_rounded
+                    : Icons.play_arrow_rounded,
+                size: 17,
+              ),
+              label: Text(
+                _playingAll
+                    ? (_paused ? 'চালিয়ে যান' : 'বিরতি')
+                    : '▶ পুরো সূরা শুনুন',
+                style: const TextStyle(fontSize: 11.5),
+              ),
+              style: FilledButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+            ),
+          ),
+          if (_playingAll) chip('⏹ থামান', false, _stopAudio),
+          chip(
+            _downloading
+                ? '⬇ ${QuranStudio.bnNum(_dlDone)}/${QuranStudio.bnNum(_dlTotal)} · বাতিল'
+                : offlineReady
+                ? '✓ Offline আছে'
+                : _cachedAudio > 0
+                ? '⬇ বাকিটা download (${QuranStudio.bnNum(_cachedAudio)}/${QuranStudio.bnNum(total)})'
+                : '⬇ Offline download',
+            offlineReady,
+            () {
+              if (_downloading) {
+                TilawatPlayer.cancelDownload();
+              } else if (!offlineReady) {
+                _downloadSurah();
+              }
+            },
+          ),
+          chip('আরবি', _showArabic, () {
+            setState(() => _showArabic = !_showArabic);
+            _savePrefs();
+          }),
+          chip('অর্থ', _showMeaning, () {
+            setState(() => _showMeaning = !_showMeaning);
+            _savePrefs();
+          }),
+          chip('উচ্চারণ', _showTranslit, () {
+            setState(() => _showTranslit = !_showTranslit);
+            _savePrefs();
+          }),
+          chip('শব্দে শব্দে', _wordByWord, () {
+            setState(() => _wordByWord = !_wordByWord);
+            _savePrefs();
           }),
           chip(
             'মুখস্থ মোড',
@@ -271,37 +618,30 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
               _revealed.clear();
             }),
           ),
-          chip(
-            'অর্থ',
-            _showMeaning,
-            () => setState(() => _showMeaning = !_showMeaning),
-          ),
-          chip(
-            'উচ্চারণ',
-            _showTranslit,
-            () => setState(() => _showTranslit = !_showTranslit),
-          ),
-          chip(
-            'শব্দে শব্দে',
-            _wordByWord,
-            () => setState(() => _wordByWord = !_wordByWord),
-          ),
           IconButton(
             tooltip: 'আরবি ছোট',
             visualDensity: VisualDensity.compact,
-            onPressed: () =>
-                setState(() => _arabicSize = (_arabicSize - 2).clamp(17, 40)),
+            onPressed: () {
+              setState(() => _arabicSize = (_arabicSize - 2).clamp(17, 40));
+              _savePrefs();
+            },
             icon: Icon(
               Icons.text_decrease_rounded,
               size: 19,
               color: c.textSecondary,
             ),
           ),
+          Text(
+            QuranStudio.bnNum(_arabicSize.toInt()),
+            style: TextStyle(fontSize: 11, color: c.textSecondary),
+          ),
           IconButton(
             tooltip: 'আরবি বড়',
             visualDensity: VisualDensity.compact,
-            onPressed: () =>
-                setState(() => _arabicSize = (_arabicSize + 2).clamp(17, 40)),
+            onPressed: () {
+              setState(() => _arabicSize = (_arabicSize + 2).clamp(17, 40));
+              _savePrefs();
+            },
             icon: Icon(
               Icons.text_increase_rounded,
               size: 19,
@@ -313,6 +653,76 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
     );
   }
 
+  Widget _playingBar(AppColors c, SurahItem s) {
+    final ayah = _playingAyah ?? 1;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 2),
+      child: QuranCard(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        borderColor: c.glow,
+        child: Row(
+          children: [
+            IconButton(
+              tooltip: 'আগের আয়াত',
+              visualDensity: VisualDensity.compact,
+              onPressed: ayah > 1 ? () => _stepAyah(-1) : null,
+              icon: Icon(Icons.skip_previous_rounded, color: c.textSecondary),
+            ),
+            IconButton(
+              tooltip: _paused ? 'চালান' : 'বিরতি',
+              visualDensity: VisualDensity.compact,
+              onPressed: _togglePause,
+              icon: Icon(
+                _paused
+                    ? Icons.play_circle_filled_rounded
+                    : Icons.pause_circle_filled_rounded,
+                color: c.glow,
+                size: 30,
+              ),
+            ),
+            IconButton(
+              tooltip: 'পরের আয়াত',
+              visualDensity: VisualDensity.compact,
+              onPressed: ayah < s.ayahs.length ? () => _stepAyah(1) : null,
+              icon: Icon(Icons.skip_next_rounded, color: c.textSecondary),
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${_playingAll ? 'পুরো সূরা' : 'এক আয়াত'} · আয়াত ${QuranStudio.bnNum(ayah)}/${QuranStudio.bnNum(s.ayahCount)}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: c.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(3),
+                    child: LinearProgressIndicator(
+                      value: s.ayahCount == 0 ? 0 : ayah / s.ayahCount,
+                      minHeight: 4,
+                      backgroundColor: c.textSecondary.withValues(alpha: 0.18),
+                      valueColor: AlwaysStoppedAnimation(c.glow),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: 'থামান',
+              visualDensity: VisualDensity.compact,
+              onPressed: _stopAudio,
+              icon: Icon(Icons.stop_rounded, color: c.textSecondary),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _bottomBar(AppColors c, SurahItem s) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
@@ -320,7 +730,7 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
         children: [
           Expanded(
             child: OutlinedButton.icon(
-              onPressed: () => _jumpSurah(_index - 1),
+              onPressed: _index > 0 ? () => _jumpSurah(_index - 1) : null,
               icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 15),
               label: const Text('আগের সূরা'),
               style: OutlinedButton.styleFrom(
@@ -343,7 +753,7 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
           ),
           Expanded(
             child: OutlinedButton.icon(
-              onPressed: () => _jumpSurah(_index + 1),
+              onPressed: _index < 113 ? () => _jumpSurah(_index + 1) : null,
               icon: const Icon(Icons.arrow_forward_ios_rounded, size: 15),
               label: const Text('পরের সূরা'),
               style: OutlinedButton.styleFrom(
@@ -364,70 +774,183 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           QuranCard(
-            child: Text(
-              s.arabic.isNotEmpty ? s.arabic : 'এই সূরার পাঠ এখনো যোগ হয়নি।',
-              textDirection: TextDirection.rtl,
-              style: TextStyle(
-                fontFamily: DeenStore.arabicFont,
-                fontSize: _arabicSize,
-                height: 1.9,
-                color: c.textPrimary,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_loadingAyahs) ...[
+                  const Center(
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: CircularProgressIndicator(strokeWidth: 2.5),
+                    ),
+                  ),
+                  Text(
+                    'সূরাটা আনা হচ্ছে…',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 12.5, color: c.textSecondary),
+                  ),
+                ] else if (s.arabic.isNotEmpty)
+                  Text(
+                    s.arabic,
+                    textDirection: TextDirection.rtl,
+                    style: TextStyle(
+                      fontFamily: DeenStore.arabicFont,
+                      fontSize: _arabicSize,
+                      height: 1.9,
+                      color: c.textPrimary,
+                    ),
+                  )
+                else ...[
+                  Text(
+                    'এই সূরার পাঠ মূল repo থেকে আসেনি, দ্বিতীয় '
+                    'উৎস থেকেও আনা যায়নি। internet চালু করে '
+                    'আবার চেষ্টা করুন — একবার এলে offline-ও চলবে।',
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.6,
+                      color: c.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: _ensureAyahs,
+                    icon: const Icon(Icons.refresh_rounded, size: 17),
+                    label: const Text('আবার চেষ্টা করুন'),
+                    style: OutlinedButton.styleFrom(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
         ],
       );
     }
-    return ListenableBuilder(
-      listenable: Hive.box('deen_arabic').listenable(),
-      builder: (context, _) {
-        final reads = DeenStore.quranReads();
-        final mems = DeenStore.quranMems();
-        final bookmarks = QuranStudio.ayahBookmarks();
-        return ListView.separated(
-          controller: _scroll,
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-          itemCount: s.ayahs.length + 1,
-          separatorBuilder: (_, _) => const SizedBox(height: 8),
-          itemBuilder: (context, i) {
-            if (i == 0) {
-              if (s.index == 1 || s.index == 9) return const SizedBox.shrink();
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Column(
+    // সব আয়াত একসঙ্গে scroll করে পড়া — lazy ListView, শুধু
+    // পর্দার কাছের কার্ড build হয়। আগে পুরো box বদলালেই
+    // ListenableBuilder সব আবার বানাত, সেটাও lag-এর কারণ ছিল।
+    return ListView.separated(
+      controller: _scroll,
+      cacheExtent: 700,
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+      itemCount: s.ayahs.length + 1,
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
+      itemBuilder: (context, i) {
+        if (i == 0) return _listHeader(c, s);
+        final a = s.ayahs[i - 1];
+        // শিবির রিপোর্টে পড়া আয়াত নিজে যোগ (দিনে একবারই,
+        // batch-এ — প্রতি কার্ডে আলাদা লেখা নয়)।
+        _noteSeen(a.n);
+        if (a.n < _builtMin) _builtMin = a.n;
+        if (a.n > _builtMax) _builtMax = a.n;
+        return KeyedSubtree(
+          key: _ayahKeys.putIfAbsent(a.n, () => GlobalKey()),
+          child: RepaintBoundary(
+            child: _ayahCard(c, s, a, _reads, _mems, _bookmarks),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _listHeader(AppColors c, SurahItem s) {
+    final showResume =
+        !_resumeDismissed &&
+        widget.initialAyah == null &&
+        _resumeAyah > 1 &&
+        _resumeAyah <= s.ayahs.length;
+    if (!showResume && !s.fromFallback && (s.index == 1 || s.index == 9)) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Column(
+        children: [
+          if (showResume)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: QuranCard(
+                borderColor: c.glow.withValues(alpha: 0.6),
+                onTap: () => _scrollToAyah(_resumeAyah, highlight: true),
+                child: Row(
                   children: [
-                    Text(
-                      _basmalaAr,
-                      textDirection: TextDirection.rtl,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontFamily: DeenStore.arabicFont,
-                        fontSize: 23,
-                        height: 1.9,
-                        color: c.glow,
-                        fontWeight: FontWeight.w700,
+                    Icon(Icons.history_rounded, color: c.glow, size: 21),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'যেখানে থেমেছিলেন — আয়াত ${QuranStudio.bnNum(_resumeAyah)}',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                              color: c.textPrimary,
+                            ),
+                          ),
+                          Text(
+                            'চাপ দিলে সেখান থেকে পড়া শুরু',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: c.textSecondary,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    Text(
-                      _basmalaBn,
-                      style: TextStyle(fontSize: 11.5, color: c.textSecondary),
+                    IconButton(
+                      tooltip: 'শুরু থেকে পড়ব',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => setState(() => _resumeDismissed = true),
+                      icon: Icon(
+                        Icons.close_rounded,
+                        size: 18,
+                        color: c.textSecondary,
+                      ),
                     ),
                   ],
                 ),
-              );
-            }
-            final a = s.ayahs[i - 1];
-            // শিবির রিপোর্টে পড়া আয়াত নিজে যোগ (দিনে একবারই গোনা)।
-            unawaited(ReportAutoAdd.quranAyahSeen(s.index, a.n));
-            if (a.n < _builtMin) _builtMin = a.n;
-            if (a.n > _builtMax) _builtMax = a.n;
-            return KeyedSubtree(
-              key: _ayahKeys.putIfAbsent(a.n, () => GlobalKey()),
-              child: _ayahCard(c, s, a, reads, mems, bookmarks),
-            );
-          },
-        );
-      },
+              ),
+            ),
+          if (s.fromFallback)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                'মূল repo থেকে পাঠ আসেনি বলে দ্বিতীয় উৎস '
+                '(alquran.cloud) থেকে আনা হয়েছে, cache-এ '
+                'save আছে — পরে offline-ও চলবে। উচ্চারণ '
+                'অক্ষরভিত্তিক আনুমানিক।',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  height: 1.5,
+                  color: c.textSecondary,
+                ),
+              ),
+            ),
+          if (s.index != 1 && s.index != 9) ...[
+            Text(
+              _basmalaAr,
+              textDirection: TextDirection.rtl,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: DeenStore.arabicFont,
+                fontSize: 23,
+                height: 1.9,
+                color: c.glow,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            Text(
+              _basmalaBn,
+              style: TextStyle(fontSize: 11.5, color: c.textSecondary),
+            ),
+          ],
+        ],
+      ),
     );
   }
 
@@ -454,19 +977,29 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
           Row(
             children: [
               DiamondNumber(number: a.n, color: c.glow, size: 32),
+              if (playing) ...[
+                const SizedBox(width: 8),
+                Text(
+                  _paused ? '⏸ বিরতি' : '▶ চলছে',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w900,
+                    color: c.glow,
+                  ),
+                ),
+              ],
               const Spacer(),
               IconButton(
-                tooltip: 'বুকমার্ক',
+                tooltip: marked ? '⭐ প্রিয় থেকে বাদ' : '⭐ প্রিয় আয়াত',
                 visualDensity: VisualDensity.compact,
-                onPressed: () => setState(
-                  () => QuranStudio.toggleAyahBookmark(s.index, a.n),
-                ),
+                onPressed: () => setState(() {
+                  QuranStudio.toggleAyahBookmark(s.index, a.n);
+                  _refreshMarks();
+                }),
                 icon: Icon(
-                  marked
-                      ? Icons.bookmark_rounded
-                      : Icons.bookmark_border_rounded,
-                  size: 19,
-                  color: marked ? c.glow : c.textSecondary,
+                  marked ? Icons.star_rounded : Icons.star_border_rounded,
+                  size: 20,
+                  color: marked ? c.mediumPriority : c.textSecondary,
                 ),
               ),
               IconButton(
@@ -490,6 +1023,10 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
                 ),
                 onSelected: (v) => _ayahAction(v, s, a),
                 itemBuilder: (_) => const [
+                  PopupMenuItem(
+                    value: 'playFrom',
+                    child: Text('▶ এখান থেকে পুরো সূরা শুনুন'),
+                  ),
                   PopupMenuItem(value: 'copy', child: Text('Copy')),
                   PopupMenuItem(value: 'share', child: Text('Share')),
                   PopupMenuItem(
@@ -535,9 +1072,9 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
               ),
             )
           else ...[
-            if (_wordByWord)
+            if (_showArabic && _wordByWord)
               DuaTappableArabic(text: a.ar, fontSize: _arabicSize - 2)
-            else
+            else if (_showArabic)
               Text(
                 a.ar,
                 textDirection: TextDirection.rtl,
@@ -557,6 +1094,11 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
                 style: TextStyle(fontSize: 12.5, height: 1.65, color: c.glow),
               ),
             ],
+            if (!_showArabic && !_showTranslit && !_showMeaning)
+              Text(
+                'ওপরের আরবি / অর্থ / উচ্চারণ chip চাপলে লেখা দেখা যাবে',
+                style: TextStyle(fontSize: 11.5, color: c.textSecondary),
+              ),
             if (_showMeaning && a.bn.isNotEmpty) ...[
               const SizedBox(height: 8),
               Container(
@@ -588,7 +1130,7 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
                   DeenStore.arabicMark('read:${s.index}:${a.n}');
                   QuranStudio.saveLastRead(s.index, a.n);
                 }
-                setState(() {});
+                setState(_refreshMarks);
               }),
               _miniChip(c, mem ? 'মুখস্থ ✓' : 'মুখস্থ', mem, () {
                 if (mem) {
@@ -597,7 +1139,7 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
                   DeenStore.quranMemMark('mem:${s.index}:${a.n}');
                   ReviewScheduler.seed('quran:${s.index}:${a.n}');
                 }
-                setState(() {});
+                setState(_refreshMarks);
               }),
               _miniChip(c, '✨ AI বিস্তারিত', false, () => _aiDetailSheet(s, a)),
             ],
@@ -620,6 +1162,8 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
   Future<void> _ayahAction(String v, SurahItem s, SurahAyah a) async {
     final text = '${a.ar}\n${a.bn}\n— সূরা ${s.name} ${s.index}:${a.n}';
     switch (v) {
+      case 'playFrom':
+        _playAyah(a, all: true);
       case 'copy':
         await Clipboard.setData(ClipboardData(text: text));
         if (mounted) {
@@ -631,7 +1175,7 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
       case 'memorize':
         DeenStore.quranMemMark('mem:${s.index}:${a.n}');
         ReviewScheduler.seed('quran:${s.index}:${a.n}');
-        setState(() {});
+        setState(_refreshMarks);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -841,15 +1385,14 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(8),
                             ),
-                            onPressed: () {
+                            onPressed: () async {
                               final rs = (r['surah'] as num?)?.toInt();
                               final ra = (r['ayah'] as num?)?.toInt();
-                              final target = _all
-                                  ?.where((x) => x.index == rs)
-                                  .firstOrNull;
-                              if (target != null && ctx.mounted) {
+                              if (rs == null) return;
+                              final target = await DeenSeed.surahByIndex(rs);
+                              if (ctx.mounted) {
                                 Navigator.of(ctx).pop();
-                                Navigator.of(context).push(
+                                await Navigator.of(context).push(
                                   MaterialPageRoute(
                                     builder: (_) => SurahReaderScreen(
                                       surah: target,
@@ -857,6 +1400,7 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
                                     ),
                                   ),
                                 );
+                                if (mounted) setState(_refreshMarks);
                               }
                             },
                           ),
@@ -1207,117 +1751,142 @@ class _SurahReaderScreenState extends State<SurahReaderScreen> {
     final c = AppTheme.of(context);
     final ctrl = TextEditingController();
     var results = <({SurahItem surah, SurahAyah ayah})>[];
+    // বিষয় খোঁজায় পুরো কুরআন লাগে — শুধু তখনই load হয়,
+    // reader খোলার সময় নয়।
+    List<SurahItem>? all;
+    var loadingAll = true;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) => Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.of(ctx).viewInsets.bottom,
-          ),
-          child: SizedBox(
-            height: MediaQuery.of(ctx).size.height * 0.78,
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
-                  child: TextField(
-                    controller: ctrl,
-                    autofocus: true,
-                    decoration: InputDecoration(
-                      hintText: 'বিষয় লিখুন — ধৈর্য, রিজিক, ক্ষমা…',
-                      prefixIcon: const Icon(Icons.search_rounded),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(9),
+        builder: (ctx, setSheet) {
+          if (loadingAll && all == null) {
+            DeenSeed.surahs().then(
+              (list) {
+                all = list;
+                loadingAll = false;
+                if (ctx.mounted) setSheet(() {});
+              },
+              onError: (_) {
+                loadingAll = false;
+                if (ctx.mounted) setSheet(() {});
+              },
+            );
+            // একবারের বেশি ডাক ঠেকাতে চিহ্ন।
+            all = const [];
+          }
+          return Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.of(ctx).viewInsets.bottom,
+            ),
+            child: SizedBox(
+              height: MediaQuery.of(ctx).size.height * 0.78,
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
+                    child: TextField(
+                      controller: ctrl,
+                      autofocus: true,
+                      decoration: InputDecoration(
+                        hintText: 'বিষয় লিখুন — ধৈর্য, রিজিক, ক্ষমা…',
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(9),
+                        ),
                       ),
-                    ),
-                    onSubmitted: (v) => setSheet(
-                      () => results = QuranStudio.searchTopic(_all ?? [], v),
+                      onSubmitted: (v) => setSheet(
+                        () => results = QuranStudio.searchTopic(all ?? [], v),
+                      ),
                     ),
                   ),
-                ),
-                Wrap(
-                  spacing: 6,
-                  children: [
-                    for (final t in QuranStudio.topicSynonyms.keys.take(8))
-                      ActionChip(
-                        label: Text(t),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        onPressed: () {
-                          ctrl.text = t;
-                          setSheet(
-                            () => results = QuranStudio.searchTopic(
-                              _all ?? [],
-                              t,
-                            ),
-                          );
-                        },
-                      ),
-                  ],
-                ),
-                Expanded(
-                  child: results.isEmpty
-                      ? Center(
-                          child: Text(
-                            'বিষয় লিখে খুঁজুন',
-                            style: TextStyle(color: c.textSecondary),
+                  Wrap(
+                    spacing: 6,
+                    children: [
+                      for (final t in QuranStudio.topicSynonyms.keys.take(8))
+                        ActionChip(
+                          label: Text(t),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
                           ),
-                        )
-                      : ListView.builder(
-                          padding: const EdgeInsets.all(16),
-                          itemCount: results.length,
-                          itemBuilder: (ctx, i) {
-                            final r = results[i];
-                            return Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: QuranCard(
-                                decor: '🌿',
-                                onTap: () {
-                                  Navigator.of(ctx).pop();
-                                  Navigator.of(context).push(
-                                    MaterialPageRoute(
-                                      builder: (_) => SurahReaderScreen(
-                                        surah: r.surah,
-                                        initialAyah: r.ayah.n,
-                                      ),
-                                    ),
-                                  );
-                                },
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'সূরা ${r.surah.name} ${QuranStudio.bnNum(r.surah.index)}:${QuranStudio.bnNum(r.ayah.n)}',
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w900,
-                                        color: c.glow,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      r.ayah.bn,
-                                      maxLines: 3,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        height: 1.6,
-                                        color: c.textPrimary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                          onPressed: () {
+                            ctrl.text = t;
+                            setSheet(
+                              () => results = QuranStudio.searchTopic(
+                                all ?? [],
+                                t,
                               ),
                             );
                           },
                         ),
-                ),
-              ],
+                    ],
+                  ),
+                  Expanded(
+                    child: results.isEmpty
+                        ? Center(
+                            child: Text(
+                              loadingAll
+                                  ? 'সব সূরা তৈরি হচ্ছে… একটু অপেক্ষা করুন'
+                                  : 'বিষয় লিখে খুঁজুন',
+                              style: TextStyle(color: c.textSecondary),
+                            ),
+                          )
+                        : ListView.builder(
+                            padding: const EdgeInsets.all(16),
+                            itemCount: results.length,
+                            itemBuilder: (ctx, i) {
+                              final r = results[i];
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: QuranCard(
+                                  decor: '🌿',
+                                  onTap: () async {
+                                    Navigator.of(ctx).pop();
+                                    await Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (_) => SurahReaderScreen(
+                                          surah: r.surah,
+                                          initialAyah: r.ayah.n,
+                                        ),
+                                      ),
+                                    );
+                                    if (mounted) setState(_refreshMarks);
+                                  },
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'সূরা ${r.surah.name} ${QuranStudio.bnNum(r.surah.index)}:${QuranStudio.bnNum(r.ayah.n)}',
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w900,
+                                          color: c.glow,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        r.ayah.bn,
+                                        maxLines: 3,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          height: 1.6,
+                                          color: c.textPrimary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
     ctrl.dispose();

@@ -19,9 +19,12 @@ void main() {
         'com.lifeos.lifeos': 'LifeOS',
         'com.android.chrome': 'Chrome',
       },
+      screenOnMinutes: 300,
       yesterdayMinutes: 245,
     );
-    expect(data.totalMinutes, 205);
+    // মোট = screen-on, অ্যাপের যোগফল (২০৫) নয়।
+    expect(data.totalMinutes, 300);
+    expect(data.screenOnMinutes, 300);
     expect(data.rows.map((r) => r.label), [
       'Facebook',
       'YouTube',
@@ -30,14 +33,32 @@ void main() {
     ]);
     expect(data.visibleRows(large: true).length, 4);
     expect(data.visibleRows(large: false).length, 3);
-    expect(data.totalText, '৩ঘণ্টা ২৫মিনিট');
-    expect(data.compareText, 'গতকালের চেয়ে ৪০ মিনিট কম');
+    expect(data.totalText, '৫ঘণ্টা ০মিনিট');
+    expect(data.compareText, 'গতকালের চেয়ে ৫৫ মিনিট বেশি');
+  });
+
+  test('অ্যাপের যোগফল screen-on ছাড়ালে অনুপাতে কমে, মোট বেশি নয়', () {
+    // split-screen/PiP-তে দুই অ্যাপ একসঙ্গে foreground হলে এমন হয়।
+    final data = PhonexWidgetData.fromUsage(
+      {'a': 400, 'b': 200},
+      const {'a': 'A', 'b': 'B'},
+      screenOnMinutes: 300,
+      yesterdayMinutes: 0,
+    );
+    expect(data.totalMinutes, 300);
+    // a আগে screen-on-এ (৩০০) সীমাবদ্ধ, তারপর অনুপাতে: ৩০০:২০০ → ১৮০:১২০
+    expect(data.rows.map((r) => r.minutes), [180, 120]);
+    expect(
+      data.rows.fold(0, (s, r) => s + r.minutes),
+      lessThanOrEqualTo(data.screenOnMinutes),
+    );
   });
 
   test('গতকাল না থাকলে তুলনা নেই', () {
     final data = PhonexWidgetData.fromUsage(
       {'a': 10},
       const {},
+      screenOnMinutes: 60,
       yesterdayMinutes: 0,
     );
     expect(data.compareText, isNull);
